@@ -1,0 +1,3 @@
+# Runtime skills pinned as copies in the repo
+
+The app's Claude calls load `grilling`, `teach`, `wait-what` and `domain-modeling` by bare name from `~/.claude/skills/`. On this machine they exist only inside the mattpocock-skills plugin, whose names are prefixed (`mattpocock-skills:teach`) and which auto-updates. We keep copies (taken from plugin 1.3.1) in `guidance/skills/` and install them from there into `~/.claude/skills/<name>/`, so the skill text Grill and Learn run on is version-controlled and a plugin update can't silently change the app's behaviour. Side effect: the learner's own Claude Code sessions list both the bare and the prefixed copies.

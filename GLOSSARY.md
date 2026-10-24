@@ -1,0 +1,139 @@
+# Learn & Grill
+
+A local study app for one person: you give it documents and Directions, and Claude either teaches you their Key ideas (Learn) or questions you until you understand them (Grill).
+
+## Sessions
+
+**Session**:
+One study setup: a name, its Documents, Directions, Briefing, Key ideas, Session glossary and Notes for Claude. Studied in either Mode, or both.
+_Avoid_: Project, workspace, study
+
+**Sessions folder**:
+A parent folder holding many Sessions. Several can be listed; one is open at a time.
+_Avoid_: Library, root
+
+**Document**:
+A file given to a Session to study from.
+_Avoid_: Source, upload, attachment
+
+**Directions**:
+What the learner wants to focus on, why, and how deep.
+_Avoid_: Goal, prompt, instructions
+
+**Copy**:
+A new Session started from an existing one, with its Documents and Directions prefilled and fresh progress.
+_Avoid_: Clone, duplicate
+
+**Delete / Restore**:
+Delete hides a Session (restorable) or removes its folder; Restore brings a hidden one back or copies one in from another folder.
+_Avoid_: Archive
+
+## Modes
+
+**Mode**:
+How a Session is studied: Learn or Grill. Each Mode has its own Stage, progress and Claude conversation. There is no end: leaving pauses it.
+_Avoid_: Tab, view
+
+**Stage**:
+Where a Mode is: briefing → active → (Grill only: final) → finished.
+_Avoid_: Grill status, Learn status, phase
+
+**Claude conversation**:
+The resumable exchange with Claude that one Mode of one Session keeps. Never shared between Modes.
+_Avoid_: SDK session, chat, thread, transcript
+
+**Start over**:
+Resetting one Mode to its Briefing: that Mode's progress and Claude conversation are deleted; Documents, Directions, Key ideas and Session glossary stay.
+_Avoid_: Reset, restart
+
+## Briefing and ideas
+
+**Briefing**:
+Claude's plain-language summary of the Documents, plus the Key ideas and a starting Session glossary. Written once, by whichever Mode starts first.
+_Avoid_: Overview, intro
+
+**Key idea**:
+One thing from the Documents the learner must understand; the unit progress is tracked by. Editable only until either Mode leaves its Briefing.
+_Avoid_: Topic, concept, objective
+
+**Status**:
+A Key idea's standing in Grill: unseen, missed, partial or understood.
+_Avoid_: State, progress (for this meaning)
+
+**Session glossary**:
+Terms from the Documents with plain definitions, collected by both Modes as jargon comes up.
+_Avoid_: Dictionary, vocabulary
+
+**Note for Claude**:
+A correction or instruction from the learner that later Lessons and answers follow; optionally pinned to one Key idea.
+_Avoid_: Comment, memo
+
+## Grill
+
+**Round**:
+A batch of up to five Questions.
+_Avoid_: Batch, set, quiz
+
+**Final round**:
+A Round run once every Key idea is understood, whose Questions each connect two or three ideas at Grill level.
+_Avoid_: Exam, boss round
+
+**Question**:
+One prompt in a Round, testing one or more Key ideas at one Level.
+_Avoid_: Item, prompt
+
+**Level**:
+How demanding a Question is: 1 Warm-up, 2 Explain, 3 Apply, 4 Grill. Each Key idea also carries its current Level.
+_Avoid_: Difficulty, tier
+
+**Answer**:
+The learner's free-text reply to a Question.
+_Avoid_: Response, submission
+
+**Hint**:
+A nudge towards an Answer that doesn't give it away; at most three per Question, each more detailed.
+_Avoid_: Clue, tip
+
+**Give up**:
+Saying "I don't know" to a Question: the explanation is shown and it counts as wrong.
+_Avoid_: Skip, pass
+
+**Verdict**:
+The judgement of one Answer for one Key idea: correct, partial, wrong or gave-up.
+_Avoid_: Grade, score, result
+
+**Summary**:
+Grill's written record of where the learner stands: Directions, each idea's Status and takeaway, mistakes with corrections, glossary and history.
+_Avoid_: Report, transcript
+
+## Learn
+
+**Lesson**:
+A short page teaching one Key idea, ending with a Quiz.
+_Avoid_: Page, chapter, article
+
+**Quiz**:
+Two to four choice questions at the end of a Lesson, checked instantly and never changing a Status.
+_Avoid_: Test, exercise
+
+**Review lesson**:
+A Lesson that connects Key ideas, unlocked once every idea's Lesson is done; Learn's counterpart to the Final round.
+_Avoid_: Recap lesson, summary lesson
+
+**Reference sheet**:
+A printable page built from Lessons: "Key ideas at a glance" or "How it all fits together".
+_Avoid_: Cheat sheet, handout
+
+## Either Mode
+
+**Side question**:
+A question the learner asks Claude about the Documents at any time ("Ask Claude"). Never changes a Status, and never gives away an open Question.
+_Avoid_: Chat message, query
+
+**Simplify**:
+Asking Claude to say a piece of text again in simpler words ("Say that again, simpler").
+_Avoid_: Rephrase, ELI5
+
+**Finished**:
+Grill: every Key idea understood and the Final round(s) passed. Learn: every Review lesson done.
+_Avoid_: Complete, ended, done

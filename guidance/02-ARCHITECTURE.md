@@ -1,0 +1,230 @@
+# 2. Architecture, data and API
+
+## 2.1 Stack
+
+| Part | Choice |
+|---|---|
+| Runtime | Node ≥22, TypeScript ~6 (strict), ES modules, one `package.json` in `codes/` |
+| Server | Hono 4 on `@hono/node-server`, run with `tsx` |
+| Web | React 19 + Vite 8, plain CSS (one `styles.css`), KaTeX for maths |
+| Claude | `@anthropic-ai/claude-agent-sdk` **0.3.307** (pin it: options below were verified on it) |
+| Validation | zod 4 everywhere a value crosses a boundary (disk, API, Claude replies) |
+| Converters | `mammoth` + `turndown` (DOCX, HTML), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
+| Office export | PowerShell script driving Word/PowerPoint through COM |
+| Tests | Vitest 5 (+ jsdom, Testing Library for a few components) |
+| Lint/format | ESLint 10 + typescript-eslint + react-hooks, Prettier (`printWidth: 120`) |
+
+`package.json` scripts:
+
+```
+start      vite build && tsx server/main.ts          # serves built web app, opens browser
+dev        concurrently "tsx watch server/main.ts --dev" "vite --open"
+dev:fake   same, with --fake-claude (canned replies, no tokens)
+test       vitest run            test:live  vitest run --config vitest.live.config.ts
+lint       eslint .   format  prettier --write .   typecheck  tsc --noEmit
+```
+
+`start.bat` (double-click): `cd /d "%~dp0"`, `npm install` if no `node_modules`, then `npm start`.
+
+Server port **4317** on `127.0.0.1`. Vite dev server proxies `/api` there. Production build goes to `codes/dist/web` and the server serves it (SPA fallback to `index.html`).
+
+tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `isolatedModules`, `moduleResolution: Bundler`, `jsx: react-jsx`. ESLint rules: `no-explicit-any`, `consistent-type-imports`, `explicit-module-boundary-types`, unused vars with `^_` ignored.
+
+## 2.2 Folder tree
+
+```
+<repo>/
+  settings.json              # Sessions folders list (gitignored)
+  sessions/                  # default Sessions folder (gitignored)
+  codes/
+    package.json  start.bat  vite.config.ts  vitest.config.ts  vitest.live.config.ts
+    scripts/export-pdf.ps1   # Office → PDF, read-only, via COM
+    cache/                   # conversion cache (gitignored)
+    shared/                  # used by server AND web
+      schemas.ts             # every zod schema; types are z.infer'd, never hand-written
+      sessionName.ts         # name rules + suggestions
+      fileTypes.ts  locations.ts  ports.ts  toClaudeJsonSchema.ts
+      grillLimits.ts         # maxHints=3, running statuses, isQuestionClosed, wasQuestionMissed
+      modes.ts               # mode names, command-type map per mode, isBriefingEditable
+      lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
+      lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
+    server/
+      main.ts                # wires real adapters, starts server, opens browser
+      composeGrillTutor.ts   # builds everything for one Sessions folder; switching rebuilds
+      claude/                # runner.ts (seam), sdkRunner.ts, scriptedRunner.ts, fakeClaudeScript.ts,
+                             # tutor.ts, learnTutor.ts, replySchemas.ts, instructions.ts,
+                             # grillInstructions.md, learnInstructions.md
+      grill/                 # rules.ts (pure), grillCommands.ts
+      learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
+      sessions/              # store.ts, service.ts (queue), sharedCommands.ts, markdown.ts
+      ingest/                # ingest.ts, converters.ts, officePdfExporter.ts
+      settings/              # sessionsFolders.ts (+ Windows folder picker)
+      api/                   # routes.ts, testApp.ts (test harness), *.test.ts
+    web/                     # Vite root
+      index.html  src/{main.tsx, router.ts, api.ts, useSession.ts, useDarkMode.ts, styles.css}
+      src/screens/  src/components/
+```
+
+## 2.3 Modules and seams
+
+```
+web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per Session)
+                                       ├─ sharedCommands ─┐
+                                       ├─ grillCommands ──┼─▶ grill/rules (pure)   ─┐
+                                       └─ learnCommands ──┘   learn/rules (pure)    ├─▶ SessionStore (disk)
+                                              │                                      │
+                                              └─▶ Tutor / LearnTutor ─▶ ClaudeRunner [seam: sdk | scripted]
+                                   Ingest ─▶ converters + OfficePdfExporter [seam: powershell | fake]
+```
+
+| Module | Interface | Hides |
+|---|---|---|
+| **grill/rules** | `applyGrillEvent(progress, ideas, event)`, `planNextRound(progress, ideas)` | Levels, statuses, understood-at-Apply, hint cap, pick order, final-round grouping and pass/fail, start over. Throws `GrillRuleError` on illegal events. |
+| **learn/rules** | `applyLearnEvent`, `shuffleQuiz`, `planReviewLessons`, `nextReviewGroup`, `isReviewUnlocked`, `lessonFileName`, `nextLessonNumber` | Learn's state machine; seeded shuffle (mulberry32); review grouping (≤6 per group). |
+| **SessionStore** | `list, listRemoved, existingFolderNames, create, read, write, remove, restore, writeLearnFiles, deleteLearnFolder, learnFilePath, deleteTranscript, documentPath, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md rendering, transcript deletion. |
+| **Ingest** | `check({files:[{name,sha256}]})`, `ingest(sessionFolder, droppedFiles)` | Hashing, cache, converters, Office export, duplicate/empty/unsupported rejection (whole batch rejected before writing). |
+| **Tutor** (per Mode) | `brief, findSources, buildRound, grade, hint, explain, answerSideQuestion, simplify, summarize, compact` | Prompts, JSON schema, zod validation + step checks, one retry, location normalisation, fresh-conversation context. |
+| **LearnTutor** | `writeLesson, writeReviewLesson, rewriteLesson` | Lesson prompts, quiz checks. |
+| **ClaudeRunner** (seam) | `run(request) → {output, sdkSessionId}`, `compact(request)` | `sdkRunner` (real) or `scriptedRunner` (tests, `dev:fake`). |
+| **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
+| **SessionService** | `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. |
+| **sessionsFolders** | `readSavedSessionsFolders`, `createSessionsFolderControl → {list, change}`, `createWindowsFolderPicker` | settings.json, folder checks, switching. |
+| **api** | Hono app | Thin: parse with zod, call module, map errors. |
+
+### Command flow (every Claude-backed action)
+1. `POST /api/sessions/:id/commands` with a `SessionCommand` (discriminated union on `type`).
+2. `SessionService.run` enqueues it behind the Session's earlier commands (two clicks never race; shared glossary never overwritten). Start over first cancels its own Mode's queued/running commands (AbortSignal); Delete cancels all.
+3. The command is routed by schema: shared → `sharedCommands`, Grill → `grillCommands`, Learn → `learnCommands`.
+4. The handler: read record → check with the pure rules (a "dry run" event before spending a Claude call) → `context.setBusy("Grading…", questionId?)` (published to SSE) → call Tutor → apply event → `store.write`.
+5. Errors are **never thrown to the client**: they are stored as `view.error = {command, message}` and the page shows Retry. A handler can throw `RetryWithCommandError` to make Retry send a different command (e.g. the grade was saved but the Summary failed → Retry = `writeSummary`; first Lesson failed after accepting → Retry = `openLesson`). A cancelled call isn't an error.
+6. After every command, the new view is published to subscribers and returned.
+
+### Sessions folder switching
+`composeGrillTutor` builds store + service + routes for one Sessions folder (`openSessionsFolder`). An outer Hono app forwards every request to the open one (`open.app.fetch(req.raw, env)`). `change()` refuses while `service.hasQueuedCommands()`. The returned `service` and `store` are getters (tests use them).
+
+## 2.4 On disk
+
+### Session folder `<SessionsFolder>/<session name>/`
+```
+session.json          shared setup (below)
+GLOSSARY.md           rendered from the glossary on every write (read by /wait-what)
+docs/<original files> copies of what you dropped (never modified)
+docs/extracted/<name>.md   converted text (DOCX, PPTX, XLSX, CSV, HTML)
+docs/extracted/<name>.pdf  Office PDF export (DOCX, PPTX only)
+grill/grill.json      Grill progress
+grill/summary.md      rendered when grill.summary exists, removed otherwise
+learn/learn.json      Learn progress
+learn/lessons/0001-<slug>.html   learn/reference/key-ideas.html, how-it-all-fits.html
+learn/assets/lesson.css
+```
+Session id = folder name = name typed on the form. Never moved or renamed (the SDK keys transcripts by working directory).
+
+### Shapes (zod in `shared/schemas.ts`)
+```ts
+SourceLocation { file, page?, slide?, sheet?, heading? }          // file = the Document's bare name
+Session {
+  id, title, createdAt, updatedAt, model: "claude-opus-5-5"|"claude-sonnet-5-5",
+  directions, copiedFrom?, startedWith?: Mode, removedAt?,
+  files: { name, type, path, sha256, extractedPath?, pdfExportPath? }[]   // ≥1
+  briefing?: { summary, simplerSummary? }
+  ideas: { id, title, description, sources: SourceLocation[], addedByYou?, notInDocuments? }[]
+  glossary: { term, definition, source? }[]
+  notes: { id: "n1".., text (≤2000), ideaId?, createdAt }[]   // default []
+}
+GrillProgress {
+  status: "briefing"|"active"|"final"|"finished", sdkSessionId?,
+  ideaProgress: { ideaId, status: "unseen"|"missed"|"partial"|"understood", level: 1|2|3|4 }[]
+  rounds: { number, kind: "normal"|"final", questions: Question[1..5] }[]
+  sideQuestions: { question, answer, location?, isHint?, simpler? }[]
+  summary?: { overview, takeaways: { ideaId, takeaway }[] }
+}
+Question { id: "r2q3", text, ideaIds[≥1], level, answer?, hints: string[], gaveUp,
+           verdicts?: { ideaId, verdict: "correct"|"partial"|"wrong"|"gave-up" }[],
+           feedback?, simplerFeedback?, quote?: { text, location } }
+           // closed = verdicts present or gaveUp
+LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, lessons: Lesson[], sideQuestions: SideQuestion[] }
+Lesson { number, kind: "idea"|"review", ideaIds, createdAt, fileName,
+         content: { title, whyItMatters, sections: { heading, text, sources[≥1], ideaIds?, addedFromQuestion? }[],
+                    example: { text, source? }, recap: string[], buildsOnIdeaIds, referenceEntries: { label, text }[] },
+         quiz: { question, kind: "single"|"multiple", choices, correctIndexes, explanation, ideaIds?, chosenIndexes? }[] }
+```
+Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
+
+**Legacy data:** old files may carry status `"ended"` (End session was removed). Parse it with a zod transform: an ended Grill becomes `final` if its last round is final, `active` if it has rounds, else `briefing`; an ended Learn becomes `active` if it has lessons, else `briefing`. Old Questions with `unanswered: true` are just stripped (they reopen). You only need this if you import old data.
+
+### Session view (what the page renders)
+`SessionView = { session, grill | null, learn | null, busy: {command, message, questionId?} | null, error: {command, message} | null }`
+
+### Home list item
+`{ id, title, createdAt, updatedAt, stage: "reading"|GrillStatus, roundCount, understoodCount, ideaCount, learnStatus?, lessonsDoneCount, modes: Mode[], removedAt? }`. `stage` = Grill status, else `briefing` if a Briefing exists, else `reading`. `modes` = Modes started; before any, `[startedWith]` (both if unknown).
+
+### Conversion cache `codes/cache/<sha256>-v<converterVersion>/`
+`text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). Bump `converterVersion` (currently 2) when converter output changes. `CACHE_DIR` env moves it.
+
+### Converters (each labels locations so Claude can cite)
+| Type | How |
+|---|---|
+| PDF, TXT, MD | none; Claude reads the copy directly (PDF page numbers come for free) |
+| DOCX | mammoth → HTML → turndown (atx headings, `-` bullets, **turndown escaping disabled**: `escape = t => t`), plus Office PDF |
+| HTML | turndown as above, `script/style/head` removed |
+| PPTX | jszip; read `ppt/presentation.xml` slide order via rels; `## Slide N` per slide; all `a:t` runs per `a:p` paragraph (**`trimValues: false`**, or words glue together); speaker notes as `**Notes:**` (drop the lone slide-number paragraph); plus Office PDF |
+| XLSX | exceljs; `## Sheet: <name>` Markdown table per non-empty sheet; dates ISO, formulas → result, rich text joined |
+| CSV | RFC 4180 parser (quotes, doubled quotes, newlines in quotes, BOM) → `## Sheet: <file stem>` table |
+
+### Office export (`scripts/export-pdf.ps1`)
+- `-CheckKind docx|pptx` prints `available`/`missing` (via `[type]::GetTypeFromProgID`). Cached per type.
+- Word: own `Word.Application` instance, invisible, `Documents.Open(path, $false, $true /*ReadOnly*/, $false)`, `ExportAsFixedFormat(out, 17)`, `Close(0)`, `Quit()`.
+- PowerPoint: `Presentations.Open(path, -1 /*ReadOnly*/, 0, 0 /*no window*/)`, **unhide hidden slides in memory** so PDF page N = slide N, `SaveAs(out, 32)`, close; quit only if no presentations were open before.
+- Run with `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File …`, 180 s timeout, `windowsHide`.
+- Ingest works on a copy of the bytes inside the cache temp folder, so the original is never opened.
+
+### settings.json (repo root)
+```json
+{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions" }
+```
+Parsed with a loose zod object (other keys kept). Saved atomically. Defaults to `[<repo>/sessions]`.
+- **add:** absolute path only ("Give the folder's full path, e.g. D:\Study\Sessions"); refuse a folder containing `session.json` ("one Session's own folder"); create it; check it's writable; add and open.
+- **select:** must be listed and still exist ("… no longer exists. Remove it from the list, or add it again.").
+- **remove:** forget only; never the last ("The list needs at least one folder."); removing the open one opens the first remaining.
+- Any change refused while busy: "Claude is still working on a Session; switch folders once it's done."
+- **Browse:** `powershell.exe -STA` running a `FolderBrowserDialog` owned by a `TopMost` form (so it doesn't hide behind the browser), description "Choose a folder to keep Sessions in", UTF-8 output, 10-minute timeout; returns the path or null.
+- `SESSIONS_DIR` env → fixed folder, `lockedReason` shown in the bar.
+
+## 2.5 HTTP API
+
+Routes not about one Session live outside `/api/sessions/` so no Session name collides with them.
+
+| Method & path | Body / query | Returns |
+|---|---|---|
+| `GET /api/sessions` | | `HomeData { sessions, damagedFolders, takenNames, sessionsRoot, sessionsFolders }` |
+| `POST /api/sessions` | multipart: `files[]`, `name`, `directions`, `model`, `startWith`, `copiedFrom?`, `keptFileNames[]` | `SessionView` (201). Starts the Mode's `start` command in the background. |
+| `GET /api/sessions/:id` | | `SessionView` |
+| `POST /api/sessions/:id/commands` | `SessionCommand` JSON | `SessionView` after the command |
+| `GET /api/sessions/:id/events` | | SSE: first `{type:"view"}` immediately, then every `view`, or `{type:"removed"}` (stream ends) |
+| `DELETE /api/sessions/:id?deleteFolder=true\|false` | | 204 |
+| `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256}] }` |
+| `GET /api/sessions/:id/documents/:fileName?as=original\|text\|pdf` | | the file for the source viewer |
+| `GET /api/sessions/:id/docs/<path>` | | a Document copy or PDF export (links from saved Lessons) |
+| `GET /api/sessions/:id/learn/<path>` | | saved Lesson/reference HTML or CSS, with CSP `default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:` |
+| `GET /api/removed-sessions` | | `{ sessions }` |
+| `POST /api/restore` | `{sessionId}` or `{externalFolder}` | `SessionView` |
+| `POST /api/documents/check` | `{ files:[{name, sha256}] }` | per file `conversion: none\|cached\|needed`, `problem?` |
+| `POST /api/sessions-folders` | `{type:"select"\|"add"\|"remove", folder}` | `SessionsFolders { folders, currentFolder, lockedReason? }` |
+| `POST /api/sessions-folders/browse` | | `{ folder: string \| null }` |
+
+Errors: `{ error: string }`. `SessionNotFoundError` → 404; name, document, invalid-folder, sessions-folder errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
+
+Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted text get viewer content types, anything else downloads (no Document ever runs as a web page).
+
+### Commands (`SessionCommand.type`)
+- **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`.
+- **Grill:** `start`, `acceptBriefing`, `answer {questionId, answer}`, `hint {questionId}`, `giveUp {questionId}`, `nextRound`, `sideQuestion {question}`, `simplify {target: {kind:"briefing"} | {kind:"feedback", questionId} | {kind:"sideAnswer", sideQuestionIndex}}`, `writeSummary`, `startOver`, `compact`, `clearSideQuestions`.
+- **Learn:** `learnStart`, `learnAcceptBriefing {ideaId?}`, `openLesson {ideaId?}`, `answerQuiz {lessonNumber, questionIndex, chosenIndexes}`, `openReviewLesson`, `learnSideQuestion {question}`, `learnSimplify {sideQuestionIndex}`, `regenerateLesson {lessonNumber}`, `addAnswerToLesson {lessonNumber, sideQuestionIndex}`, `learnStartOver`, `learnCompact`, `learnClearSideQuestions`.
+
+Busy messages: "Reading documents…", "Looking for your ideas in the documents…", "Building Round 1…" / "Building the next round…" / "Building the Final round…", "Grading…", "Thinking of a hint…", "Explaining…", "Asking Claude…", "Simplifying…", "Writing your summary…", "Compacting Claude's memory of this Grill…", "Writing your lesson…", "Writing your review lesson…", "Writing your lesson again…", "Rewriting your lesson with that answer…".
+
+## 2.6 Safety rules
+- Every Session id must pass the name rules and resolve **directly** inside the Sessions folder; every file path must resolve inside the Session (or its `learn/`) folder, else 404.
+- Dropped file names: keep only the base name, replace control chars and `<>:"|?*`, strip trailing dots/spaces; same name twice → `name (2).ext`; same content twice → rejected.
+- Delete with folder also removes `~/.claude/projects/<cwd with every non-alphanumeric char → "-">` (case-insensitive match). `CLAUDE_CONFIG_DIR` overrides `~/.claude`. Start over deletes just `<sdkSessionId>.jsonl` and `<sdkSessionId>/` there.
+- Claude only gets the `Read` tool. Lesson text from Claude goes through the safe renderer (escape everything, then allow only a tiny markup set).

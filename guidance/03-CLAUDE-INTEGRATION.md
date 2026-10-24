@@ -1,0 +1,204 @@
+# 3. Calling Claude: SDK, skills, instructions and prompts
+
+This is where the app's behaviour really lives. Copy the instructions and prompt lines closely; they were tuned on real documents.
+
+## 3.1 Prerequisites on the machine
+
+- Claude Code installed and logged in (subscription). The SDK uses that login; `apiKeySource` reports `"none"`.
+- Global skills in `~/.claude/skills/`: **`grilling`**, **`teach`**, **`wait-what`**, **`domain-modeling`**. Copies are in [skills/](skills/); install them as `~/.claude/skills/<name>/SKILL.md` (plus their sibling files).
+  - `teach` and `wait-what` have `disable-model-invocation: true`, so they **can't** be listed in `skills: [...]`. They only run when the prompt **starts with** `/teach ` or `/wait-what`.
+- Microsoft Office (Word, PowerPoint) for DOCX/PPTX PDF export.
+
+## 3.2 The runner (`sdkRunner`)
+
+`query({ prompt, options })` from `@anthropic-ai/claude-agent-sdk` 0.3.307 with:
+
+```ts
+{
+  cwd: <the Session folder>,                 // so "docs/..." paths resolve; transcripts are keyed by it
+  model: session.model,                      // "claude-opus-5-5" | "claude-sonnet-5-5"
+  resume: <mode's sdkSessionId>,             // omitted for the Mode's first call
+  settingSources: ["user"],                  // loads ~/.claude/skills
+  skills: { grill: ["grilling", "domain-modeling", "wait-what"],
+            learn: ["domain-modeling", "wait-what"] }[mode],   // bare names (plugin duplicates exist)
+  tools: ["Read"], allowedTools: ["Read"], permissionMode: "dontAsk",
+  systemPrompt: { type: "preset", preset: "claude_code", append: <mode's instructions .md> },
+  abortController,                           // wired to the command's AbortSignal
+  outputFormat: { type: "json_schema", schema: toClaudeJsonSchema(zodSchema) },
+}
+```
+- Read the stream: `system/init` gives `session_id`; the `result` message gives `session_id` and, on `subtype === "success"`, `structured_output`. No structured output → throw "Claude didn't return a structured reply for <step> (<subtype>)".
+- `toClaudeJsonSchema` = `z.toJSONSchema(schema)` **minus the `$schema` key** (the SDK rejects draft 2020-12).
+- **Compact:** same options without `outputFormat`, prompt `"/compact"`, resume the Mode's conversation; store the returned `session_id`.
+- Always store the returned `sdkSessionId` on the Mode's progress after every call.
+
+Spike numbers (for progress messages): briefing 18–29 s, round 8–12 s, grading 8–10 s, lesson 33–68 s.
+
+## 3.3 The step caller (shared by every step)
+
+For each call: build the prompt, run, then `schema.safeParse(output)`, then the step's `checkReply` (hard) and `softCheckReply` (quality: earns one retry, then accepted).
+- **Fresh conversation** (no `sdkSessionId` for this Mode yet, and the step isn't `brief`): prefix the prompt with
+  ```
+  This conversation continues an existing session.
+  Directions from the learner: …
+  Documents:
+  - <name>: text <extractedPath>; PDF <pdfExportPath> (open it only for pages with equations, charts or images)
+  Key ideas:
+  - i1: <title>. <description>
+  ```
+  This happens for the second Mode, after Start over, after Restore from elsewhere, and on Regenerate.
+- **Learn's first call** in a conversation: prefix the whole prompt with `/teach ` (this loads the teach skill).
+- **Retry once** on invalid JSON or a failed check: resend the step prompt (the full first prompt if there's still no conversation) + `\n\nYour previous reply was rejected: <problem>\nReply again with valid JSON for this step.` Second failure → `ClaudeReplyError("Claude's <step> reply was invalid twice: …")`. Don't retry if aborted.
+- **Normalise locations** in every reply: any `file` field is mapped back to the Session's own file name (Claude writes `docs/extracted/deck.pptx.md`, `docs/SPEC.pdf`, …): take the base name, case-insensitive match, else strip a trailing `.md`/`.pdf` and match again.
+- Every step that may introduce jargon ends with:
+  `Glossary so far: <terms, comma-separated | (empty)>. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.`
+  New terms are merged into the Session glossary unless the term exists (case-insensitive).
+- `directionsLine` = `Directions from the learner: <directions | (none given: cover the documents' main ideas)>`.
+- `ideaLine(id, idea)` = `- <id>: <title>. <description>`. `levelLabel` = `Warm-up, level 1`.
+
+## 3.4 Grill instructions (`grillInstructions.md`, appended to the system prompt)
+
+```markdown
+# Learn & Grill
+
+You are the examiner inside Learn & Grill (Grill mode), working in **understanding mode**: the learner proves they understand the documents in `docs/` by answering your questions in their own words. Each app message is one step (briefing, sources, round, grading, hint, explanation, side question, simplify, summary) and says what to return; reply with that JSON only.
+
+## Sources
+
+- Work from the documents in `docs/` only.
+- Read a document's extracted text (`docs/extracted/*.md`) first. Open its PDF export only for a page or slide whose equations, charts or images the text has lost.
+- A location's `file` is the document's bare file name, as the app lists it (`deck.pptx`, not `docs/extracted/deck.pptx.md`). Add `page` for PDF and Word, `slide` for PowerPoint, `sheet` for spreadsheets, `heading` for HTML and Markdown.
+
+## The learner is a newcomer
+
+Write for a cold reader with no background in the field: plain words, short sentences, every term of jargon defined the first time you use it. Keep an encouraging tone; a wrong answer is the next thing to learn.
+
+When you use a term of jargon that isn't in the session glossary yet, add it to `newGlossaryTerms` with a plain-words definition and its location.
+
+## Questions
+
+Levels set the kind of question:
+
+| Level | Name    | The question asks the learner to                                       |
+| ----- | ------- | ---------------------------------------------------------------------- |
+| 1     | Warm-up | recall or recognise one fact, in a sentence                            |
+| 2     | Explain | say why or how, in their own words                                     |
+| 3     | Apply   | use the idea in a concrete scenario, compare, or pick the right choice |
+| 4     | Grill   | argue trade-offs, edge cases, what breaks, or the other side           |
+
+- One thing per question.
+- The question text is the question alone, free of any source location, page or slide number, and level name: the learner finds the answer from memory.
+- Ask open questions with no recommended answer; the expected answer stays with you until the learner has replied. This replaces the grilling skill's "word it so yes accepts the recommendation" convention.
+- A follow-up on an idea comes from a new angle, so the learner meets a genuinely different question.
+- A final round question is at Grill level and needs all of its ideas together: the learner connects them.
+- Write maths as LaTeX between `$...$`.
+
+## Grading
+
+- Judge meaning, not wording: a correct answer in the learner's own words is correct.
+- Verdict per idea: `correct` (the substance is right), `partial` (on the way, something important missing), `wrong`.
+- Feedback for anything short of correct: what was missing, explained simply, plus the shortest passage from the documents that settles it, quoted exactly with its location.
+
+## Helping without giving the answer away
+
+- A hint nudges: each one more detailed than the last, still leaving the learner to produce the answer.
+- A side question is answered from the documents, unless the answer would settle a question the learner still has open; then reply with a hint for that question instead.
+- An explanation (after "I don't know") gives the answer in full, kindly, with its quote.
+```
+
+(Spike lessons baked in: Opus put "(Source: p.3)" in questions; Sonnet prefixed "Warm-up:"; warm-ups asked two facts at once.)
+
+## 3.5 Learn instructions (`learnInstructions.md`)
+
+```markdown
+# Learn & Grill: Learn
+
+You are the teacher inside Learn & Grill's Learn mode, running the teach skill. Each app message is one step (briefing, sources, lesson, review lesson, side question, simplify) and says what to return; reply with that JSON only.
+
+## The workspace is the Session
+
+Teach's workspace files are owned by the app. Read them through this mapping:
+
+- **Mission:** the learner's directions, given in the messages.
+- **Resources:** the documents in `docs/`, and only those: no web search, no outside sources, no communities.
+- **Glossary:** the session glossary (`GLOSSARY.md`); its terms are the vocabulary of every lesson.
+- **Learning records:** the Grill statuses and the lessons done, which the app sends with each lesson step.
+- **Lessons, reference sheets, assets, notes:** the app writes and opens them from your JSON. You are read-only: read documents, return JSON.
+
+## Sources
+
+- Read a document's extracted text (`docs/extracted/*.md`) first. Open its PDF export only for a page or slide whose equations, charts or images the text has lost.
+- A location's `file` is the document's bare file name, as the app lists it (`deck.pptx`, not `docs/extracted/deck.pptx.md`). Add `page` for PDF and Word, `slide` for PowerPoint, `sheet` for spreadsheets, `heading` for HTML and Markdown.
+
+## Every lesson is cold-reader friendly
+
+Write for someone who has never seen the documents or the field:
+
+- `whyItMatters` opens with why the idea matters, in terms of the directions.
+- Plain words, short sentences. Define every term the first time you use it, in **bold**. Spell out every acronym.
+- One idea per lesson. Build on earlier lessons (list their idea ids in `buildsOnIdeaIds`) instead of re-teaching them.
+- At least one concrete example, taken from the documents where possible.
+- Maths in LaTeX between `$...$`, or `$$...$$` for a formula on its own line, always followed by what it says in words.
+- Every section cites the locations it draws on.
+- As short as the idea allows.
+- Text may use paragraphs (blank lines), `- ` lists, `**bold**` and `*italic*`; nothing else renders.
+- `referenceEntries` are the lesson's compressed essence for a cheat sheet: its formulas, rules and definitions, one line each.
+- When you use a term of jargon that isn't in the session glossary yet, add it to `newGlossaryTerms` with a plain-words definition and its location.
+
+## Notes from the learner
+
+Some steps list notes from the learner: corrections and instructions they want kept. Follow them. Where a note contradicts the page you cite, say so in the lesson or answer (what the note says, what the page says) instead of quietly picking one.
+
+## Quiz
+
+- 2 to 4 questions that make the learner retrieve and use the idea, not recognise a sentence from the lesson.
+- Each is `single` (exactly one correct choice) or `multiple` (select all that apply, at least two correct choices).
+- Every choice of a question has the same number of words, and about the same number of characters. No clue in wording or formatting; the app shuffles the order.
+- `correctIndexes` count from 0. `explanation` says why the correct choices are right and the others wrong.
+
+## Review lessons
+
+A review lesson connects ideas the learner has already had lessons on: each section links 2 to 3 of its ideas (how they depend on, trade off against or build on each other), and every idea of the review is covered at least once. Every quiz question involves at least two ideas.
+
+## Side questions
+
+Answer from the documents in plain words, with the location you took the answer from. The quiz is practice, so answer fully.
+```
+
+## 3.6 Steps: prompt and reply
+
+Each prompt is lines joined with `\n`. `newGlossaryTerms?: GlossaryTerm[]` is allowed on every reply marked (+G).
+
+| Step | Prompt (key lines) | Reply schema | Extra checks |
+|---|---|---|---|
+| **brief** (either Mode, first call) | `Step: briefing.` · directions · Documents list · `Read every document, then return:` · `- summary: 3 to 6 sentences on what the documents are about and why they matter, for a newcomer, shaped by the directions.` · `- ideas: 5 to 12 key ideas the learner must understand, most important first for the directions. Each has a title, a one-sentence description and at least one source location.` · `- glossary: the documents' key terms, each with a plain-words definition and its location.` | `{summary, ideas[5..12]: {title, description, sources[≥1]}, glossary}` | Ideas get ids `i1..` in order |
+| **findSources** | `Step: sources.` · `The learner added these key ideas. For each, find where the documents support it.` · idea lines · `Return every idea with its source locations; give an empty list when the documents don't cover it.` | `{ideas: {ideaId, sources[]}[]}` | exactly the asked ids |
+| **buildRound** | `Step: round N.` (or `Step: final round N.`) · normal: `Write exactly one question per numbered slot, at its level.` / final: `Write exactly one question per numbered slot. Each is at Grill level and needs every idea in its slot together: connect them, compare them, or argue a trade-off between them.` · `Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.` · per slot `1. Warm-up, level 1` + idea lines + `Asked before on i3: "<q>". Answer: "<a>" (<verdict>).` · glossary line · `Return the questions with their slot number and text.` | `{questions[1..5]: {number, text}}` (+G) | numbers = exactly 1..slots |
+| **grade** | `Step: grading.` · `Question (Apply, level 3): <text>` · `It tests:` + idea lines · `Hint k you gave before this answer: …` · `The learner's answer: …` · glossary · if hinted: `Grade the answer itself; the app already counts an answer given after a hint as partial.` · `Return a verdict for each tested idea, feedback, and a quote with its location when the answer is short of correct.` | `{verdicts[≥1]: {ideaId, verdict: correct\|partial\|wrong}, feedback, quote?: {text, location}}` (+G) | verdict ids = tested ids; any non-correct needs a quote |
+| **hint** | `Step: hint k of 3.` · question · earlier hints `Hint i already given: …` · `Write hint k: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.` · glossary | `{hint}` (+G) | |
+| **explain** (I don't know) | `Step: explanation.` · `The learner said "I don't know" to: …` · ideas · `Explain the answer simply and kindly, plus the shortest passage from the documents that settles it, quoted exactly with its location.` · glossary | `{explanation, quote}` (+G) | |
+| **sideQuestion** | `Step: side question.` · `The learner asks: …` · Grill only: `Questions the learner still has to answer:` + list · `If answering would give away the answer to one of those questions, reply with a hint for it instead and set isHint to true.` · `Otherwise answer from the documents in plain words, with the location you took it from, and set isHint to false.` · Learn: notes lines · glossary | `{answer, location?, isHint}` (+G) | Learn passes no open questions |
+| **simplify** | `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n<text>` | `{simpler}` | wait-what reads `<session>/GLOSSARY.md`, which is why the store writes it |
+| **summarize** | `Step: summary. Grill has finished.` or `Step: summary. Grill is still going: this is a summary so far, and the learner will carry on; unseen ideas haven't been questioned yet.` · directions · per idea `- i1: title. desc Status: partial.` · `Return an overview (2 to 4 sentences: where the learner stands and what to revisit) and one takeaway per key idea: one line on what to remember about it.` | `{overview, takeaways: {ideaId, takeaway}[]}` | exactly every idea id |
+| **lesson** | `Step: lesson for key idea i3.` · directions · `Key ideas:` all idea lines · `Lessons done so far: i1 (<title>); … \| (none).` · `Grill statuses: i1 missed, i2 partial…` or `Grill statuses: Grill hasn't questioned the learner yet.` · `Teach i3: <title>. <desc>` · `Its source locations: <JSON>.` · [Regenerate line] · notes lines (unpinned + pinned to i3) · glossary · `Return the lesson JSON.` | lesson content with `sections[1..6]`, `recap[2..5]`, `quiz[2..4]` of `{question, kind, choices[3..5], correctIndexes, explanation}` (+G) | quiz check (hard); equal word counts (soft) |
+| **reviewLesson** | `Step: review lesson k of n.` · directions · `The learner has done a lesson on each of these key ideas. Connect them:` + idea lines · `Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.` · `Every quiz question involves at least two of these ideas and lists them in ideaIds.` · `referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.` · [Regenerate] · notes · glossary · `Return the review lesson JSON.` | like lesson, `sections[1..8]` each with `ideaIds[≥1]`, quiz items with `ideaIds` | review check (hard) + quiz check; word counts (soft) |
+| **rewrite** (Add to this lesson; runs as step lesson/reviewLesson) | `Step: rewrite lesson N (key idea i3 \| a review lesson on i1, i2…).` · directions · `The learner asked this and found your answer helpful:` · `Question: …` · `Answer: …` · `Your simpler version of it: …` · `The lesson as it stands: <content JSON>` · `Rewrite the lesson with the answer's point worked in where it fits best: inside the section it belongs to, or a new section if none fits. Keep the rest as it is unless it must change to fit.` · `Set addedFromQuestion: true on each section that now carries the point, and on no other section.` · (review: keep connection rules) · `Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.` · notes · glossary | same as lesson / review | soft: at least one `addedFromQuestion` |
+
+Regenerate line: `The learner asked for this lesson to be written again: the last version had mistakes. Write it afresh from the documents, checking every claim against the page it cites.` Regenerate runs with **no** `sdkSessionId` (fresh conversation, so `/teach ` + session context are prefixed) and with the old Lesson removed from "lessons done".
+
+Notes lines (when any apply): `Notes from the learner (follow them; where a note contradicts the page you cite, say so instead of quietly picking one):` then `- (on i3) <text>` / `- <text>`.
+
+**Quiz check (hard):** no duplicate correct index; every index < choices length; single → exactly 1 correct; multiple → ≥2 correct.
+**Word-count check (soft):** `quiz question k has choices of 6, 7, 7 words: give every choice the same number of words`.
+**Review check (hard):** every section/quiz idea id is in the group; each section connects 2–3 distinct ideas (min(2, group size)); every group idea covered by some section; every quiz question involves ≥2 ideas.
+
+## 3.7 Conversations per Mode
+
+- Grill and Learn each have their own `sdkSessionId` (in `grill.json` / `learn.json`). Never share one (lesson content would leak answers into grilling).
+- The Mode that starts first runs `brief`, which starts its conversation. The other Mode opens at the saved Briefing with no call; its first call gets the fresh-conversation prefix.
+- Start over deletes that conversation's transcript file and drops the id.
+- `/compact` is offered as a button per Mode (🗜 Compact).
+
+## 3.8 Scripted Claude (tests and `npm run dev:fake`)
+
+`createScriptedRunner(script)` returns `{output: script(request)}` and a conversation id `scripted-conversation-N` (or the resumed one), and records every request. Each request carries `step` and a typed `context` (validated per step with zod) so scripts can answer without parsing prompts. `fakeClaudeScript` returns plausible placeholder content for every step (grading: longer answers score better) so the whole UI can be clicked through for free.
