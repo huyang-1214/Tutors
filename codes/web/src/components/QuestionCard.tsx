@@ -1,23 +1,34 @@
 import { useState, type ReactElement } from "react";
-import type { Question, Session } from "../../../shared/schemas";
+import { isQuestionClosed, maxHints } from "../../../shared/grillLimits";
+import type { Question, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
 import { MathText } from "./MathText";
 
-const maxHints = 3;
-
-// One Question of a Round. Submit, Hint and I don't know arrive with grading, Hints and Give up.
+// One Question of a Round: open with the answer box, running while Claude grades it, closed with its feedback.
+// Hint and I don't know arrive with Hints and Give up.
 export function QuestionCard({
   question,
   number,
   session,
+  busy,
+  send,
 }: {
   question: Question;
   number: number;
   session: Session;
+  busy: SessionView["busy"];
+  send: (command: SessionCommand) => unknown;
 }): ReactElement {
   const [answer, setAnswer] = useState("");
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
+  const closed = isQuestionClosed(question);
+  // The Answer Claude is grading now, shown in place of the answer box.
+  const running =
+    busy?.command.type === "answer" && busy.command.questionId === question.id
+      ? { answer: busy.command.answer, message: busy.message }
+      : null;
   return (
     <article className="question-card">
       <p className="question-text">
@@ -32,29 +43,57 @@ export function QuestionCard({
           💡 Hint {index + 1}: <MathText text={hint} glossary={session.glossary} />
         </p>
       ))}
-      <textarea
-        className="text-input"
-        rows={4}
-        placeholder="Your answer, in your own words…"
-        aria-label={`Your answer to Q${number}`}
-        value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
-      />
-      <div className="question-actions">
-        <button
-          type="button"
-          disabled
-          title={hintsLeft > 0 ? "Each hint is more detailed" : "No hints left: answer, or say you don't know"}
-        >
-          Hint ({hintsLeft} left)
-        </button>
-        <button type="button" disabled>
-          I don't know
-        </button>
-        <button type="button" className="primary-button" disabled>
-          Submit
-        </button>
-      </div>
+      {closed ? (
+        <>
+          <AnswerEcho answer={question.answer} session={session} />
+          <Feedback question={question} session={session} />
+        </>
+      ) : running !== null ? (
+        <>
+          <AnswerEcho answer={running.answer} session={session} />
+          <p className="muted">⏳ {running.message}</p>
+        </>
+      ) : (
+        <>
+          <textarea
+            className="text-input"
+            rows={4}
+            placeholder="Your answer, in your own words…"
+            aria-label={`Your answer to Q${number}`}
+            value={answer}
+            onChange={(event) => setAnswer(event.target.value)}
+          />
+          <div className="question-actions">
+            <button
+              type="button"
+              disabled
+              title={hintsLeft > 0 ? "Each hint is more detailed" : "No hints left: answer, or say you don't know"}
+            >
+              Hint ({hintsLeft} left)
+            </button>
+            <button type="button" disabled>
+              I don't know
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy !== null || answer.trim() === ""}
+              onClick={() => send({ type: "answer", questionId: question.id, answer })}
+            >
+              Submit
+            </button>
+          </div>
+        </>
+      )}
     </article>
+  );
+}
+
+// The learner's Answer as sent; a Give up shows as "— I don't know —".
+function AnswerEcho({ answer, session }: { answer: string | undefined; session: Session }): ReactElement {
+  return (
+    <p className="question-answer">
+      {answer === undefined ? "— I don't know —" : <MathText text={answer} glossary={session.glossary} />}
+    </p>
   );
 }

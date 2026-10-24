@@ -37,7 +37,14 @@ export function RoundScreen({
             <>
               <h2>Round {round.number}</h2>
               {round.questions.map((question, index) => (
-                <QuestionCard key={question.id} question={question} number={index + 1} session={session} />
+                <QuestionCard
+                  key={question.id}
+                  question={question}
+                  number={index + 1}
+                  session={session}
+                  busy={view.busy}
+                  send={send}
+                />
               ))}
             </>
           )}

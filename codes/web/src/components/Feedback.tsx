@@ -1,0 +1,48 @@
+import type { ReactElement } from "react";
+import { countedVerdict } from "../../../shared/grillLimits";
+import type { Question, Session, Verdict } from "../../../shared/schemas";
+import { VerdictBadge } from "./levels";
+import { MathText } from "./MathText";
+import { SourceLink } from "./SourceViewer";
+
+// Worst first: the card takes the colour of the worst Verdict.
+const verdictOrder: Verdict[] = ["gave-up", "wrong", "partial", "correct"];
+
+// A closed Question's Verdicts, feedback and the quote that settles it, with its location opening the source viewer.
+export function Feedback({ question, session }: { question: Question; session: Session }): ReactElement {
+  const hinted = question.hints.length > 0;
+  const verdicts = question.verdicts ?? [];
+  // A correct Answer after a Hint counts as partial, so it is coloured as one.
+  const counted = verdicts.map(({ verdict }) => countedVerdict(verdict, question));
+  const worst = verdictOrder.find((verdict) => counted.includes(verdict)) ?? "correct";
+  const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
+  return (
+    <div className={`feedback feedback-${worst}`}>
+      <p>
+        {verdicts.map(({ ideaId, verdict }) => (
+          <span key={ideaId} className="feedback-verdict">
+            <VerdictBadge verdict={verdict} />
+            {verdicts.length > 1 && (
+              <>
+                {" "}
+                <MathText text={titleOf(ideaId)} glossary={session.glossary} />
+              </>
+            )}
+            {verdict === "correct" && hinted && " (with a hint, so it counts as partial)"}
+          </span>
+        ))}
+      </p>
+      {question.feedback !== undefined && (
+        <p>
+          <MathText text={question.feedback} glossary={session.glossary} />
+        </p>
+      )}
+      {question.quote !== undefined && (
+        <div className="feedback-quote">
+          “<MathText text={question.quote.text} glossary={session.glossary} />”{" "}
+          <SourceLink session={session} location={question.quote.location} quote={question.quote.text} />
+        </div>
+      )}
+    </div>
+  );
+}

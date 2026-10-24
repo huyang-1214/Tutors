@@ -33,5 +33,27 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
           text: `In a sentence, what is one thing the documents say about “${ideas.map(({ title }) => title).join("” and “")}”?`,
         })),
       };
+    case "grade": {
+      // The longer the Answer, the better its Verdict, so every Verdict can be clicked through: under 20 characters is
+      // wrong, under 60 partial, longer correct.
+      const length = request.context.answer.length;
+      const verdict = length < 20 ? "wrong" : length < 60 ? "partial" : "correct";
+      const [idea] = request.context.ideas;
+      return {
+        verdicts: request.context.ideas.map(({ id }) => ({ ideaId: id, verdict })),
+        feedback:
+          verdict === "correct"
+            ? "Fake Claude says that's right: it only counts the characters of your answer."
+            : "Fake Claude wanted a longer answer: it only counts the characters. The passage below stands in for the one that settles it.",
+        ...(verdict === "correct"
+          ? {}
+          : {
+              quote: {
+                text: "Placeholder passage from the documents.",
+                location: idea?.sources[0] ?? { file: "placeholder.pdf", page: 1 },
+              },
+            }),
+      };
+    }
   }
 };

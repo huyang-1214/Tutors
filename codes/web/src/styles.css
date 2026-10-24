@@ -424,6 +424,133 @@ button {
   opacity: 0.55;
 }
 
+.question-answer {
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border-radius: 6px;
+}
+
+/* A closed Question's feedback, coloured by its worst Verdict. */
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--line);
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.feedback-correct {
+  border-left-color: var(--good);
+}
+
+.feedback-partial {
+  border-left-color: var(--part);
+}
+
+.feedback-wrong,
+.feedback-gave-up {
+  border-left-color: var(--bad);
+}
+
+.feedback-verdict + .feedback-verdict {
+  margin-left: 12px;
+}
+
+.feedback-quote {
+  font-style: italic;
+}
+
+.feedback-quote .link-button {
+  font-style: normal;
+}
+
+.verdict-badge {
+  padding: 1px 8px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.verdict-correct {
+  background: var(--good);
+}
+
+.verdict-partial {
+  background: var(--part);
+}
+
+.verdict-wrong,
+.verdict-gave-up {
+  background: var(--bad);
+}
+
+.app.dark .verdict-badge {
+  color: #15181e;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 45%);
+}
+
+.source-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(900px, 92vw);
+  height: 88vh;
+  padding: 14px 16px;
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+  /* Rendered where its link is, so it mustn't take on that text's style. */
+  font-style: normal;
+  font-size: 1rem;
+}
+
+.source-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.source-quote {
+  margin: 0;
+  padding: 6px 12px;
+  font-style: italic;
+  border-left: 3px solid var(--accent);
+}
+
+.source-pdf {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Positioned, so the marked passage's offset is measured from here. */
+.source-text {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
 .level-tag {
   padding: 1px 8px;
   border-radius: 10px;

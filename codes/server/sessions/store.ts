@@ -131,7 +131,8 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       const path = resolve(folder, relativePath);
       // The record is data on disk too: a path in it must still land inside the Session folder.
       if (!path.startsWith(folder + sep)) throw new DocumentNotFoundError();
-      const isPdf = document.type === "pdf" && view !== "text";
+      // The pdf view is always a PDF: the copy itself, or a Word or PowerPoint Document's PDF export.
+      const isPdf = view === "pdf" || (view === "original" && document.type === "pdf");
       return { bytes: await readFile(path), contentType: isPdf ? "application/pdf" : "text/plain; charset=utf-8" };
     },
 

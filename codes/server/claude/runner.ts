@@ -1,7 +1,7 @@
 // The ClaudeRunner seam: one step request in, the structured output and the Claude conversation id out.
 // sdkRunner is the real adapter; scriptedRunner serves tests and fake-Claude mode.
 import { z } from "zod";
-import { levelSchema, type Mode, type Model } from "../../shared/schemas";
+import { levelSchema, sourceLocationSchema, type Mode, type Model } from "../../shared/schemas";
 
 // Each step's typed context, so scripted replies never parse prompts. Later steps add their entry here.
 export const stepContextSchemas = {
@@ -24,6 +24,14 @@ export const stepContextSchemas = {
       )
       .min(1)
       .max(5),
+  }),
+  grade: z.object({
+    questionId: z.string(),
+    question: z.string(),
+    level: levelSchema,
+    ideas: z.array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) })).min(1),
+    hints: z.array(z.string()),
+    answer: z.string(),
   }),
 };
 

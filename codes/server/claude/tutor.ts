@@ -1,16 +1,18 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
 import { levelNames } from "../../shared/levels";
-import type { GlossaryTerm, KeyIdea, Level, Session, SourceLocation } from "../../shared/schemas";
-import type { RoundPlan } from "../grill/rules";
+import type { GlossaryTerm, KeyIdea, Level, Question, Session, SourceLocation } from "../../shared/schemas";
+import type { GradedVerdict, RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
 import {
   briefReplySchema,
   buildRoundReplySchema,
   findSourcesReplySchema,
+  gradeReplySchema,
   type BriefReply,
   type BuildRoundReply,
   type FindSourcesReply,
+  type GradeReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep, mergeGlossary } from "./stepCaller";
@@ -45,10 +47,22 @@ export type BuiltRound = {
   sdkSessionId: string;
 };
 
+export type Graded = {
+  // One per tested idea.
+  verdicts: GradedVerdict[];
+  feedback: string;
+  // Present whenever a Verdict is short of correct.
+  quote?: Question["quote"];
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
+
 export type GrillTutor = {
   brief(call: TutorCall): Promise<Briefed>;
   findSources(call: ConversationCall & { ideas: readonly KeyIdea[] }): Promise<FoundSources>;
   buildRound(call: ConversationCall & { plan: RoundPlan }): Promise<BuiltRound>;
+  grade(call: ConversationCall & { question: Question; answer: string }): Promise<Graded>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
@@ -147,6 +161,45 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sdkSessionId: conversation,
       };
     },
+
+    async grade({ session, sessionFolder, sdkSessionId, question, answer }) {
+      const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "grade",
+        context: {
+          questionId: question.id,
+          question: question.text,
+          level: question.level,
+          ideas: ideas.map(({ id, title, sources }) => ({ id, title, sources })),
+          hints: question.hints,
+          answer,
+        },
+        prompt: [
+          "Step: grading.",
+          `Question (${levelLabel(question.level)}): ${question.text}`,
+          "It tests:",
+          ...ideas.map(ideaLine),
+          `The learner's answer: ${answer}`,
+          glossaryLine(session),
+          "Return a verdict for each tested idea, feedback, and a quote with its location when the answer is short of correct.",
+        ].join("\n"),
+        replySchema: gradeReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        checkReply: (reply) => verdictsProblem(reply, question.ideaIds) ?? missingQuoteProblem(reply),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return {
+        verdicts: reply.verdicts,
+        feedback: reply.feedback,
+        ...(reply.quote === undefined ? {} : { quote: reply.quote }),
+        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
   };
 }
 
@@ -189,6 +242,19 @@ function slotNumbersProblem(reply: BuildRoundReply, slotCount: number): string |
   if (numbers.length === slotCount && numbers.every((number, index) => number === index + 1)) return null;
   const expected = slotCount === 1 ? "number the question 1" : `number the questions 1 to ${slotCount}, once each`;
   return `${expected} (got ${numbers.join(", ")}).`;
+}
+
+// One Verdict for each tested idea, and none for another.
+function verdictsProblem(reply: GradeReply, ideaIds: readonly string[]): string | null {
+  const given = reply.verdicts.map(({ ideaId }) => ideaId);
+  if (given.length === ideaIds.length && ideaIds.every((id) => given.includes(id))) return null;
+  return `give one verdict for each of ${ideaIds.join(", ")}, and no other (got ${given.join(", ")}).`;
+}
+
+// Anything short of correct is settled by a quote from the Documents.
+function missingQuoteProblem(reply: GradeReply): string | null {
+  if (reply.quote !== undefined || reply.verdicts.every(({ verdict }) => verdict === "correct")) return null;
+  return "quote the passage that settles it, with its location: the answer is short of correct.";
 }
 
 // A source the source viewer can't open is worth one more try.

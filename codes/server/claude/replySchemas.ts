@@ -31,3 +31,11 @@ export const buildRoundReplySchema = z.object({
   newGlossaryTerms: z.array(glossaryTermSchema).optional(),
 });
 export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;
+
+export const gradeReplySchema = z.object({
+  verdicts: z.array(z.object({ ideaId: z.string(), verdict: z.enum(["correct", "partial", "wrong"]) })).min(1),
+  feedback: z.string().min(1),
+  quote: z.object({ text: z.string().min(1), location: sourceLocationSchema }).optional(),
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});
+export type GradeReply = z.infer<typeof gradeReplySchema>;

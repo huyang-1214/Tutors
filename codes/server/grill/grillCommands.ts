@@ -5,7 +5,7 @@ import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError } from "../errors";
 import type { CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyGrillEvent, planNextRound } from "./rules";
+import { applyGrillEvent, planNextRound, questionToAnswer } from "./rules";
 
 export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
   return async (sessionId, command, context) => {
@@ -69,6 +69,34 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const progress = applyGrillEvent(grill, session.ideas, { type: "roundBuilt", questions: built.questions });
         await store.write({ ...session, glossary: built.glossary });
         await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
+        return;
+      }
+
+      case "answer": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const question = questionToAnswer(grill, command.questionId);
+        const answer = command.answer.trim();
+        if (answer === "") throw new GrillRuleError("Write an answer first.");
+        const session = await store.read(sessionId);
+        context.setBusy("Grading…");
+        const graded = await tutor.grade({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+          question,
+          answer,
+        });
+        const progress = applyGrillEvent(grill, session.ideas, {
+          type: "answerGraded",
+          questionId: question.id,
+          answer,
+          verdicts: graded.verdicts,
+          feedback: graded.feedback,
+          ...(graded.quote === undefined ? {} : { quote: graded.quote }),
+        });
+        await store.write({ ...session, glossary: graded.glossary });
+        await store.writeGrill(sessionId, { ...progress, sdkSessionId: graded.sdkSessionId });
         return;
       }
     }

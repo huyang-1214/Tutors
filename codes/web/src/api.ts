@@ -4,6 +4,7 @@ import {
   apiErrorSchema,
   homeDataSchema,
   sessionViewSchema,
+  type DocumentView,
   type HomeData,
   type SessionCommand,
   type SessionView,
@@ -13,11 +14,13 @@ export class ApiError extends Error {}
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
-  if (!response.ok) {
-    const body = apiErrorSchema.safeParse(await response.json().catch(() => null));
-    throw new ApiError(body.success ? body.data.error : `Request failed (${response.status}).`);
-  }
+  if (!response.ok) throw await failure(response);
   return schema.parse(await response.json());
+}
+
+async function failure(response: Response): Promise<ApiError> {
+  const body = apiErrorSchema.safeParse(await response.json().catch(() => null));
+  return new ApiError(body.success ? body.data.error : `Request failed (${response.status}).`);
 }
 
 const sessionPath = (sessionId: string): string => `/api/sessions/${encodeURIComponent(sessionId)}`;
@@ -46,4 +49,15 @@ export function sendCommand(sessionId: string, command: SessionCommand): Promise
 
 export function sessionEventsPath(sessionId: string): string {
   return `${sessionPath(sessionId)}/events`;
+}
+
+// A Document as the source viewer opens it: the copy as dropped, its text, or its PDF.
+export function documentPath(sessionId: string, fileName: string, as: DocumentView): string {
+  return `${sessionPath(sessionId)}/documents/${encodeURIComponent(fileName)}?as=${as}`;
+}
+
+export async function fetchDocumentText(sessionId: string, fileName: string): Promise<string> {
+  const response = await fetch(documentPath(sessionId, fileName, "text"));
+  if (!response.ok) throw await failure(response);
+  return response.text();
 }

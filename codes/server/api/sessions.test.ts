@@ -224,6 +224,20 @@ describe("reading a Session", () => {
     expect(await pdf.text()).toBe("%PDF-1.4 x");
   });
 
+  it("serves a Markdown Document holding markup as plain text, so it never runs as a page", async () => {
+    harness = await createTestApp();
+    const page = "<html><script>alert(1)</script></html>";
+    await postSession(harness, { name: "Docs", files: [{ name: "page.md", content: page }] });
+
+    for (const view of ["original", "text"]) {
+      const response = await harness.request(`/api/sessions/Docs/documents/page.md?as=${view}`);
+
+      expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(await response.text()).toBe(page);
+    }
+  });
+
   const noSession = "Session not found.";
   const noDocument = "Document not found.";
   it.each([
