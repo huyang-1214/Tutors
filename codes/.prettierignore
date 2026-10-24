@@ -1,3 +1,5 @@
 dist/
 cache/
 package-lock.json
+# Copied verbatim from the guide.
+server/claude/*.md

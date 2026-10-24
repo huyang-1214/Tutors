@@ -5,6 +5,7 @@ import {
   homeDataSchema,
   sessionViewSchema,
   type HomeData,
+  type SessionCommand,
   type SessionView,
 } from "../../shared/schemas";
 
@@ -32,4 +33,17 @@ export function createSession(form: FormData): Promise<SessionView> {
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {
   return request(sessionPath(sessionId), sessionViewSchema);
+}
+
+// Returns the view once the command has run; a failed Claude call arrives as `view.error`, not as a throw.
+export function sendCommand(sessionId: string, command: SessionCommand): Promise<SessionView> {
+  return request(`${sessionPath(sessionId)}/commands`, sessionViewSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(command),
+  });
+}
+
+export function sessionEventsPath(sessionId: string): string {
+  return `${sessionPath(sessionId)}/events`;
 }

@@ -2,11 +2,14 @@
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { documentTypeOf, unsupportedTypeProblem } from "../../shared/fileTypes";
+import type { z } from "zod";
 import {
+  grillProgressSchema,
   sessionSchema,
   type DocumentView,
+  type GrillProgress,
   type Mode,
   type Model,
   type Session,
@@ -14,6 +17,7 @@ import {
 } from "../../shared/schemas";
 import { isWindowsReservedName, sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
 import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import { renderGlossaryFile } from "./markdown";
 
 export type DroppedDocument = { fileName: string; bytes: Uint8Array };
 
@@ -31,6 +35,13 @@ export type SessionStore = {
   existingFolderNames(): Promise<string[]>;
   create(input: NewSession): Promise<Session>;
   read(sessionId: string): Promise<Session>;
+  // Saves the Session record (stamping updatedAt) and renders its glossary file.
+  write(session: Session): Promise<Session>;
+  // Grill progress, or null before Grill has started.
+  readGrill(sessionId: string): Promise<GrillProgress | null>;
+  writeGrill(sessionId: string, grill: GrillProgress): Promise<void>;
+  // The Session folder's path: Claude's working directory for this Session.
+  sessionFolder(sessionId: string): string;
   // A Document as the source viewer opens it, found by its name in the Session record, never by a path from a
   // request. Only PDF or plain text, so no Document ever runs as a web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
@@ -42,6 +53,8 @@ export type DocumentContent = {
 };
 
 const recordFile = "session.json";
+const glossaryFile = "GLOSSARY.md";
+const grillFile = join("grill", "grill.json");
 
 export function createSessionStore(sessionsFolder: string): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
@@ -67,16 +80,47 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
     } catch {
       throw new SessionNotFoundError();
     }
-    // A damaged record is the server's problem, not a bad request.
-    const parsed = sessionSchema.safeParse(JSON.parse(text));
-    if (!parsed.success) throw new Error(`The Session record of “${sessionId}” is damaged: ${parsed.error.message}`);
-    return parsed.data;
+    return parseRecord(sessionSchema, text, `The Session record of “${sessionId}”`);
+  };
+
+  // The record and the files rendered from it, written together on every save.
+  const writeRecord = async (folder: string, session: Session): Promise<void> => {
+    await writeJsonAtomically(join(folder, recordFile), sessionSchema.parse(session));
+    await writeTextAtomically(join(folder, glossaryFile), renderGlossaryFile(session.glossary));
   };
 
   return {
     sessionsFolder,
     existingFolderNames,
     read,
+    sessionFolder,
+
+    async write(session) {
+      // Only a Session that exists can be saved: a write never creates a folder.
+      await read(session.id);
+      const saved = { ...session, updatedAt: new Date().toISOString() };
+      await writeRecord(sessionFolder(session.id), saved);
+      return saved;
+    },
+
+    async readGrill(sessionId) {
+      await read(sessionId);
+      let text: string;
+      try {
+        text = await readFile(join(sessionFolder(sessionId), grillFile), "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      }
+      return parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
+    },
+
+    async writeGrill(sessionId, grill) {
+      await read(sessionId);
+      const path = join(sessionFolder(sessionId), grillFile);
+      await mkdir(dirname(path), { recursive: true });
+      await writeJsonAtomically(path, grillProgressSchema.parse(grill));
+    },
 
     async readDocument(sessionId, fileName, view) {
       const session = await read(sessionId);
@@ -122,7 +166,7 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       try {
         await mkdir(join(folder, "docs"));
         for (const copy of copies) await writeFile(join(folder, copy.document.path), copy.bytes);
-        await writeJsonAtomically(join(folder, recordFile), session);
+        await writeRecord(folder, session);
       } catch (error) {
         await rm(folder, { recursive: true, force: true });
         throw error;
@@ -181,10 +225,27 @@ function unusedName(name: string, usedNames: ReadonlySet<string>): string {
   }
 }
 
-async function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+// A damaged record is the server's problem, not a bad request.
+function parseRecord<T>(schema: z.ZodType<T>, text: string, what: string): T {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`${what} is damaged: it isn't JSON.`);
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new Error(`${what} is damaged: ${parsed.error.message}`);
+  return parsed.data;
+}
+
+function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+  return writeTextAtomically(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+async function writeTextAtomically(path: string, text: string): Promise<void> {
   const temp = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`);
+    await writeFile(temp, text);
     await rename(temp, path);
   } finally {
     await rm(temp, { force: true });

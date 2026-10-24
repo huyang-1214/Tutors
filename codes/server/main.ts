@@ -49,7 +49,7 @@ console.log(
 if (!dev) openBrowser(serverUrl);
 
 function listen(): Promise<ServerType> {
-  const server = createAdaptorServer({ fetch: app.fetch });
+  const server = createAdaptorServer({ fetch: app.hono.fetch });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(serverPort, serverHost, () => resolve(server));

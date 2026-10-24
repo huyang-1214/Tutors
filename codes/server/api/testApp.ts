@@ -3,8 +3,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Hono } from "hono";
-import { createApp, type AppFolders } from "../app";
+import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
 import { createScriptedRunner, type ClaudeScript, type ScriptedRunner } from "../claude/scriptedRunner";
@@ -19,6 +18,8 @@ export type TestApp = {
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
+  // Resolves once every command queued for the Session has finished.
+  whenIdle(sessionId: string): Promise<void>;
   // A new app on the same folders, as after closing and reopening the app.
   restart(): void;
   cleanup(): Promise<void>;
@@ -39,17 +40,18 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const replies = new Map<ClaudeStep, ClaudeScript>();
   const runner = createScriptedRunner((request) => (replies.get(request.step) ?? fakeClaudeScript)(request));
   const exporter = createFakeOfficePdfExporter();
-  const build = (): Hono => createApp({ folders, runner, exporter, webRoot: options.webRoot });
+  const build = (): App => createApp({ folders, runner, exporter, webRoot: options.webRoot });
   let app = build();
 
   return {
-    request: async (path, init) => app.request(path, init),
+    request: async (path, init) => app.hono.request(path, init),
     runner,
     exporter,
     folders,
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);
     },
+    whenIdle: (sessionId) => app.service.whenIdle(sessionId),
     restart() {
       app = build();
     },
@@ -57,4 +59,21 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+export type DroppedFile = { name: string; content: string };
+export type NewSessionForm = { name: string; directions?: string; model?: string; files: DroppedFile[] };
+
+// Posts the new-Session form as the web app does: multipart, with the dropped files under "files".
+export function postSession(
+  app: TestApp,
+  { name, directions = "", model = "claude-opus-5-5", files }: NewSessionForm,
+): Promise<Response> {
+  const form = new FormData();
+  for (const file of files) form.append("files", new File([file.content], file.name));
+  form.append("name", name);
+  form.append("directions", directions);
+  form.append("model", model);
+  form.append("startWith", "grill");
+  return app.request("/api/sessions", { method: "POST", body: form });
 }

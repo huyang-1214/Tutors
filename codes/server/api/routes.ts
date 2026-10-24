@@ -1,11 +1,19 @@
 // The HTTP API: thin. Parses requests with zod, calls a module, maps errors to status codes.
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { ZodError } from "zod";
-import { documentViewSchema, newSessionFieldsSchema, type HomeData, type SessionView } from "../../shared/schemas";
+import {
+  documentViewSchema,
+  newSessionFieldsSchema,
+  sessionCommandSchema,
+  type HomeData,
+  type SessionEvent,
+} from "../../shared/schemas";
 import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import type { SessionService } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 
-export function createRoutes(store: SessionStore): Hono {
+export function createRoutes(store: SessionStore, service: SessionService): Hono {
   const api = new Hono();
 
   api.get("/api/sessions", async (c) => {
@@ -26,12 +34,31 @@ export function createRoutes(store: SessionStore): Hono {
         files.map(async (file) => ({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })),
       ),
     });
-    return c.json({ session } satisfies SessionView, 201);
+    // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
+    // Learn's start arrives with the Learn spec.
+    if (fields.startWith === "grill") service.run(session.id, { type: "start" }).catch(console.error);
+    return c.json(await service.view(session.id), 201);
   });
 
-  api.get("/api/sessions/:id", async (c) => {
-    const session = await store.read(c.req.param("id"));
-    return c.json({ session } satisfies SessionView);
+  api.get("/api/sessions/:id", async (c) => c.json(await service.view(c.req.param("id"))));
+
+  api.post("/api/sessions/:id/commands", async (c) => {
+    // A body that isn't JSON is as invalid as an unknown command.
+    const command = sessionCommandSchema.parse(await c.req.json().catch(() => null));
+    return c.json(await service.run(c.req.param("id"), command));
+  });
+
+  api.get("/api/sessions/:id/events", async (c) => {
+    const sessionId = c.req.param("id");
+    await store.read(sessionId);
+    return streamSSE(c, async (stream) => {
+      const closed = new Promise<void>((resolve) => stream.onAbort(resolve));
+      const unsubscribe = service.subscribe(sessionId, (view) => {
+        void stream.writeSSE({ data: JSON.stringify({ type: "view", view } satisfies SessionEvent) });
+      });
+      await closed;
+      unsubscribe();
+    });
   });
 
   api.get("/api/sessions/:id/documents/:fileName", async (c) => {

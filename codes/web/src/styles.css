@@ -240,6 +240,116 @@ button {
   margin-left: auto;
 }
 
+.page-problem {
+  margin: 0;
+  padding: 6px 24px;
+}
+
+.session-top-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.session-title {
+  font-weight: 600;
+}
+
+.session-title .muted {
+  font-weight: 400;
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  color: var(--bad);
+  border: 1px solid var(--bad);
+  border-radius: 6px;
+}
+
+.briefing {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.idea-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idea-card {
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.idea-card p {
+  margin: 6px 0 0;
+}
+
+.idea-title {
+  display: flex;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.idea-number {
+  color: var(--accent);
+}
+
+.idea-sources {
+  font-size: 0.9rem;
+}
+
+.glossary-list dt {
+  font-weight: 600;
+}
+
+.glossary-list dd {
+  margin: 0 0 8px;
+}
+
+.glossary-term {
+  position: relative;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--muted);
+  cursor: help;
+}
+
+.glossary-tip {
+  display: none;
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: 100%;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+.glossary-term:hover .glossary-tip,
+.glossary-term:focus .glossary-tip {
+  display: block;
+}
+
 .centred-state {
   display: flex;
   flex-direction: column;

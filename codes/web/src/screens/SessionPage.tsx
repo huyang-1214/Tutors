@@ -1,35 +1,65 @@
-import { useEffect, useState, type ReactElement } from "react";
-import type { SessionView } from "../../../shared/schemas";
-import { ApiError, fetchSessionView } from "../api";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { navigate } from "../router";
+import { useSession } from "../useSession";
+import { BriefingScreen } from "./BriefingScreen";
 
-// The Grill Session page. For now it shows what was created; the Briefing and Rounds arrive with later tickets.
+// The Grill Session page: starts Grill once if it hasn't started, waits for the Briefing, then shows it.
 export function SessionPage({ sessionId }: { sessionId: string }): ReactElement {
-  const [view, setView] = useState<SessionView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { view, loadError, send } = useSession(sessionId);
 
+  // Creating a Session already starts Grill; this covers a start lost to a restart of the app.
+  const startSent = useRef(false);
   useEffect(() => {
-    let current = true;
-    fetchSessionView(sessionId).then(
-      (data) => current && setView(data),
-      (error: unknown) =>
-        current && setLoadError(error instanceof ApiError ? error.message : "The server didn't respond."),
+    if (view === null || view.grill !== null || view.busy !== null || view.error !== null) return;
+    if (startSent.current) return;
+    startSent.current = true;
+    void send({ type: "start" });
+  }, [view, send]);
+
+  if (view === null) {
+    return (
+      <CentredState>
+        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? "Loading…"}</p>
+      </CentredState>
     );
-    return () => {
-      current = false;
-    };
-  }, [sessionId]);
+  }
+
+  if (view.grill === null) {
+    const failed = view.error;
+    return (
+      <CentredState>
+        {failed !== null ? (
+          <>
+            <p className="problem">Claude couldn't read the documents: {failed.message}</p>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={view.busy !== null}
+              onClick={() => void send(failed.command)}
+            >
+              Retry
+            </button>
+          </>
+        ) : (
+          <p className="muted">⏳ {view.busy?.message ?? "Reading documents…"} (usually 20–30 seconds)</p>
+        )}
+        {loadError !== null && <p className="problem">{loadError}</p>}
+      </CentredState>
+    );
+  }
 
   return (
+    <>
+      {loadError !== null && <p className="problem page-problem">{loadError}</p>}
+      <BriefingScreen view={view} send={send} />
+    </>
+  );
+}
+
+function CentredState({ children }: { children: ReactNode }): ReactElement {
+  return (
     <div className="centred-state">
-      {view !== null ? (
-        <>
-          <h1>{view.session.title}</h1>
-          <p className="muted">📄 {view.session.files.map((document) => document.name).join(", ")}</p>
-        </>
-      ) : (
-        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? "Loading…"}</p>
-      )}
+      {children}
       <button type="button" className="link-button" onClick={() => navigate("/")}>
         ← Back to Grill home
       </button>

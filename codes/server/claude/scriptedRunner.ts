@@ -9,6 +9,7 @@ import {
   type StepRequest,
 } from "./runner";
 
+// A script may return a promise, so a test can keep Claude "working" until it chooses.
 export type ClaudeScript = (request: ClaudeRequest) => unknown;
 
 export type ScriptedRunner = ClaudeRunner & {
@@ -30,7 +31,7 @@ export function createScriptedRunner(script: ClaudeScript): ScriptedRunner {
       stepContextSchemas[request.step].parse(request.context);
       requests.push(request);
       const sdkSessionId = request.sdkSessionId ?? `scripted-conversation-${++conversationCount}`;
-      return { output: script(request), sdkSessionId };
+      return { output: await script(request), sdkSessionId };
     },
     compactRequests,
     async compact(request) {

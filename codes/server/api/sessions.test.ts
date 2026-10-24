@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, type TestApp } from "./testApp";
+import { createTestApp, postSession, type DroppedFile, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -9,25 +9,13 @@ afterEach(async () => {
   harness = undefined;
 });
 
-type DroppedFile = { name: string; content: string };
 const notes: DroppedFile = { name: "notes.txt", content: "abc" };
-type NewSession = { name: string; directions?: string; model?: string; files: DroppedFile[] };
-
-function createSession(app: TestApp, { name, directions = "", model = "claude-opus-5-5", files }: NewSession) {
-  const form = new FormData();
-  for (const file of files) form.append("files", new File([file.content], file.name));
-  form.append("name", name);
-  form.append("directions", directions);
-  form.append("model", model);
-  form.append("startWith", "grill");
-  return app.request("/api/sessions", { method: "POST", body: form });
-}
 
 describe("creating a Session", () => {
   it("creates the Session folder with copies of the Documents and the Session record", async () => {
     harness = await createTestApp();
 
-    const response = await createSession(harness, {
+    const response = await postSession(harness, {
       name: "Water cycle",
       directions: "Focus on evaporation.",
       model: "claude-sonnet-5-5",
@@ -74,7 +62,7 @@ describe("creating a Session", () => {
   ])("rejects the name %j with 400 and writes nothing", async (name, message) => {
     harness = await createTestApp();
 
-    const response = await createSession(harness, { name, files: [notes] });
+    const response = await postSession(harness, { name, files: [notes] });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: message });
@@ -83,9 +71,9 @@ describe("creating a Session", () => {
 
   it("rejects a name already taken, compared case-insensitively, and leaves the first Session untouched", async () => {
     harness = await createTestApp();
-    await createSession(harness, { name: "Water cycle", files: [notes] });
+    await postSession(harness, { name: "Water cycle", files: [notes] });
 
-    const response = await createSession(harness, {
+    const response = await postSession(harness, {
       name: "WATER CYCLE",
       files: [{ name: "other.txt", content: "x" }],
     });
@@ -98,7 +86,7 @@ describe("creating a Session", () => {
   it("keeps only safe base names for the Document copies, numbering clashes", async () => {
     harness = await createTestApp();
 
-    const response = await createSession(harness, {
+    const response = await postSession(harness, {
       name: "Names",
       files: [
         { name: "notes.txt", content: "1" },
@@ -134,7 +122,7 @@ describe("creating a Session", () => {
   ])("rejects the whole batch with 400 before writing anything (%#)", async (files, message) => {
     harness = await createTestApp();
 
-    const response = await createSession(harness, { name: "Batch", files });
+    const response = await postSession(harness, { name: "Batch", files });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: message });
@@ -144,7 +132,7 @@ describe("creating a Session", () => {
   it("checks a name made of letters from any language, and the guide's punctuation, as valid", async () => {
     harness = await createTestApp();
 
-    const response = await createSession(harness, {
+    const response = await postSession(harness, {
       name: "Café · Größe (v2)_draft-1.0",
       files: [notes],
     });
@@ -156,7 +144,7 @@ describe("creating a Session", () => {
     harness = await createTestApp();
     mkdirSync(join(harness.folders.sessionsFolder, "Old notes"));
 
-    const response = await createSession(harness, {
+    const response = await postSession(harness, {
       name: "old Notes",
       files: [notes],
     });
@@ -169,7 +157,7 @@ describe("creating a Session", () => {
 describe("home data", () => {
   it("gives the Sessions folder and every name taken in it, for the form's live name checks", async () => {
     harness = await createTestApp();
-    await createSession(harness, { name: "Water cycle", files: [notes] });
+    await postSession(harness, { name: "Water cycle", files: [notes] });
     mkdirSync(join(harness.folders.sessionsFolder, "Removed one"));
 
     const response = await harness.request("/api/sessions");
@@ -185,7 +173,7 @@ describe("home data", () => {
     rmSync(harness.folders.sessionsFolder, { recursive: true });
 
     const home = await (await harness.request("/api/sessions")).json();
-    const created = await createSession(harness, { name: "First", files: [notes] });
+    const created = await postSession(harness, { name: "First", files: [notes] });
 
     expect(home.takenNames).toEqual([]);
     expect(created.status).toBe(201);
@@ -195,17 +183,23 @@ describe("home data", () => {
 describe("reading a Session", () => {
   it("returns the Session view by id", async () => {
     harness = await createTestApp();
-    const created = await (await createSession(harness, { name: "Water cycle", files: [notes] })).json();
+    await postSession(harness, { name: "Water cycle", files: [notes] });
+    await harness.whenIdle("Water cycle");
 
     const response = await harness.request("/api/sessions/Water%20cycle");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(created);
+    expect(await response.json()).toMatchObject({
+      session: { id: "Water cycle", title: "Water cycle", files: [{ name: "notes.txt" }] },
+      grill: { stage: "briefing" },
+      busy: null,
+      error: null,
+    });
   });
 
   it("answers a damaged Session record with a server error, not a bad request", async () => {
     harness = await createTestApp();
-    await createSession(harness, { name: "Damaged", files: [notes] });
+    await postSession(harness, { name: "Damaged", files: [notes] });
     writeFileSync(join(harness.folders.sessionsFolder, "Damaged", "session.json"), '{"id": "Damaged"}');
 
     const response = await harness.request("/api/sessions/Damaged");
@@ -215,7 +209,7 @@ describe("reading a Session", () => {
 
   it("serves a Document copy with a viewer content type that can't be sniffed into a page", async () => {
     harness = await createTestApp();
-    await createSession(harness, { name: "Docs", files: [notes, { name: "paper.pdf", content: "%PDF-1.4 x" }] });
+    await postSession(harness, { name: "Docs", files: [notes, { name: "paper.pdf", content: "%PDF-1.4 x" }] });
 
     const text = await harness.request("/api/sessions/Docs/documents/notes.txt");
     const textAsText = await harness.request("/api/sessions/Docs/documents/notes.txt?as=text");
@@ -249,7 +243,7 @@ describe("reading a Session", () => {
     ["a Document of an id reaching outside", "/api/sessions/..%2Foutside/documents/notes.txt", noSession],
   ])("answers 404 for %s", async (_case, path, error) => {
     harness = await createTestApp();
-    await createSession(harness, { name: "Safe", files: [notes] });
+    await postSession(harness, { name: "Safe", files: [notes] });
     // A valid Session record just outside the Sessions folder, which no request may reach.
     const outside = join(harness.folders.sessionsFolder, "..", "outside");
     mkdirSync(outside);

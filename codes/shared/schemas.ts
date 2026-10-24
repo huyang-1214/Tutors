@@ -22,6 +22,33 @@ export const sessionDocumentSchema = z.object({
 });
 export type SessionDocument = z.infer<typeof sessionDocumentSchema>;
 
+// Where in a Document something is: `file` is the Document's bare name, as the Session lists it.
+export const sourceLocationSchema = z.object({
+  file: z.string().min(1),
+  page: z.number().int().positive().optional(),
+  slide: z.number().int().positive().optional(),
+  sheet: z.string().min(1).optional(),
+  heading: z.string().min(1).optional(),
+});
+export type SourceLocation = z.infer<typeof sourceLocationSchema>;
+
+export const glossaryTermSchema = z.object({
+  term: z.string().min(1),
+  definition: z.string().min(1),
+  source: sourceLocationSchema.optional(),
+});
+export type GlossaryTerm = z.infer<typeof glossaryTermSchema>;
+
+export const keyIdeaSchema = z.object({
+  id: z.string().regex(/^i\d+$/),
+  title: z.string().min(1),
+  description: z.string(),
+  sources: z.array(sourceLocationSchema),
+  addedByYou: z.boolean().optional(),
+  notInDocuments: z.boolean().optional(),
+});
+export type KeyIdea = z.infer<typeof keyIdeaSchema>;
+
 export const sessionSchema = z.object({
   // The folder name: never changes, because Claude keys its conversations by the folder's path.
   id: z.string().min(1),
@@ -34,6 +61,10 @@ export const sessionSchema = z.object({
   startedWith: modeSchema.optional(),
   removedAt: z.iso.datetime().optional(),
   files: z.array(sessionDocumentSchema).min(1),
+  // Written once, by whichever Mode starts first.
+  briefing: z.object({ summary: z.string().min(1), simplerSummary: z.string().optional() }).optional(),
+  ideas: z.array(keyIdeaSchema).default([]),
+  glossary: z.array(glossaryTermSchema).default([]),
   // Notes for Claude belong to Learn; kept here with an empty default so Learn adds no migration.
   notes: z
     .array(
@@ -55,9 +86,37 @@ export type DocumentView = z.infer<typeof documentViewSchema>;
 // The body of every non-2xx API response.
 export const apiErrorSchema = z.object({ error: z.string() });
 
-// What a Session page renders. Grill progress, busy state and errors join with the Briefing.
-export const sessionViewSchema = z.object({ session: sessionSchema });
+export const grillStageSchema = z.enum(["briefing", "active", "final", "finished"]);
+export type GrillStage = z.infer<typeof grillStageSchema>;
+
+// Grill progress (`grill/grill.json`). Rounds and Statuses join with Round 1.
+export const grillProgressSchema = z.object({
+  stage: grillStageSchema,
+  // Grill's own Claude conversation, resumed by every later call; absent before its first call.
+  sdkSessionId: z.string().min(1).optional(),
+});
+export type GrillProgress = z.infer<typeof grillProgressSchema>;
+
+// What the Session page asks the server to do. Later commands join this union.
+export const sessionCommandSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("start") })]);
+export type SessionCommand = z.infer<typeof sessionCommandSchema>;
+
+// What a Session page renders: the Session, Grill progress (null before Grill starts), and the command Claude is
+// working on or the last one that failed (its Retry re-sends that command).
+export const sessionViewSchema = z.object({
+  session: sessionSchema,
+  grill: grillProgressSchema.nullable(),
+  busy: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
+  error: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
+});
 export type SessionView = z.infer<typeof sessionViewSchema>;
+
+// The Session events stream: the current view first, then every new view, or `removed`, which ends the stream.
+export const sessionEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("view"), view: sessionViewSchema }),
+  z.object({ type: z.literal("removed") }),
+]);
+export type SessionEvent = z.infer<typeof sessionEventSchema>;
 
 // What the Grill home loads. The Session lists join with the home lists.
 export const homeDataSchema = z.object({
