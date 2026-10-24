@@ -1,0 +1,8 @@
+node_modules/
+
+# Learner data: the default Sessions folder, the Sessions folders list and the conversion cache
+/sessions/
+/settings.json
+/codes/cache/
+
+/codes/dist/

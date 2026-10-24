@@ -1,0 +1,116 @@
+:root {
+  font-family: system-ui, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+.app {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --text: #1d2330;
+  --muted: #5f6878;
+  --line: #dde1e8;
+  --accent: #d9480f;
+  --good: #2b8a3e;
+  --part: #c88a04;
+  --bad: #c92a2a;
+  --soft: #fff4e6;
+
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app.dark {
+  --bg: #15181e;
+  --panel: #1e222a;
+  --text: #e4e7ec;
+  --muted: #9aa3b2;
+  --line: #333a46;
+  --accent: #ff8a4c;
+  --good: #69db7c;
+  --part: #ffd43b;
+  --bad: #ff6b6b;
+  --soft: #2d2218;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.app-navigator {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 180px;
+  height: 100vh;
+  flex-shrink: 0;
+  padding: 16px 10px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.app-title {
+  padding: 0 8px 12px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.nav-button {
+  padding: 8px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.nav-button:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.nav-button.active {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.nav-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.nav-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.app-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.home {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+}
