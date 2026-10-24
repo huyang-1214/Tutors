@@ -6,10 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] `grilling`, `teach`, `wait-what` and `domain-modeling` (each folder with its sibling files) are copied from mattpocock-skills plugin 1.3.1 into `guidance/skills/`, and installed from there into the user's global skills folder under their bare names
-- [ ] The spike script uses Agent SDK 0.3.307 with the guide's options (Read tool only, user setting sources, bare skill names, JSON-schema output format, `$schema` removed from the generated schema)
-- [ ] The init message reports API key source `none` (subscription login)
-- [ ] `grilling` appears in the init message's skills list
-- [ ] The result carries structured output that validates against a small zod schema
-- [ ] A second process resumes the same Claude conversation by its id and gets a coherent reply
-- [ ] Findings (pass/fail per check, timings, any option that behaved differently from the guide) are recorded in a short note next to the spec; any deviation is raised with the user before ticket 02
+- [x] `grilling`, `teach`, `wait-what` and `domain-modeling` (each folder with its sibling files) are copied from mattpocock-skills plugin 1.3.1 into `guidance/skills/`, and installed from there into the user's global skills folder under their bare names
+- [x] The spike script uses Agent SDK 0.3.307 with the guide's options (Read tool only, user setting sources, bare skill names, JSON-schema output format, `$schema` removed from the generated schema)
+- [x] The init message reports API key source `none` (subscription login)
+- [x] `grilling` appears in the init message's skills list
+- [x] The result carries structured output that validates against a small zod schema
+- [x] A second process resumes the same Claude conversation by its id and gets a coherent reply
+- [x] Findings (pass/fail per check, timings, any option that behaved differently from the guide) are recorded in a short note next to the spec; any deviation is raised with the user before ticket 02
+
+## Comments
+
+- 2026-10-24: Spike passed every check; findings in `../spike-findings.md`. Deviations raised with the user: MCP tools survive `tools: ["Read"]` (proposed fix `strictMcpConfig: true`), and the init skills list doesn't reflect the `skills` filter.
