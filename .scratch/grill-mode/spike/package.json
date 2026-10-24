@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "spike": "node spike.ts",
+    "spike:tools": "node spike.ts tools",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

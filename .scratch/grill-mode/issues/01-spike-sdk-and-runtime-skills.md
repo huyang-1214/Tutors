@@ -16,4 +16,8 @@
 
 ## Comments
 
-- 2026-10-24: Spike passed every check; findings in `../spike-findings.md`. Deviations raised with the user: MCP tools survive `tools: ["Read"]` (proposed fix `strictMcpConfig: true`), and the init skills list doesn't reflect the `skills` filter.
+- 2026-10-24: Spike passed every check; findings are in `../spike-findings.md`. Four deviations were raised with the user:
+  1. MCP tools survive `tools: ["Read"]`, so "Read tool only" isn't met as the guide's options stand. Proposed fix: `strictMcpConfig: true` in ticket 02.
+  2. The init skills list doesn't reflect the `skills` filter.
+  3. Listing `wait-what` in `skills` is accepted, against §3.1.
+  4. The SDK runs its bundled CLI 2.1.307.

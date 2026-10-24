@@ -14,13 +14,15 @@ Run on 2026-10-24 with `npm run spike` in `spike/` (the script is `spike/spike.t
 
 ## Timings
 
-- First call (read the PDF, structured reply): 10.1 s
-- Resume call in a second process: 4.9 s
+Two runs:
+
+- First call (read the PDF, structured reply): 10.1 s and 13.2 s
+- Resume call in a second process: 4.9 s and 6.1 s
 
 ## Differences from the guide
 
-1. **`tools: ["Read"]` doesn't remove MCP tools.** The init `tools` list was `Read`, `StructuredOutput`, and every MCP tool from the user's setup (Claude Docs connector, Playwright, 34 in total). `permissionMode: "dontAsk"` with `allowedTools: ["Read"]` should deny them, but they're still offered to the model. Adding `strictMcpConfig: true` leaves `tools` as `["Read"]` (checked on the init message, with the call aborted before the model ran). **Proposal:** add `strictMcpConfig: true` to the runner options in ticket 02.
-2. **The init `skills` list ignores the `skills` option.** All 78 discovered skills are listed, not just the three passed. The SDK docs say the option hides unlisted skills from the model's listing, so the init list can't show whether the filter works. The `grilling` check proves the bare-named install is found; it doesn't prove the filter. Not verified further.
+1. **`tools: ["Read"]` doesn't remove MCP tools.** The init `tools` list was `Read`, `StructuredOutput`, and every MCP tool from the user's setup: 33 in all, 8 from the Claude Docs connector and 25 from Playwright. `permissionMode: "dontAsk"` with `allowedTools: ["Read"]` should deny them, but they're still offered to the model, so the run was not "Read tool only". Adding `strictMcpConfig: true` leaves `tools` as `["Read"]`. `npm run spike:tools` reproduces this: it reads the init message and aborts before the model is called. **Proposal:** add `strictMcpConfig: true` to the runner options in ticket 02.
+2. **The init `skills` list ignores the `skills` option.** All 78 discovered skills are listed, not just the three passed. The SDK docs say the option hides unlisted skills from the model's listing, so the init list can't show whether the filter works. The `grilling` check proves the bare-named install is found; it doesn't prove the filter. Not verified further. The list also holds the user's own unrelated bare `grill-me` skill.
 3. **Listing `wait-what` in `skills` is accepted.** §3.1 says skills with `disable-model-invocation: true` "can't be listed", but §3.2 lists `wait-what` for both Modes. Passing it caused no error or warning. Whether `/wait-what` runs as a prompt prefix wasn't tested here (ticket 11, Simplify).
 4. **The SDK runs its own bundled CLI.** Init reports `claude_code_version` 2.1.307, while the installed Claude Code is 2.1.310. The installed CLI's version doesn't matter to the app; the SDK pin does.
 
