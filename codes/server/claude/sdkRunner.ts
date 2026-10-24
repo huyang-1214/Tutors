@@ -24,6 +24,7 @@ export function createSdkRunner(): ClaudeRunner {
     },
     async compact(request: CompactRequest): Promise<{ sdkSessionId: string }> {
       const result = await runQuery("/compact", baseOptions(request));
+      if (result.subtype !== "success") throw new Error(`Claude couldn't compact the conversation (${result.subtype})`);
       return { sdkSessionId: result.session_id };
     },
   };

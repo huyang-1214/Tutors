@@ -24,3 +24,5 @@
   - `dev` / `dev:fake` run `concurrently --raw`: without it, `tsx watch` never started the server under `concurrently` here.
   - `vite.config.ts` imports `shared/ports.ts` with its extension (Vite's config loader warns otherwise), hence `allowImportingTsExtensions`.
   - Port-in-use and the left bar were checked by running the app (not on an agreed test seam); jsdom and Testing Library arrive with ticket 03's component tests.
+  - The left bar's toggle needed the dark-mode hook, so ticket 15's dark-mode line (storage key, window-event sync, CSS variables, light default) is already built; 15 only needs to check it. The Grill home shows ticket 14's hero heading and subtitle as the empty page.
+  - The scripted runner records a request only once its context validates; a malformed context throws instead.
