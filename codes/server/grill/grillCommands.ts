@@ -1,9 +1,13 @@
-// Grill's command handlers. Each reads the records, says what Claude is doing, calls the Tutor and saves the result.
+// Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
+// Tutor, applies the event and saves the result.
+import type { GrillCommand } from "../../shared/schemas";
 import type { GrillTutor } from "../claude/tutor";
+import { GrillRuleError } from "../errors";
 import type { CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
+import { applyGrillEvent, planNextRound } from "./rules";
 
-export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler {
+export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
   return async (sessionId, command, context) => {
     switch (command.type) {
       case "start": {
@@ -18,7 +22,53 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
           ideas: briefed.ideas,
           glossary: briefed.glossary,
         });
-        await store.writeGrill(sessionId, { stage: "briefing", sdkSessionId: briefed.sdkSessionId });
+        await store.writeGrill(sessionId, {
+          stage: "briefing",
+          sdkSessionId: briefed.sdkSessionId,
+          ideaProgress: [],
+          rounds: [],
+          sideQuestions: [],
+        });
+        return;
+      }
+
+      case "acceptBriefing": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("The Briefing isn't written yet.");
+        if (grill.stage !== "briefing") throw new GrillRuleError("Grill has already gone past its Briefing.");
+        let session = await store.read(sessionId);
+        let sdkSessionId = grill.sdkSessionId;
+        const sessionFolder = store.sessionFolder(sessionId);
+        // Planned before any call, so a Round the rules refuse never costs one.
+        const plan = planNextRound(grill, session.ideas);
+
+        // An added idea is looked up once; one the Documents don't cover stays flagged, and Start again keeps it.
+        const added = session.ideas.filter(
+          (idea) => idea.addedByYou && idea.sources.length === 0 && !idea.notInDocuments,
+        );
+        if (added.length > 0) {
+          context.setBusy("Looking for your ideas in the documents…");
+          const found = await tutor.findSources({ session, sessionFolder, sdkSessionId, ideas: added });
+          sdkSessionId = found.sdkSessionId;
+          const sourcesOf = new Map(found.sources.map(({ ideaId, sources }) => [ideaId, sources]));
+          session = await store.write({
+            ...session,
+            ideas: session.ideas.map((idea) => {
+              const sources = sourcesOf.get(idea.id);
+              if (sources === undefined) return idea;
+              return sources.length > 0 ? { ...idea, sources } : { ...idea, notInDocuments: true };
+            }),
+          });
+          await store.writeGrill(sessionId, { ...grill, sdkSessionId });
+          // Grill stays at the Briefing so the learner can keep or remove what wasn't found.
+          if (found.sources.some(({ sources }) => sources.length === 0)) return;
+        }
+
+        context.setBusy("Building Round 1…");
+        const built = await tutor.buildRound({ session, sessionFolder, sdkSessionId, plan });
+        const progress = applyGrillEvent(grill, session.ideas, { type: "roundBuilt", questions: built.questions });
+        await store.write({ ...session, glossary: built.glossary });
+        await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
         return;
       }
     }

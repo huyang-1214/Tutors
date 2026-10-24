@@ -1,8 +1,17 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
-import type { GlossaryTerm, KeyIdea, Session } from "../../shared/schemas";
+import { levelNames } from "../../shared/levels";
+import type { GlossaryTerm, KeyIdea, Level, Session, SourceLocation } from "../../shared/schemas";
+import type { RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
-import { briefReplySchema, type BriefReply } from "./replySchemas";
+import {
+  briefReplySchema,
+  buildRoundReplySchema,
+  findSourcesReplySchema,
+  type BriefReply,
+  type BuildRoundReply,
+  type FindSourcesReply,
+} from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep, mergeGlossary } from "./stepCaller";
 
@@ -10,6 +19,9 @@ export type TutorCall = {
   session: Session;
   sessionFolder: string;
 };
+
+// Every step after the Briefing continues Grill's Claude conversation.
+export type ConversationCall = TutorCall & { sdkSessionId?: string };
 
 export type Briefed = {
   summary: string;
@@ -19,8 +31,24 @@ export type Briefed = {
   sdkSessionId: string;
 };
 
+export type FoundSources = {
+  // Every idea asked about, with an empty list when the Documents don't cover it.
+  sources: { ideaId: string; sources: SourceLocation[] }[];
+  sdkSessionId: string;
+};
+
+export type BuiltRound = {
+  // One Question text per slot of the plan, in slot order.
+  questions: string[];
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
+
 export type GrillTutor = {
   brief(call: TutorCall): Promise<Briefed>;
+  findSources(call: ConversationCall & { ideas: readonly KeyIdea[] }): Promise<FoundSources>;
+  buildRound(call: ConversationCall & { plan: RoundPlan }): Promise<BuiltRound>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
@@ -56,12 +84,111 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sdkSessionId,
       };
     },
+
+    async findSources({ session, sessionFolder, sdkSessionId, ideas }) {
+      const ideaIds = ideas.map(({ id }) => id);
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "findSources",
+        context: { ideas: ideas.map(({ id, title, description }) => ({ id, title, description })) },
+        prompt: [
+          "Step: sources.",
+          "The learner added these key ideas. For each, find where the documents support it.",
+          ...ideas.map(ideaLine),
+          "Return every idea with its source locations; give an empty list when the documents don't cover it.",
+        ].join("\n"),
+        replySchema: findSourcesReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        checkReply: (reply) => askedIdeasProblem(reply, ideaIds),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return { sources: reply.ideas, sdkSessionId: conversation };
+    },
+
+    async buildRound({ session, sessionFolder, sdkSessionId, plan }) {
+      const slots = plan.slots.map((slot, index) => ({
+        number: index + 1,
+        level: slot.level,
+        ideas: slot.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
+      }));
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "buildRound",
+        context: {
+          round: plan.number,
+          slots: slots.map(({ number, level, ideas }) => ({
+            number,
+            level,
+            ideas: ideas.map(({ id, title }) => ({ id, title })),
+          })),
+        },
+        prompt: [
+          `Step: round ${plan.number}.`,
+          "Write exactly one question per numbered slot, at its level.",
+          "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
+          ...slots.flatMap(({ number, level, ideas }) => [`${number}. ${levelLabel(level)}`, ...ideas.map(ideaLine)]),
+          glossaryLine(session),
+          "Return the questions with their slot number and text.",
+        ].join("\n"),
+        replySchema: buildRoundReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        checkReply: (reply) => slotNumbersProblem(reply, slots.length),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return {
+        questions: [...reply.questions].sort((a, b) => a.number - b.number).map(({ text }) => text),
+        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
   };
 }
 
 function directionsLine(session: Session): string {
   const directions = session.directions.trim();
   return `Directions from the learner: ${directions === "" ? "(none given: cover the documents' main ideas)" : directions}`;
+}
+
+function ideaLine({ id, title, description }: KeyIdea): string {
+  return `- ${id}: ${title}. ${description}`;
+}
+
+function levelLabel(level: Level): string {
+  return `${levelNames[level]}, level ${level}`;
+}
+
+// Ends every step that may bring in jargon.
+function glossaryLine(session: Session): string {
+  const terms = session.glossary.map(({ term }) => term).join(", ");
+  return `Glossary so far: ${terms === "" ? "(empty)" : terms}. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.`;
+}
+
+function ideaOf(session: Session, ideaId: string): KeyIdea {
+  const idea = session.ideas.find(({ id }) => id === ideaId);
+  if (idea === undefined) throw new Error(`The Session has no key idea ${ideaId}.`);
+  return idea;
+}
+
+// Every idea asked about, once, and no other.
+function askedIdeasProblem(reply: FindSourcesReply, ideaIds: readonly string[]): string | null {
+  const given = reply.ideas.map(({ ideaId }) => ideaId);
+  const exact = given.length === ideaIds.length && ideaIds.every((id) => given.includes(id));
+  if (exact) return null;
+  return `give sources for exactly ${ideaIds.join(", ")}, once each (got ${given.join(", ") || "none"}).`;
+}
+
+// One Question per slot: the numbers are exactly 1 to the slot count.
+function slotNumbersProblem(reply: BuildRoundReply, slotCount: number): string | null {
+  const numbers = reply.questions.map(({ number }) => number).sort((a, b) => a - b);
+  if (numbers.length === slotCount && numbers.every((number, index) => number === index + 1)) return null;
+  const expected = slotCount === 1 ? "number the question 1" : `number the questions 1 to ${slotCount}, once each`;
+  return `${expected} (got ${numbers.join(", ")}).`;
 }
 
 // A source the source viewer can't open is worth one more try.

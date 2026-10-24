@@ -1,9 +1,18 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Session } from "../../../shared/schemas";
 import { navigate } from "../router";
 
-// The bar on every Session screen. Rename, Start over, Copy and the model switch arrive with their tickets.
-export function SessionTopBar({ session, subtitle }: { session: Session; subtitle: string }): ReactElement {
+// The bar on every Session screen, with the screen's own buttons on the right. Rename, Start over, Copy and the model
+// switch arrive with their tickets.
+export function SessionTopBar({
+  session,
+  subtitle,
+  children,
+}: {
+  session: Session;
+  subtitle: string;
+  children?: ReactNode;
+}): ReactElement {
   const directions = session.directions.trim() === "" ? "(none)" : session.directions;
   return (
     <header className="session-top-bar">
@@ -13,6 +22,7 @@ export function SessionTopBar({ session, subtitle }: { session: Session; subtitl
       <span className="session-title" title={`🔒 Directions: ${directions}`}>
         {session.title} <span className="muted">· {subtitle}</span>
       </span>
+      {children !== undefined && <div className="top-bar-actions">{children}</div>}
     </header>
   );
 }

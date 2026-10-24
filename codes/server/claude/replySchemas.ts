@@ -17,3 +17,17 @@ export const briefReplySchema = z.object({
   glossary: z.array(glossaryTermSchema),
 });
 export type BriefReply = z.infer<typeof briefReplySchema>;
+
+export const findSourcesReplySchema = z.object({
+  ideas: z.array(z.object({ ideaId: z.string(), sources: z.array(sourceLocationSchema) })),
+});
+export type FindSourcesReply = z.infer<typeof findSourcesReplySchema>;
+
+export const buildRoundReplySchema = z.object({
+  questions: z
+    .array(z.object({ number: z.number().int(), text: z.string().min(1) }))
+    .min(1)
+    .max(5),
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});
+export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;

@@ -77,3 +77,38 @@ export function postSession(
   form.append("startWith", "grill");
   return app.request("/api/sessions", { method: "POST", body: form });
 }
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- views are checked field by field
+export async function readView(app: TestApp, sessionId: string): Promise<any> {
+  return (await app.request(`/api/sessions/${encodeURIComponent(sessionId)}`)).json();
+}
+
+export function sendCommand(app: TestApp, sessionId: string, command: unknown): Promise<Response> {
+  return app.request(`/api/sessions/${encodeURIComponent(sessionId)}/commands`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(command),
+  });
+}
+
+// A reply the test releases when it chooses, to look at the Session while Claude is still working. `reached` resolves
+// once Claude has been asked.
+export function gatedReply(reply: unknown): {
+  reply: () => Promise<unknown>;
+  reached: Promise<void>;
+  release: () => void;
+} {
+  let release = (): void => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let asked = (): void => {};
+  const reached = new Promise<void>((resolve) => (asked = resolve));
+  return {
+    reply: async () => {
+      asked();
+      await released;
+      return reply;
+    },
+    reached,
+    release: () => release(),
+  };
+}

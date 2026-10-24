@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, type TestApp } from "./testApp";
+import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -22,25 +22,13 @@ const briefReply = {
   ideas: [1, 2, 3, 4, 5].map((n) => idea(n)),
   glossary: [{ term: "Evaporation", definition: "Water turning into vapour.", source: { file: "water.pdf", page: 2 } }],
 };
-
-async function readView(app: TestApp, sessionId: string) {
-  return (await app.request(`/api/sessions/${encodeURIComponent(sessionId)}`)).json();
-}
-
-function sendCommand(app: TestApp, sessionId: string, command: unknown) {
-  return app.request(`/api/sessions/${encodeURIComponent(sessionId)}/commands`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(command),
-  });
-}
-
-// A reply the test releases when it chooses, to look at the Session while Claude is still working.
-function gatedReply(reply: unknown) {
-  let release = (): void => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  return { reply: async () => (await released, reply), release: () => release() };
-}
+const grillAtBriefing = {
+  stage: "briefing",
+  sdkSessionId: "scripted-conversation-1",
+  ideaProgress: [],
+  rounds: [],
+  sideQuestions: [],
+};
 
 describe("the Briefing", () => {
   it("is written by Claude after create, with ids i1… on the Key ideas, and saved with Grill at its Briefing", async () => {
@@ -66,7 +54,7 @@ describe("the Briefing", () => {
       { id: "i5", title: "Idea 5", description: "What idea 5 says.", sources: [{ file: "water.pdf", page: 5 }] },
     ]);
     expect(view.session.glossary).toEqual(briefReply.glossary);
-    expect(view.grill).toEqual({ stage: "briefing", sdkSessionId: "scripted-conversation-1" });
+    expect(view.grill).toEqual(grillAtBriefing);
     expect(view.busy).toBeNull();
     expect(view.error).toBeNull();
 
@@ -172,7 +160,7 @@ describe("the Briefing", () => {
     expect(retry?.prompt.endsWith("\nReply again with valid JSON for this step.")).toBe(true);
     const view = await readView(harness, "Water cycle");
     expect(view.session.ideas).toHaveLength(5);
-    expect(view.grill).toEqual({ stage: "briefing", sdkSessionId: "scripted-conversation-1" });
+    expect(view.grill).toEqual(grillAtBriefing);
     expect(view.error).toBeNull();
   });
 
@@ -245,7 +233,7 @@ describe("the Session command queue", () => {
     const second = sendCommand(harness, "WATER CYCLE", { type: "start" });
     gate.release();
 
-    expect((await (await second).json()).grill).toEqual({ stage: "briefing", sdkSessionId: "scripted-conversation-1" });
+    expect((await (await second).json()).grill).toEqual(grillAtBriefing);
     expect(harness.runner.requestsFor("brief")).toHaveLength(1);
   });
 

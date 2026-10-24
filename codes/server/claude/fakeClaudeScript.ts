@@ -18,5 +18,20 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         glossary: [{ term: "Placeholder", definition: "Text that stands in for the real thing.", source: { file } }],
       };
     }
+    case "findSources":
+      // An idea with "nowhere" in its title isn't found, so the "not in documents" path can be clicked through too.
+      return {
+        ideas: request.context.ideas.map(({ id, title }) => ({
+          ideaId: id,
+          sources: /nowhere/i.test(title) ? [] : [{ file: "placeholder.pdf", page: 1 }],
+        })),
+      };
+    case "buildRound":
+      return {
+        questions: request.context.slots.map(({ number, ideas }) => ({
+          number,
+          text: `In a sentence, what is one thing the documents say about “${ideas.map(({ title }) => title).join("” and “")}”?`,
+        })),
+      };
   }
 };

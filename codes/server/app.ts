@@ -1,12 +1,14 @@
 // The outer Hono app: the API, plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { grillCommandSchema, sharedCommandSchema } from "../shared/schemas";
 import { createRoutes } from "./api/routes";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
+import { createSharedCommands } from "./sessions/sharedCommands";
 import { createSessionStore } from "./sessions/store";
 
 export type AppFolders = {
@@ -29,7 +31,14 @@ export type App = { hono: Hono; service: SessionService };
 
 export function createApp(deps: AppDeps): App {
   const store = createSessionStore(deps.folders.sessionsFolder);
-  const service = createSessionService(store, createGrillCommands(store, createGrillTutor(deps.runner)));
+  const shared = createSharedCommands(store);
+  const grill = createGrillCommands(store, createGrillTutor(deps.runner));
+  const service = createSessionService(store, (sessionId, command, context) => {
+    const sharedCommand = sharedCommandSchema.safeParse(command);
+    return sharedCommand.success
+      ? shared(sessionId, sharedCommand.data, context)
+      : grill(sessionId, grillCommandSchema.parse(command), context);
+  });
   const hono = new Hono();
   hono.route("/", createRoutes(store, service));
   hono.all("/api/*", (c) => c.json({ error: "Not found." }, 404));

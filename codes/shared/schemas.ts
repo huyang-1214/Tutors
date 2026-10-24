@@ -89,16 +89,79 @@ export const apiErrorSchema = z.object({ error: z.string() });
 export const grillStageSchema = z.enum(["briefing", "active", "final", "finished"]);
 export type GrillStage = z.infer<typeof grillStageSchema>;
 
-// Grill progress (`grill/grill.json`). Rounds and Statuses join with Round 1.
+// 1 Warm-up, 2 Explain, 3 Apply, 4 Grill.
+export const levelSchema = z.literal([1, 2, 3, 4]);
+export type Level = z.infer<typeof levelSchema>;
+
+export const ideaStatusSchema = z.enum(["unseen", "missed", "partial", "understood"]);
+export type IdeaStatus = z.infer<typeof ideaStatusSchema>;
+
+export const verdictSchema = z.enum(["correct", "partial", "wrong", "gave-up"]);
+export type Verdict = z.infer<typeof verdictSchema>;
+
+// A Question is closed once it has Verdicts or a Give up.
+export const questionSchema = z.object({
+  // `r<round>q<n>`
+  id: z.string().regex(/^r\d+q\d+$/),
+  text: z.string().min(1),
+  ideaIds: z.array(z.string()).min(1),
+  level: levelSchema,
+  answer: z.string().optional(),
+  hints: z.array(z.string()).default([]),
+  gaveUp: z.boolean().default(false),
+  verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
+  feedback: z.string().optional(),
+  simplerFeedback: z.string().optional(),
+  quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
+});
+export type Question = z.infer<typeof questionSchema>;
+
+export const roundSchema = z.object({
+  number: z.number().int().positive(),
+  kind: z.enum(["normal", "final"]),
+  questions: z.array(questionSchema).min(1).max(5),
+});
+export type Round = z.infer<typeof roundSchema>;
+
+// Grill progress (`grill/grill.json`). The defaults let files written before Round 1 existed still parse.
 export const grillProgressSchema = z.object({
   stage: grillStageSchema,
   // Grill's own Claude conversation, resumed by every later call; absent before its first call.
   sdkSessionId: z.string().min(1).optional(),
+  // Empty at the Briefing: every Key idea is unseen at Level 1 until Round 1 starts.
+  ideaProgress: z.array(z.object({ ideaId: z.string(), status: ideaStatusSchema, level: levelSchema })).default([]),
+  rounds: z.array(roundSchema).default([]),
+  sideQuestions: z
+    .array(
+      z.object({
+        question: z.string(),
+        answer: z.string(),
+        location: sourceLocationSchema.optional(),
+        isHint: z.boolean().optional(),
+        simpler: z.string().optional(),
+      }),
+    )
+    .default([]),
 });
 export type GrillProgress = z.infer<typeof grillProgressSchema>;
 
-// What the Session page asks the server to do. Later commands join this union.
-export const sessionCommandSchema = z.discriminatedUnion("type", [z.object({ type: z.literal("start") })]);
+// Commands either Mode sends. A Key idea without an id is one the learner added.
+export const sharedCommandSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("updateBriefing"),
+    ideas: z.array(z.object({ id: z.string().optional(), title: z.string(), description: z.string() })),
+  }),
+]);
+export type SharedCommand = z.infer<typeof sharedCommandSchema>;
+
+export const grillCommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("start") }),
+  z.object({ type: z.literal("acceptBriefing") }),
+]);
+export type GrillCommand = z.infer<typeof grillCommandSchema>;
+
+// What the Session page asks the server to do. Later commands join these unions.
+export const sessionCommandSchema = z.discriminatedUnion("type", [sharedCommandSchema, grillCommandSchema]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
 
 // What a Session page renders: the Session, Grill progress (null before Grill starts), and the command Claude is

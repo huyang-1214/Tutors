@@ -2,8 +2,10 @@ import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { navigate } from "../router";
 import { useSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
+import { RoundScreen } from "./RoundScreen";
 
-// The Grill Session page: starts Grill once if it hasn't started, waits for the Briefing, then shows it.
+// The Grill Session page: starts Grill once if it hasn't started, waits for the Briefing, then shows the Briefing
+// until Grill moves past it, and the Round after.
 export function SessionPage({ sessionId }: { sessionId: string }): ReactElement {
   const { view, loadError, send } = useSession(sessionId);
 
@@ -51,7 +53,11 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
   return (
     <>
       {loadError !== null && <p className="problem page-problem">{loadError}</p>}
-      <BriefingScreen view={view} send={send} />
+      {view.grill.stage === "briefing" ? (
+        <BriefingScreen view={view} send={send} />
+      ) : (
+        <RoundScreen view={view} grill={view.grill} send={send} />
+      )}
     </>
   );
 }

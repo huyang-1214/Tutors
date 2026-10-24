@@ -19,7 +19,9 @@ function briefRequest(overrides: Partial<ClaudeRequest> = {}): ClaudeRequest {
 
 describe("scripted ClaudeRunner", () => {
   it("returns the script's output and records the request with its step and context", async () => {
-    const runner = createScriptedRunner((request) => ({ summary: `About ${request.context.documents[0]?.name}` }));
+    const runner = createScriptedRunner((request) =>
+      request.step === "brief" ? { summary: `About ${request.context.documents[0]?.name}` } : null,
+    );
 
     const reply = await runner.run(briefRequest());
 

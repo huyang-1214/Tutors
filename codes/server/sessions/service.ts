@@ -1,7 +1,7 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and last error (never thrown to the client: the page shows it with Retry) and publishes every new view.
 import type { SessionCommand, SessionView } from "../../shared/schemas";
-import { SessionNotFoundError } from "../errors";
+import { RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
 export type CommandContext = {
@@ -9,7 +9,11 @@ export type CommandContext = {
   setBusy(message: string): void;
 };
 
-export type CommandHandler = (sessionId: string, command: SessionCommand, context: CommandContext) => Promise<void>;
+export type CommandHandler<C extends SessionCommand = SessionCommand> = (
+  sessionId: string,
+  command: C,
+  context: CommandContext,
+) => Promise<void>;
 
 export type ViewListener = (view: SessionView) => void;
 
@@ -74,6 +78,7 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
 
   const execute = async (sessionId: string, command: SessionCommand): Promise<void> => {
     const state = stateOf(sessionId);
+    const previousError = state.error;
     state.error = null;
     try {
       await handle(sessionId, command, {
@@ -83,7 +88,9 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
         },
       });
     } catch (error) {
-      if (error instanceof SessionNotFoundError) throw error;
+      // A command the Session doesn't allow changed nothing: the client is told at once, and the view stays as it was.
+      if (error instanceof RuleError) state.error = previousError;
+      if (error instanceof SessionNotFoundError || error instanceof RuleError) throw error;
       console.error(error);
       state.error = { command, message: error instanceof Error ? error.message : String(error) };
     } finally {

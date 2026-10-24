@@ -9,7 +9,7 @@ import {
   type HomeData,
   type SessionEvent,
 } from "../../shared/schemas";
-import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import { DocumentError, DocumentNotFoundError, RuleError, SessionNameError, SessionNotFoundError } from "../errors";
 import type { SessionService } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 
@@ -76,6 +76,7 @@ export function createRoutes(store: SessionStore, service: SessionService): Hono
     if (error instanceof SessionNameError || error instanceof DocumentError) {
       return c.json({ error: error.message }, 400);
     }
+    if (error instanceof RuleError) return c.json({ error: error.message }, 409);
     if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
     console.error(error);
     return c.json({ error: "Something went wrong on the server." }, 500);
