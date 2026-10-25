@@ -51,7 +51,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 ## 1.3 How a Session goes
 
 ### Creating
-1. Home page (Grill home or Learn home). Drop files, name the Session, type Directions, pick a model, Start.
+1. Home page (Learn home, the default at `/`, or Grill home). Drop files, name the Session, type Directions, pick a model, Start.
    - Name suggested as `<yyyy-mm-dd> <first file name>`; a Copy suggests `<original> copy`, `<original> copy (2)`…
    - Name rules: required, ≤60 chars, letters/digits/space/`- _ . · ( )` only, can't start with a space, can't end with space or dot, no Windows reserved names (CON, NUL, COM1…), unique among folders (case-insensitive, including removed ones). Checked live in the form and again on the server.
    - Each dropped file is hashed **in the browser**; the form shows "✓ already converted" / "will be converted" / a problem (e.g. Office not installed) before Start.
