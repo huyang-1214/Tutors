@@ -1,6 +1,7 @@
 // The safe renderer every piece of Claude text goes through. It escapes everything first, then allows only a tiny
 // markup set: inline maths `$…$` (KaTeX, no links or HTML commands), `**bold**`, `*italic*`, and a tooltip on the
-// first use of each Session glossary term.
+// first use of each Session glossary term. Block text (a Lesson's) also has paragraphs (blank lines), `- ` lists and
+// display maths `$$…$$`.
 import katex from "katex";
 import type { GlossaryTerm } from "./schemas";
 
@@ -8,21 +9,56 @@ import type { GlossaryTerm } from "./schemas";
 const open = "";
 const close = "";
 
-export function renderMarkup(text: string, glossary: readonly GlossaryTerm[] = []): string {
+export type MarkupOptions = {
+  // Block text: paragraphs, lists and display maths, as a Lesson's text has.
+  block?: boolean;
+};
+
+export function renderMarkup(
+  text: string,
+  glossary: readonly GlossaryTerm[] = [],
+  { block = false }: MarkupOptions = {},
+): string {
   const parked: string[] = [];
   const park = (html: string): string => `${open}${parked.push(html) - 1}${close}`;
+  const maths = (tex: string, displayMode: boolean): string =>
+    park(katex.renderToString(unescapeHtml(tex), { displayMode, throwOnError: false, trust: false }));
 
   let html = escapeHtml(text.replaceAll(open, "").replaceAll(close, ""));
+  // Display maths first, so its `$$` never reads as two inline `$`. It may run over several lines.
+  if (block) html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_match, tex: string) => maths(tex.trim(), true));
   // A `$` opens maths only when not followed by a space, and closes it only when not preceded by one,
   // so "$5 and $10" stays text.
-  html = html.replace(/\$(?=\S)([^$]+?)(?<=\S)\$/g, (_match, tex: string) =>
-    park(katex.renderToString(unescapeHtml(tex), { throwOnError: false, trust: false })),
-  );
+  html = html.replace(/\$(?=\S)([^$]+?)(?<=\S)\$/g, (_match, tex: string) => maths(tex, false));
   html = html
     .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "<em>$1</em>");
+  if (block) html = blocks(html);
   html = markGlossaryTerms(html, glossary, park);
   return html.replace(new RegExp(`${open}(\\d+)${close}`, "g"), (_match, index: string) => parked[Number(index)] ?? "");
+}
+
+// Paragraphs are split by blank lines. Within one, consecutive lines starting "- " make a list and the other lines a
+// paragraph, their line breaks read as spaces.
+function blocks(html: string): string {
+  return html
+    .split(/\n[ \t]*\n/)
+    .flatMap((chunk) => {
+      const runs: { item: boolean; lines: string[] }[] = [];
+      for (const line of chunk.split("\n")) {
+        if (line.trim() === "") continue;
+        const item = /^\s*- /.test(line);
+        const last = runs.at(-1);
+        if (last?.item === item) last.lines.push(line);
+        else runs.push({ item, lines: [line] });
+      }
+      return runs.map(({ item, lines }) =>
+        item
+          ? `<ul>${lines.map((line) => `<li>${line.replace(/^\s*- /, "").trim()}</li>`).join("")}</ul>`
+          : `<p>${lines.map((line) => line.trim()).join(" ")}</p>`,
+      );
+    })
+    .join("");
 }
 
 // Longest terms first, so "water cycle" wins over "water". Only text between tags is searched, and a term never

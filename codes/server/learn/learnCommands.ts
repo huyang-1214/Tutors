@@ -1,20 +1,46 @@
 // Learn's command handlers. Each reads the records, checks what Learn allows, says what Claude is doing, calls the
 // Learn Tutor and saves the result.
-import type { LearnCommand, LearnProgress, LearnSimplifyTarget, Session } from "../../shared/schemas";
+import type { KeyIdea, LearnCommand, LearnProgress, LearnSimplifyTarget, Session } from "../../shared/schemas";
 import type { LearnTutor } from "../claude/learnTutor";
-import { LearnRuleError } from "../errors";
+import { LearnRuleError, RetryWithCommandError } from "../errors";
 import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
-import type { CommandHandler } from "../sessions/service";
+import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
+import { applyLearnEvent, ideaToTeach, newLesson, nextLessonNumber } from "./rules";
 
 export function createLearnCommands(store: SessionStore, tutor: LearnTutor): CommandHandler<LearnCommand> {
+  // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
+  async function writeIdeaLesson(
+    sessionId: string,
+    session: Session,
+    learn: LearnProgress,
+    idea: KeyIdea,
+    context: CommandContext,
+  ): Promise<void> {
+    context.setBusy("Writing your lesson…");
+    const written = await tutor.writeLesson({
+      session,
+      sessionFolder: store.sessionFolder(sessionId),
+      signal: context.signal,
+      sdkSessionId: learn.sdkSessionId,
+      idea,
+      lessonNumber: nextLessonNumber(learn),
+      lessonsDone: learn.lessons,
+      grill: await store.readGrill(sessionId),
+    });
+    const lesson = newLesson(learn, "idea", [idea.id], written.content, written.quiz, new Date().toISOString());
+    const progress = applyLearnEvent(learn, { type: "lessonWritten", lesson });
+    await store.write({ ...session, glossary: written.glossary });
+    await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+  }
+
   return async (sessionId, command, context) => {
     switch (command.type) {
       case "learnStart": {
         // Already started (a second tab, or a Retry racing the first start): nothing to do.
         if ((await store.readLearn(sessionId)) !== null) return;
         const session = await store.read(sessionId);
-        const atBriefing: LearnProgress = { stage: "briefing", sideQuestions: [] };
+        const atBriefing: LearnProgress = { stage: "briefing", lessons: [], sideQuestions: [] };
         // Grill wrote the Briefing: Learn opens at it with no Claude call, and its first call starts its conversation.
         if (session.briefing !== undefined) {
           await store.writeLearn(sessionId, atBriefing);
@@ -30,9 +56,8 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         if (learn === null) throw new LearnRuleError("The Briefing isn't written yet.");
         if (learn.stage !== "briefing") throw new LearnRuleError("Learn has already gone past its Briefing.");
         const session = await store.read(sessionId);
-        if (command.ideaId !== undefined && !session.ideas.some(({ id }) => id === command.ideaId)) {
-          throw new LearnRuleError(`There is no key idea ${command.ideaId}.`);
-        }
+        // Checked before any call, so an idea the rules refuse never costs one.
+        ideaToTeach(learn, session.ideas, null, command.ideaId);
         const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn.sdkSessionId, context);
         const progress = { ...learn, sdkSessionId: looked.sdkSessionId };
         // Learn stays at the Briefing so the learner can keep or remove what wasn't found.
@@ -40,8 +65,25 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           await store.writeLearn(sessionId, progress);
           return;
         }
-        // Past its Briefing, Learn locks the Key ideas.
-        await store.writeLearn(sessionId, { ...progress, stage: "active" });
+        // Past its Briefing, Learn locks the Key ideas; that is saved first, so Retry writes only the Lesson.
+        const active = applyLearnEvent(progress, { type: "briefingAccepted" });
+        await store.writeLearn(sessionId, active);
+        const idea = ideaToTeach(active, looked.session.ideas, await store.readGrill(sessionId), command.ideaId);
+        try {
+          await writeIdeaLesson(sessionId, looked.session, active, idea, context);
+        } catch (error) {
+          throw new RetryWithCommandError({ type: "openLesson", ideaId: idea.id }, error);
+        }
+        return;
+      }
+
+      case "openLesson": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        if (learn.stage === "briefing") throw new LearnRuleError("Start learning from the Briefing first.");
+        const session = await store.read(sessionId);
+        const idea = ideaToTeach(learn, session.ideas, await store.readGrill(sessionId), command.ideaId);
+        await writeIdeaLesson(sessionId, session, learn, idea, context);
         return;
       }
 

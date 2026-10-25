@@ -109,4 +109,56 @@ describe("glossary tooltips", () => {
       `Spend on ${tooltip("R&amp;D", "Research.")}.`,
     );
   });
+
+  it("marks a term's first use once across a block text's paragraphs, never inside list tags", () => {
+    const html = renderMarkup("- evaporation first\n\nThen evaporation again.", [evaporation], { block: true });
+
+    expect(html).toBe(
+      `<ul><li>${tooltip("evaporation", "Water turning into <strong>vapour</strong>.")} first</li></ul>` +
+        "<p>Then evaporation again.</p>",
+    );
+  });
+});
+
+describe("block text", () => {
+  const block = (text: string) => renderMarkup(text, [], { block: true });
+
+  it.each([
+    ["one paragraph", "Rain falls.", "<p>Rain falls.</p>"],
+    ["paragraphs split by blank lines", "Rain falls.\n\nRivers flow.", "<p>Rain falls.</p><p>Rivers flow.</p>"],
+    ["a line break inside a paragraph, read as a space", "Rain\nfalls.", "<p>Rain falls.</p>"],
+    ["a list", "- sea\n- sky", "<ul><li>sea</li><li>sky</li></ul>"],
+    [
+      "a paragraph and its list in one chunk",
+      "Stops:\n- **sea**\n- sky\nThen back.",
+      "<p>Stops:</p><ul><li><strong>sea</strong></li><li>sky</li></ul><p>Then back.</p>",
+    ],
+    ["markup, escaped in a paragraph", "<script>x</script>", "<p>&lt;script&gt;x&lt;/script&gt;</p>"],
+    ["a dash inside a line, left as text", "Sea - sky.", "<p>Sea - sky.</p>"],
+    ["blank lines with spaces between paragraphs", "Rain.\n  \nRivers.", "<p>Rain.</p><p>Rivers.</p>"],
+  ])("renders %s", (_case, text, html) => {
+    expect(block(text)).toBe(html);
+  });
+
+  it("renders display maths on its own line with KaTeX, keeping its TeX", () => {
+    const html = block("The rate is\n\n$$R = \\frac{V}{t}$$\n\nwhere $V$ is a volume.");
+
+    expect(html).toMatch(
+      /^<p>The rate is<\/p><p><span class="katex-display">.*<\/span><\/p><p>where <span class="katex">/,
+    );
+    expect(html).toContain('<annotation encoding="application/x-tex">R = \\frac{V}{t}</annotation>');
+    expect(html).not.toContain("$");
+  });
+
+  it("renders display maths written over several lines", () => {
+    expect(block("$$a +\nb$$")).toContain('<annotation encoding="application/x-tex">a +\nb</annotation>');
+  });
+
+  it("leaves $$ as text in inline text", () => {
+    expect(renderMarkup("$$5$$")).not.toContain("katex-display");
+  });
+
+  it("still leaves dollar amounts as text", () => {
+    expect(block("$5 and $10")).toBe("<p>$5 and $10</p>");
+  });
 });

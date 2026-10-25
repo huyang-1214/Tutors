@@ -63,6 +63,36 @@ export const sideQuestionReplySchema = z.object({
 // wait-what's restatement, in the Session glossary's words.
 export const simplifyReplySchema = z.object({ simpler: z.string().min(1) });
 
+// A Lesson on one Key idea (guide §3.6): its content and Quiz side by side, the choices in Claude's order.
+export const lessonReplySchema = z.object({
+  title: z.string().min(1),
+  whyItMatters: z.string().min(1),
+  sections: z
+    .array(
+      z.object({ heading: z.string().min(1), text: z.string().min(1), sources: z.array(sourceLocationSchema).min(1) }),
+    )
+    .min(1)
+    .max(6),
+  example: z.object({ text: z.string().min(1), source: sourceLocationSchema.optional() }),
+  recap: z.array(z.string().min(1)).min(2).max(5),
+  buildsOnIdeaIds: z.array(z.string()),
+  referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
+  quiz: z
+    .array(
+      z.object({
+        question: z.string().min(1),
+        kind: z.enum(["single", "multiple"]),
+        choices: z.array(z.string().min(1)).min(3).max(5),
+        correctIndexes: z.array(z.number().int().nonnegative()).min(1),
+        explanation: z.string().min(1),
+      }),
+    )
+    .min(2)
+    .max(4),
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});
+export type LessonReply = z.infer<typeof lessonReplySchema>;
+
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,

@@ -80,12 +80,21 @@ describe("starting with Learn", () => {
     const view = await readView(harness, "Water cycle");
     expect(view.session.briefing).toEqual({ summary: "Water moves between sea, sky and land." });
     expect(view.session.ideas.map(({ id }: { id: string }) => id)).toEqual(["i1", "i2", "i3", "i4", "i5"]);
-    expect(view.learn).toEqual({ stage: "briefing", sdkSessionId: "scripted-conversation-1", sideQuestions: [] });
+    expect(view.learn).toEqual({
+      stage: "briefing",
+      sdkSessionId: "scripted-conversation-1",
+      lessons: [],
+      sideQuestions: [],
+    });
     expect(view.grill).toBeNull();
     const [request] = harness.runner.requestsFor("brief");
     expect(request).toMatchObject({ mode: "learn", prompt: `/teach ${briefPrompt}` });
     expect(request?.sdkSessionId).toBeUndefined();
-    expect(request?.instructions).toMatch(/^# Learn & Grill: Learn\n\nYou are the teacher/);
+    // Guide §3.5's Learn instructions, verbatim.
+    expect(request?.instructions).toMatch(
+      /^# Learn & Grill: Learn\n\nYou are the teacher inside Learn & Grill's Learn mode, running the teach skill\./,
+    );
+    expect(request?.instructions).toContain("\n## Side questions\n\nAnswer from the documents in plain words");
   });
 
   it("lists the Session on the home with Learn's stage, and both Modes once Grill starts too", async () => {
@@ -144,7 +153,7 @@ describe("Learn after Grill", () => {
     await send(harness, { type: "learnStart" });
 
     const view = await readView(harness, "Water cycle");
-    expect(view.learn).toEqual({ stage: "briefing", sideQuestions: [] });
+    expect(view.learn).toEqual({ stage: "briefing", lessons: [], sideQuestions: [] });
     expect(harness.runner.requests).toHaveLength(1);
   });
 
@@ -174,7 +183,9 @@ describe("Learn after Grill", () => {
       ].join("\n"),
     );
     const view = await readView(harness, "Water cycle");
-    expect(view.learn).toEqual({ stage: "active", sdkSessionId: "scripted-conversation-2", sideQuestions: [] });
+    expect(view.learn).toMatchObject({ stage: "active", sdkSessionId: "scripted-conversation-2" });
+    // The first Lesson continues the conversation the lookup started.
+    expect(harness.runner.requestsFor("lesson")[0]?.sdkSessionId).toBe("scripted-conversation-2");
     expect(view.grill.sdkSessionId).toBe("scripted-conversation-1");
   });
 });
@@ -271,7 +282,7 @@ describe("Learn's Say that again, simpler on the Briefing", () => {
     expect(request?.prompt.startsWith("/wait-what Say this again in simpler words")).toBe(true);
     const view = await readView(harness, "Water cycle");
     expect(view.session.briefing.simplerSummary).toEqual(expect.any(String));
-    expect(view.learn).toEqual({ stage: "briefing", sideQuestions: [] });
+    expect(view.learn).toEqual({ stage: "briefing", lessons: [], sideQuestions: [] });
     expect(existsSync(join(transcripts, "scripted-conversation-2.jsonl"))).toBe(false);
     expect(existsSync(join(transcripts, "scripted-conversation-1.jsonl"))).toBe(true);
   });
@@ -301,6 +312,6 @@ describe("restoring a Session from another folder", () => {
     });
 
     expect(response.status).toBe(200);
-    expect((await response.json()).learn).toEqual({ stage: "briefing", sideQuestions: [] });
+    expect((await response.json()).learn).toEqual({ stage: "briefing", lessons: [], sideQuestions: [] });
   });
 });

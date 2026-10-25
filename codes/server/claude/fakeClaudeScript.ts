@@ -89,6 +89,47 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
       return {
         simpler: `Fake Claude would say this again in simpler words, using your glossary: “${request.context.text}”`,
       };
+    case "lesson": {
+      const { idea, lessonsDone } = request.context;
+      const source = idea.sources[0] ?? { file: "placeholder.pdf", page: 1 };
+      // Every choice of a question has the same number of words, as the soft check asks.
+      return {
+        title: `Fake lesson on “${idea.title}”`,
+        whyItMatters: `Fake Claude would say here why “${idea.title}” matters for your directions.`,
+        sections: [
+          {
+            heading: "What it says",
+            text: "Fake Claude would explain the idea here, in **plain words**.\n\n- one point\n- another point",
+            sources: [source],
+          },
+          {
+            heading: "Why it holds",
+            text: "A formula would show as $$a = b + c$$ followed by what it says in words.",
+            sources: [source],
+          },
+        ],
+        example: { text: "A concrete example from the documents would go here.", source },
+        recap: ["The first thing to remember.", "The second thing to remember."],
+        buildsOnIdeaIds: lessonsDone.map(({ ideaId }) => ideaId).slice(-1),
+        referenceEntries: [{ label: idea.title, text: "One line on what to remember." }],
+        quiz: [
+          {
+            question: "Which of these is the right answer?",
+            kind: "single",
+            choices: ["The right answer", "A wrong answer", "Another wrong answer"],
+            correctIndexes: [0],
+            explanation: "Fake Claude marks the first choice right.",
+          },
+          {
+            question: "Which of these are true?",
+            kind: "multiple",
+            choices: ["This is true", "This is too", "This is false"],
+            correctIndexes: [0, 1],
+            explanation: "Fake Claude marks the first two choices true.",
+          },
+        ],
+      };
+    }
     case "summarize":
       return {
         overview: request.context.finished

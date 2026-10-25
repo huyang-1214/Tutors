@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { learnInstructions } from "./instructions";
+import { lessonReplySchema } from "./replySchemas";
 import type { ClaudeRequest } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
 
@@ -87,9 +88,12 @@ describe("SDK ClaudeRunner (live)", () => {
     ].join("\n");
 
     const reply = await createSdkRunner().run({
-      // No lesson step exists until ticket 03; the SDK runner sends only the prompt and options.
-      step: "brief",
-      context: { directions: "", documents: [{ name: "water-cycle.pdf" }] },
+      step: "lesson",
+      context: {
+        lessonNumber: 1,
+        idea: { id: "i1", title: "Evaporation", sources: [{ file: "water-cycle.pdf", page: 1 }] },
+        lessonsDone: [],
+      },
       mode: "learn",
       sessionFolder: learnFolder,
       model: "claude-sonnet-5-5",
@@ -97,42 +101,15 @@ describe("SDK ClaudeRunner (live)", () => {
       // Whether /teach and the schema hold is what this checks, not lesson depth.
       effort: "low",
       prompt,
-      replySchema: draftLessonSchema,
+      replySchema: lessonReplySchema,
     });
 
-    const lesson = draftLessonSchema.parse(reply.output);
+    const lesson = lessonReplySchema.parse(reply.output);
     for (const item of lesson.quiz) {
       expect(item.correctIndexes.every((index) => index < item.choices.length)).toBe(true);
     }
     expect(lesson.sections.flatMap(({ sources }) => sources.map(({ file }) => file))).toContain("water-cycle.pdf");
   });
-});
-
-// The lesson reply as the spike drafted it (guide §3.6). Ticket 03 moves the real one into replySchemas.ts.
-const location = z.object({ file: z.string().min(1), page: z.number().int().optional() });
-const draftLessonSchema = z.object({
-  title: z.string().min(1),
-  whyItMatters: z.string().min(1),
-  sections: z
-    .array(z.object({ heading: z.string().min(1), text: z.string().min(1), sources: z.array(location).min(1) }))
-    .min(1)
-    .max(6),
-  example: z.object({ text: z.string().min(1), source: location.optional() }),
-  recap: z.array(z.string().min(1)).min(2).max(5),
-  buildsOnIdeaIds: z.array(z.string()),
-  referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
-  quiz: z
-    .array(
-      z.object({
-        question: z.string().min(1),
-        kind: z.enum(["single", "multiple"]),
-        choices: z.array(z.string().min(1)).min(3).max(5),
-        correctIndexes: z.array(z.number().int().min(0)).min(1),
-        explanation: z.string().min(1),
-      }),
-    )
-    .min(2)
-    .max(4),
 });
 
 // A one-page text PDF written by hand, so the live suite needs no fixture file.

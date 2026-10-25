@@ -59,7 +59,7 @@ export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: s
       {view.learn.stage === "briefing" ? (
         <BriefingScreen mode="learn" view={view} send={send} firstIdeaId={ideaId} />
       ) : (
-        <LearnScreen view={view} send={send} />
+        <LearnScreen view={view} learn={view.learn} send={send} ideaId={ideaId} />
       )}
     </>
   );

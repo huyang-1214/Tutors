@@ -160,11 +160,66 @@ export type GrillProgress = z.infer<typeof grillProgressSchema>;
 export const learnStageSchema = z.enum(["briefing", "active", "finished"]);
 export type LearnStage = z.infer<typeof learnStageSchema>;
 
+// One Quiz question: `single` has exactly one correct choice, `multiple` at least two. The choices are stored in the
+// order the app shuffled them into (Claude's order is never kept), so `correctIndexes` and the learner's latest
+// `chosenIndexes` count in that order. A Review lesson's question names the ideas it involves.
+export const quizQuestionSchema = z.object({
+  question: z.string().min(1),
+  kind: z.enum(["single", "multiple"]),
+  choices: z.array(z.string().min(1)).min(3).max(5),
+  correctIndexes: z.array(z.number().int().nonnegative()).min(1),
+  explanation: z.string().min(1),
+  ideaIds: z.array(z.string()).optional(),
+  chosenIndexes: z.array(z.number().int().nonnegative()).optional(),
+});
+export type QuizQuestion = z.infer<typeof quizQuestionSchema>;
+
+// What a Lesson teaches, as Claude wrote it. Its text uses the safe renderer's block markup.
+export const lessonContentSchema = z.object({
+  title: z.string().min(1),
+  whyItMatters: z.string().min(1),
+  sections: z
+    .array(
+      z.object({
+        heading: z.string().min(1),
+        text: z.string().min(1),
+        sources: z.array(sourceLocationSchema).min(1),
+        // A Review lesson's section names the ideas it connects.
+        ideaIds: z.array(z.string()).optional(),
+        // Marks a section rewritten with a Side question's answer worked in ("Add to this lesson").
+        addedFromQuestion: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  example: z.object({ text: z.string().min(1), source: sourceLocationSchema.optional() }),
+  recap: z.array(z.string().min(1)).min(1),
+  buildsOnIdeaIds: z.array(z.string()),
+  // The compressed essence for the reference sheets: formulas, rules and definitions, one line each.
+  referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
+});
+export type LessonContent = z.infer<typeof lessonContentSchema>;
+
+// A Lesson on one Key idea, or a Review lesson connecting a group of them. Numbered across both kinds; its saved
+// page is `learn/lessons/<fileName>`.
+export const lessonSchema = z.object({
+  number: z.number().int().positive(),
+  kind: z.enum(["idea", "review"]),
+  ideaIds: z.array(z.string()).min(1),
+  createdAt: z.iso.datetime(),
+  fileName: z.string().regex(/^\d{4}-[a-z0-9-]+\.html$/),
+  content: lessonContentSchema,
+  quiz: z.array(quizQuestionSchema).min(2).max(4),
+});
+export type Lesson = z.infer<typeof lessonSchema>;
+
 // Learn progress (`learn/learn.json`), kept apart from Grill's: Learn reads Grill's Statuses, never writes them.
 export const learnProgressSchema = z.object({
   stage: learnStageSchema,
   // Learn's own Claude conversation, never shared with Grill's; absent before its first call.
   sdkSessionId: z.string().min(1).optional(),
+  // In the order they were written.
+  lessons: z.array(lessonSchema).default([]),
   sideQuestions: z.array(sideQuestionSchema).default([]),
 });
 export type LearnProgress = z.infer<typeof learnProgressSchema>;
@@ -224,6 +279,8 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("learnStart") }),
   // `ideaId` is the Key idea to learn first ("📘 Learn this" from Grill); else the app picks.
   z.object({ type: z.literal("learnAcceptBriefing"), ideaId: z.string().optional() }),
+  // Writes the Lesson on a Key idea that has none: `ideaId`'s, else the next one Learn picks.
+  z.object({ type: z.literal("openLesson"), ideaId: z.string().optional() }),
   z.object({ type: z.literal("learnSimplify"), target: learnSimplifyTargetSchema }),
 ]);
 export type LearnCommand = z.infer<typeof learnCommandSchema>;
