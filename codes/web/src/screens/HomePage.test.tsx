@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { HomePage } from "./HomePage";
 
 const home = {
@@ -62,15 +62,11 @@ describe("the Grill home", () => {
 });
 
 describe("the home in Chinese", () => {
-  const renderInChinese = (mode: "grill" | "learn", copyFrom?: string) =>
-    render(
-      <LanguageProvider initial="zh">
-        <HomePage mode={mode} copyFrom={copyFrom} />
-      </LanguageProvider>,
-    );
+  const renderHomeInChinese = (mode: "grill" | "learn", copyFrom?: string) =>
+    renderInChinese(<HomePage mode={mode} copyFrom={copyFrom} />);
 
   it("shows the hero, the Sessions folder bar and the form in Chinese", async () => {
-    renderInChinese("learn");
+    renderHomeInChinese("learn");
 
     expect(await screen.findByText("📁 会话文件夹：")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("今天你想弄懂什么？");
@@ -84,7 +80,7 @@ describe("the home in Chinese", () => {
       if (path === "/api/sessions") return Response.json(home);
       throw new TypeError("Failed to fetch");
     });
-    renderInChinese("grill", "Water cycle");
+    renderHomeInChinese("grill", "Water cycle");
 
     expect(await screen.findByText("无法载入“Water cycle”来复制：服务器没有响应。")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("复制为新会话");
@@ -92,7 +88,7 @@ describe("the home in Chinese", () => {
 
   it("says in Chinese when the home can't be loaded", async () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
-    renderInChinese("grill");
+    renderHomeInChinese("grill");
 
     expect(await screen.findByText("连接不上 Learn & Grill 服务器。它在运行吗？")).toBeTruthy();
   });

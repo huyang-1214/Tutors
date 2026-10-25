@@ -58,7 +58,7 @@ export function LearnScreen({
   send: LiveSession["send"];
   ideaId?: string;
 }): ReactElement {
-  const { learn: strings, labels, shell } = useStrings();
+  const { learn: learnText, labels, shell } = useStrings();
   const { session } = view;
   const busy = view.busy !== null;
   const active = learn.stage === "active";
@@ -123,23 +123,23 @@ export function LearnScreen({
       />
       <div className="learn-screen">
         <aside className="learn-ideas">
-          <h3>{strings.ideasDone(doneCount, session.ideas.length)}</h3>
+          <h3>{learnText.ideasDone(doneCount, session.ideas.length)}</h3>
           <ul className="idea-progress">
             {session.ideas.map((idea) => {
               const written = ideaLessonOf(learn, idea.id);
               const state =
                 written === undefined
-                  ? strings.noLessonYet
+                  ? learnText.noLessonYet
                   : isLessonDone(written)
-                    ? strings.lessonDone
-                    : strings.lessonReady;
+                    ? learnText.lessonDone
+                    : learnText.lessonReady;
               const icon = written === undefined ? "○" : isLessonDone(written) ? "✓" : "📄";
               return (
                 <li key={idea.id}>
                   <button
                     type="button"
                     className={isSelected({ ideaId: idea.id }) ? "learn-idea selected" : "learn-idea"}
-                    title={strings.ideaTitle(state, idea.description)}
+                    title={learnText.ideaTitle(state, idea.description)}
                     disabled={busy && written === undefined}
                     onClick={() => open(idea)}
                   >
@@ -162,7 +162,7 @@ export function LearnScreen({
               disabled={busy && ideaLessonOf(learn, next.id) === undefined}
               onClick={() => open(next)}
             >
-              {strings.nextLesson}
+              {learnText.nextLesson}
             </button>
           )}
           {reviews.length > 0 && (
@@ -174,7 +174,7 @@ export function LearnScreen({
                     className={isSelected({ lessonNumber: review.number }) ? "learn-idea selected" : "learn-idea"}
                     onClick={() => setSelected({ lessonNumber: review.number })}
                   >
-                    {isLessonDone(review) ? "✓" : "🧩"} {strings.reviewLessonItem(index + 1)}
+                    {isLessonDone(review) ? "✓" : "🧩"} {learnText.reviewLessonItem(index + 1)}
                   </button>
                 </li>
               ))}
@@ -187,14 +187,14 @@ export function LearnScreen({
               disabled={busy}
               onClick={() => void send({ type: "openReviewLesson" })}
             >
-              {strings.nextReviewLesson}
+              {learnText.nextReviewLesson}
             </button>
           )}
-          {unlocked && <p className="muted">{strings.everyLessonDone}</p>}
+          {unlocked && <p className="muted">{learnText.everyLessonDone}</p>}
           <p className="learn-sheets">
             {writtenReferenceSheets(learn).map(({ path, from }) => (
               <a key={path} href={learnFilePath(session.id, path)} target="_blank" rel="noreferrer">
-                {from === "idea" ? strings.ideaSheetLink : `🧩 ${labels.referenceSheetTitles.review}`}
+                {from === "idea" ? learnText.ideaSheetLink : `🧩 ${labels.referenceSheetTitles.review}`}
               </a>
             ))}
           </p>
@@ -205,7 +205,7 @@ export function LearnScreen({
           {writing !== null ? (
             <p className="muted">
               ⏳ {writing.message}
-              {strings.writingTime}
+              {learnText.writingTime}
             </p>
           ) : lesson !== undefined ? (
             <LessonView
@@ -219,12 +219,12 @@ export function LearnScreen({
             />
           ) : selectedIdea !== undefined ? (
             <p className="muted">
-              {strings.noLessonOnBefore}
+              {learnText.noLessonOnBefore}
               <MathText text={selectedIdea.title} glossary={session.glossary} />
-              {strings.noLessonOnAfter}
+              {learnText.noLessonOnAfter}
             </p>
           ) : (
-            learn.stage !== "finished" && <p className="muted">{strings.pickIdea}</p>
+            learn.stage !== "finished" && <p className="muted">{learnText.pickIdea}</p>
           )}
         </section>
         <aside className="learn-side">
@@ -242,13 +242,13 @@ export function LearnScreen({
                     <button
                       type="button"
                       className="link-button"
-                      title={strings.addToLessonTitle(lesson.content.title)}
+                      title={learnText.addToLessonTitle(lesson.content.title)}
                       disabled={busy}
                       onClick={() =>
                         void send({ type: "addAnswerToLesson", lessonNumber: lesson.number, sideQuestionIndex: index })
                       }
                     >
-                      {strings.addToLesson}
+                      {learnText.addToLesson}
                     </button>
                   )}{" "}
                   <button
@@ -256,7 +256,7 @@ export function LearnScreen({
                     className="link-button"
                     onClick={() => setNoteDraft({ text: asked.simpler ?? asked.answer })}
                   >
-                    {strings.addAsNote}
+                    {learnText.addAsNote}
                   </button>
                 </p>
               )}
@@ -284,18 +284,18 @@ export function LearnScreen({
 
 // Learn done: every Lesson and Review lesson, each with its saved page, the reference sheets, and on to Grill.
 function FinishedCard({ view, learn }: { view: SessionView; learn: LearnProgress }): ReactElement {
-  const { learn: strings, labels } = useStrings();
+  const { learn: learnText, labels } = useStrings();
   const { session } = view;
   return (
     <section className="learn-finished">
-      <h2>{strings.finishedHeading}</h2>
-      <p>{strings.finishedText}</p>
+      <h2>{learnText.finishedHeading}</h2>
+      <p>{learnText.finishedText}</p>
       <ul>
         {learn.lessons.map((lesson) => (
           <li key={lesson.number}>
             <MathText text={lesson.content.title} />{" "}
             <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
-              {strings.lessonPageLink}
+              {learnText.lessonPageLink}
             </a>
           </li>
         ))}
@@ -308,7 +308,7 @@ function FinishedCard({ view, learn }: { view: SessionView; learn: LearnProgress
         ))}
       </p>
       <button type="button" className="primary-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
-        {strings.grillMe}
+        {learnText.grillMe}
       </button>
     </section>
   );

@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { AppNavigator } from "./AppNavigator";
 
 beforeEach(() => localStorage.clear());
@@ -31,11 +31,7 @@ describe("the left bar", () => {
   });
 
   it("shows its labels in Chinese", () => {
-    render(
-      <LanguageProvider initial="zh">
-        <AppNavigator />
-      </LanguageProvider>,
-    );
+    renderInChinese(<AppNavigator />);
 
     expect(button("📘 学习").title).toBe("学习：用短课学懂你的文档");
     expect(button("🔥 考问").title).toBe("考问：不断提问，直到你真正理解");

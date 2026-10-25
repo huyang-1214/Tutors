@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GrillProgress, SessionCommand, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { SideQuestions } from "./SideQuestions";
 
 afterEach(cleanup);
@@ -268,16 +268,14 @@ describe("Ask Claude in Chinese", () => {
     const view = viewWith([
       { question: "Why?", answer: "Think about the sun.", isHint: true, location: { file: "water.pdf", page: 2 } },
     ]);
-    render(
-      <LanguageProvider initial="zh">
-        <SideQuestions
-          mode="grill"
-          view={view}
-          sideQuestions={view.grill!.sideQuestions}
-          sdkSessionId="c1"
-          send={async () => view}
-        />
-      </LanguageProvider>,
+    renderInChinese(
+      <SideQuestions
+        mode="grill"
+        view={view}
+        sideQuestions={view.grill!.sideQuestions}
+        sdkSessionId="c1"
+        send={async () => view}
+      />,
     );
     const user = userEvent.setup();
 

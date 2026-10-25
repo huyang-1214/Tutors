@@ -29,7 +29,7 @@ export function RoundScreen({
   onSummary: () => void;
 }): ReactElement {
   const { session } = view;
-  const { grill: strings, labels, shell } = useStrings();
+  const { grill: grillText, labels, shell } = useStrings();
   const [panelShown, setPanelShown] = useState(true);
   const round = grill.rounds.at(-1);
   // A new Round opens at its first Question, not where the last one was scrolled to.
@@ -47,21 +47,21 @@ export function RoundScreen({
         mode="grill"
         session={session}
         busy={view.busy}
-        subtitle={round === undefined ? shell.modeNames.grill : strings.round(round.number)}
+        subtitle={round === undefined ? shell.modeNames.grill : grillText.round(round.number)}
         send={send}
         startOver={<StartOverButton view={view} send={send} />}
       >
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
-          {strings.keyIdeasToggle(understood, total)} {panelShown ? "▾" : "▸"}
+          {grillText.keyIdeasToggle(understood, total)} {panelShown ? "▾" : "▸"}
         </button>
         <button
           type="button"
           className="link-button"
           disabled={view.busy !== null}
-          title={strings.summarySoFarTitle}
+          title={grillText.summarySoFarTitle}
           onClick={onSummary}
         >
-          {strings.summarySoFar}
+          {grillText.summarySoFar}
         </button>
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
@@ -70,10 +70,10 @@ export function RoundScreen({
           {round !== undefined && (
             <>
               <h2>
-                {strings.round(round.number)}{" "}
-                {round.kind === "final" && <span className="tag">{strings.finalRoundTag}</span>}
+                {grillText.round(round.number)}{" "}
+                {round.kind === "final" && <span className="tag">{grillText.finalRoundTag}</span>}
               </h2>
-              {round.kind === "final" && <p className="muted">{strings.finalRoundRule}</p>}
+              {round.kind === "final" && <p className="muted">{grillText.finalRoundRule}</p>}
               {round.questions.map((question, index) => (
                 <QuestionCard
                   key={question.id}
@@ -93,7 +93,7 @@ export function RoundScreen({
                     disabled={view.busy !== null}
                     onClick={() => send({ type: "nextRound" })}
                   >
-                    {finalNext ? strings.startFinalRound : strings.nextRound}
+                    {finalNext ? grillText.startFinalRound : grillText.nextRound}
                   </button>
                 </div>
               )}
@@ -110,7 +110,7 @@ export function RoundScreen({
         </section>
         {panelShown && (
           <aside className="round-side">
-            <h3>{strings.keyIdeasUnderstood(understood, total)}</h3>
+            <h3>{grillText.keyIdeasUnderstood(understood, total)}</h3>
             <div className="progress-bar">
               <div style={{ width: `${(100 * understood) / Math.max(1, total)}%` }} />
             </div>
@@ -121,7 +121,7 @@ export function RoundScreen({
                   <li key={idea.id} title={ideaTooltip(idea, labels.locationLabel)}>
                     <span aria-label={labels.statusNames[status]}>{statusIcons[status]}</span>
                     <MathText text={idea.title} glossary={session.glossary} />
-                    {lessonDone(view.learn, idea.id) && <span className="lesson-done-tag">{strings.lessonDone}</span>}
+                    {lessonDone(view.learn, idea.id) && <span className="lesson-done-tag">{grillText.lessonDone}</span>}
                     <LevelBar level={level} />
                   </li>
                 );

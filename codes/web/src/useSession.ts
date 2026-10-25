@@ -1,8 +1,8 @@
 // A Session's view, kept live: loaded once, then replaced by every view on the Session events stream.
 import { useCallback, useEffect, useState } from "react";
 import { sessionEventSchema, type Mode, type SessionCommand, type SessionView } from "../../shared/schemas";
-import { fetchSessionView, problemOf, sendCommand, sessionEventsPath } from "./api";
-import { useStrings } from "./language";
+import { fetchSessionView, sendCommand, sessionEventsPath } from "./api";
+import { useProblemOf } from "./language";
 import { forgetSession, homePath, navigate, rememberSession } from "./router";
 
 export type LiveSession = {
@@ -14,7 +14,7 @@ export type LiveSession = {
 
 // `mode` is the Mode of the page showing the Session, which the left bar's button for that Mode leads back to.
 export function useSession(sessionId: string, mode: Mode): LiveSession {
-  const unreachable = useStrings().shell.serverNoAnswer;
+  const problemOf = useProblemOf();
   const [view, setView] = useState<SessionView | null>(null);
   // Kept as the error, so its message follows the Language.
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -66,6 +66,6 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
     [sessionId],
   );
 
-  const loadError = failure === null ? null : problemOf(failure.error, unreachable);
+  const loadError = failure === null ? null : problemOf(failure.error);
   return { view, loadError, send };
 }

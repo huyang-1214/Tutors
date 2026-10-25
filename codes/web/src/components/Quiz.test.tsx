@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Lesson, SessionCommand, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { Quiz } from "./Quiz";
 
 afterEach(cleanup);
@@ -127,11 +127,7 @@ describe("the Quiz", () => {
   });
 
   it("is in Chinese with 中文 selected, a right and a wrong answer checked", () => {
-    render(
-      <LanguageProvider initial="zh">
-        <Quiz lesson={answered([[0], [0, 2]])} glossary={[]} locked={false} send={async () => null} />
-      </LanguageProvider>,
-    );
+    renderInChinese(<Quiz lesson={answered([[0], [0, 2]])} glossary={[]} locked={false} send={async () => null} />);
     const question = (index: number) =>
       screen.getAllByRole("listitem").filter((item) => item.matches(".quiz-question"))[index]!;
 
@@ -144,11 +140,7 @@ describe("the Quiz", () => {
   });
 
   it("asks to check in Chinese before an answer is checked", () => {
-    render(
-      <LanguageProvider initial="zh">
-        <Quiz lesson={lesson} glossary={[]} locked={false} send={async () => null} />
-      </LanguageProvider>,
-    );
+    renderInChinese(<Quiz lesson={lesson} glossary={[]} locked={false} send={async () => null} />);
 
     expect(screen.getAllByRole("button", { name: "核对" })).toHaveLength(2);
   });

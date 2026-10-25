@@ -3,8 +3,8 @@ import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
 import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import type { HomeStrings } from "../../../shared/strings/home";
-import { checkDocuments, createSession, problemOf } from "../api";
-import { useStrings } from "../language";
+import { checkDocuments, createSession } from "../api";
+import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
@@ -36,7 +36,8 @@ export function NewSessionForm({
   prefill?: CopyPrefill;
   today?: Date;
 }): ReactElement {
-  const { home: homeStrings, shell } = useStrings();
+  const { home: homeStrings } = useStrings();
+  const problemOf = useProblemOf();
   const strings = homeStrings.form;
   const [drops, setDrops] = useState<Drops>(() => ({ files: keptFiles(prefill), leftOut: [] }));
   // Kept Documents take the first keys.
@@ -111,7 +112,7 @@ export function NewSessionForm({
       const view = await createSession(form);
       navigate(sessionPagePath(view.session.id, mode));
     } catch (error) {
-      setCreateError(problemOf(error, shell.serverNoAnswer));
+      setCreateError(problemOf(error));
       setCreating(false);
     }
   };

@@ -2,8 +2,8 @@
 // or browsed) and "Remove from list". A folder the environment fixes is only shown, with the reason.
 import { useState, type ReactElement } from "react";
 import type { SessionsFolderChange, SessionsFolders } from "../../../shared/schemas";
-import { browseForFolder, changeSessionsFolders, problemOf } from "../api";
-import { useStrings } from "../language";
+import { browseForFolder, changeSessionsFolders } from "../api";
+import { useProblemOf, useStrings } from "../language";
 
 type SessionsFolderBarProps = {
   folders: SessionsFolders;
@@ -20,6 +20,7 @@ export function SessionsFolderBar({
   browse = browseForFolder,
 }: SessionsFolderBarProps): ReactElement {
   const { home, shell } = useStrings();
+  const problemOf = useProblemOf();
   const strings = home.folderBar;
   // null while the add form is closed.
   const [typed, setTyped] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function SessionsFolderBar({
     try {
       await job();
     } catch (error) {
-      setProblem(problemOf(error, shell.serverNoAnswer));
+      setProblem(problemOf(error));
     } finally {
       setWorking(false);
     }

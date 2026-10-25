@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionCommand, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { GlossaryList } from "./GlossaryList";
 
 afterEach(cleanup);
@@ -79,11 +79,7 @@ describe("the editable glossary", () => {
 
 describe("the glossary in Chinese", () => {
   it("shows its buttons and editor in Chinese", async () => {
-    render(
-      <LanguageProvider initial="zh">
-        <GlossaryList glossary={glossary} editable={{ busy: false, send: async () => null }} />
-      </LanguageProvider>,
-    );
+    renderInChinese(<GlossaryList glossary={glossary} editable={{ busy: false, send: async () => null }} />);
     const user = userEvent.setup();
 
     expect(screen.getAllByRole("button", { name: "🗑" })[0]?.title).toBe("删除这个术语");

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { SessionPage } from "./SessionPage";
 
 // The events stream stays silent.
@@ -37,17 +37,12 @@ const unstarted: SessionView = {
   error: null,
 };
 
-const renderInChinese = () =>
-  render(
-    <LanguageProvider initial="zh">
-      <SessionPage sessionId="Water cycle" />
-    </LanguageProvider>,
-  );
+const renderPageInChinese = () => renderInChinese(<SessionPage sessionId="Water cycle" />);
 
 describe("the Grill Session page in Chinese", () => {
   it("says the server didn't respond, with the way back home", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    renderInChinese();
+    renderPageInChinese();
 
     expect(await screen.findByText("服务器没有响应。")).toBeTruthy();
     expect(screen.getByRole("button", { name: "← 返回考问首页" })).toBeTruthy();
@@ -58,7 +53,7 @@ describe("the Grill Session page in Chinese", () => {
       "fetch",
       vi.fn((path: string) => (path.endsWith("/commands") ? new Promise(() => {}) : Response.json(unstarted))),
     );
-    renderInChinese();
+    renderPageInChinese();
 
     expect((await screen.findByText(/^⏳/)).textContent).toBe("⏳ 正在阅读文档…（通常需要 20–30 秒）");
   });
@@ -70,7 +65,7 @@ describe("the Grill Session page in Chinese", () => {
         Response.json({ ...unstarted, error: { command: { type: "start" }, message: "Claude is down." } }),
       ),
     );
-    renderInChinese();
+    renderPageInChinese();
 
     expect(await screen.findByText("Claude 没能读取文档：Claude is down.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();

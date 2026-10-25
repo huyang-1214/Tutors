@@ -3,8 +3,8 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import { renderInChinese } from "../renderInChinese";
 import { AppNavigator } from "./AppNavigator";
-import { LanguageProvider } from "../language";
 import { LevelBar, LevelTag, VerdictBadge } from "./levels";
 import { SessionTopBar } from "./SessionTopBar";
 
@@ -265,16 +265,14 @@ describe("✏ Rename", () => {
 
 describe("the top bar in Chinese", () => {
   it("shows its buttons, titles, model select and rename form in Chinese", async () => {
-    render(
-      <LanguageProvider initial="zh">
-        <SessionTopBar
-          mode="learn"
-          session={{ ...session, directions: "" }}
-          busy={null}
-          subtitle="导读"
-          send={heldSend().send}
-        />
-      </LanguageProvider>,
+    renderInChinese(
+      <SessionTopBar
+        mode="learn"
+        session={{ ...session, directions: "" }}
+        busy={null}
+        subtitle="导读"
+        send={heldSend().send}
+      />,
     );
     const user = userEvent.setup();
 
@@ -295,12 +293,12 @@ describe("the top bar in Chinese", () => {
   });
 
   it("names the Levels and Verdicts in Chinese", () => {
-    render(
-      <LanguageProvider initial="zh">
+    renderInChinese(
+      <>
         <LevelTag level={2} />
         <LevelBar level={3} />
         <VerdictBadge verdict="partial" />
-      </LanguageProvider>,
+      </>,
     );
 
     expect(screen.getByText("解释")).toBeTruthy();

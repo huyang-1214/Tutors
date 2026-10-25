@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { readAsItIs } from "../../../shared/fileTypes";
 import type { Session, SourceLocation } from "../../../shared/schemas";
-import { documentPath, fetchDocumentText, problemOf } from "../api";
+import { documentPath, fetchDocumentText } from "../api";
 import { findPassage } from "../findPassage";
-import { useStrings } from "../language";
+import { useProblemOf, useStrings } from "../language";
 import { MathText } from "./MathText";
 
 // A location as a link that opens the source viewer on it. The viewer renders in place, so the link can't sit in a <p>.
@@ -101,6 +101,7 @@ function DocumentText({
   quote?: string;
 }): ReactElement {
   const strings = useStrings().shell;
+  const problemOf = useProblemOf();
   const [state, setState] = useState<TextState>({ status: "loading" });
   useEffect(() => {
     let current = true;
@@ -126,7 +127,7 @@ function DocumentText({
   }, [state]);
 
   if (state.status === "loading") return <p className="muted">{strings.loading}</p>;
-  if (state.status === "failed") return <p className="problem">{problemOf(state.error, strings.serverNoAnswer)}</p>;
+  if (state.status === "failed") return <p className="problem">{problemOf(state.error)}</p>;
   const { text } = state;
   const found = findPassage(text, location, quote);
   return (

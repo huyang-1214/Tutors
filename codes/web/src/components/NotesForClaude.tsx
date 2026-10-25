@@ -25,18 +25,18 @@ export function NotesForClaude({
   onDraft: (draft: NoteDraft | null) => void;
   firstIdeaId?: string;
 }): ReactElement {
-  const strings = useStrings().learn.notes;
+  const notesText = useStrings().learn.notes;
   const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
   const remove = (note: Note) => void send({ type: "deleteNote", noteId: note.id });
   return (
     <section className="notes-for-claude">
       <div className="side-questions-header">
-        <h3>{strings.heading}</h3>
+        <h3>{notesText.heading}</h3>
         <button type="button" className="link-button" disabled={draft !== null} onClick={() => onDraft({ text: "" })}>
-          {strings.add}
+          {notesText.add}
         </button>
       </div>
-      <p className="muted">{strings.help}</p>
+      <p className="muted">{notesText.help}</p>
       {draft !== null && (
         <NoteEditor
           key={draft.noteId ?? "new"}
@@ -48,7 +48,7 @@ export function NotesForClaude({
         />
       )}
       {session.notes.length === 0 && draft === null ? (
-        <p className="muted">{strings.none}</p>
+        <p className="muted">{notesText.none}</p>
       ) : (
         <ul className="notes">
           {session.notes.map((note) => (
@@ -57,10 +57,10 @@ export function NotesForClaude({
               <div className="note-footer muted">
                 <span>
                   {note.ideaId === undefined ? (
-                    strings.allLessons
+                    notesText.allLessons
                   ) : (
                     <>
-                      {strings.only}
+                      {notesText.only}
                       <MathText text={titleOf(note.ideaId)} />
                     </>
                   )}
@@ -68,7 +68,7 @@ export function NotesForClaude({
                 <button
                   type="button"
                   className="link-button"
-                  title={strings.edit}
+                  title={notesText.edit}
                   disabled={busy !== null}
                   onClick={() => onDraft({ noteId: note.id, text: note.text, ideaId: note.ideaId })}
                 >
@@ -77,7 +77,7 @@ export function NotesForClaude({
                 <button
                   type="button"
                   className="link-button"
-                  title={strings.delete}
+                  title={notesText.delete}
                   disabled={busy !== null}
                   onClick={() => remove(note)}
                 >
@@ -108,7 +108,7 @@ function NoteEditor({
   onDone: () => void;
 }): ReactElement {
   const { learn, shell } = useStrings();
-  const strings = learn.notes;
+  const notesText = learn.notes;
   const [text, setText] = useState(draft.text);
   const [ideaId, setIdeaId] = useState(draft.ideaId ?? "");
   const pinned = ideaId === "" ? {} : { ideaId };
@@ -125,19 +125,19 @@ function NoteEditor({
         className="text-input"
         rows={4}
         maxLength={maxNoteLength}
-        aria-label={strings.editorLabel}
-        placeholder={strings.placeholder}
+        aria-label={notesText.editorLabel}
+        placeholder={notesText.placeholder}
         autoFocus
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
       <label>
-        {strings.appliesTo}{" "}
+        {notesText.appliesTo}{" "}
         <select className="text-input" value={ideaId} onChange={(event) => setIdeaId(event.target.value)}>
-          <option value="">{strings.allLessons}</option>
+          <option value="">{notesText.allLessons}</option>
           {ideas.map((idea) => (
             <option key={idea.id} value={idea.id}>
-              {strings.only + idea.title}
+              {notesText.only + idea.title}
             </option>
           ))}
         </select>

@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Session, SourceLocation } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { SourceLink } from "./SourceViewer";
 
 afterEach(cleanup);
@@ -61,11 +61,11 @@ describe("the source viewer on a Word or PowerPoint Document", () => {
 
 describe("the source viewer in Chinese", () => {
   it("names the location and its dialog in Chinese", async () => {
-    render(
-      <LanguageProvider initial="zh">
+    renderInChinese(
+      <>
         <SourceLink session={session} location={{ file: "rain deck.pptx", slide: 3 }} />
         <SourceLink session={session} location={{ file: "gone.pdf", page: 1 }} />
-      </LanguageProvider>,
+      </>,
     );
     const user = userEvent.setup();
 

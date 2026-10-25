@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { BriefingScreen } from "./BriefingScreen";
 
 afterEach(cleanup);
@@ -205,23 +205,19 @@ describe("the Briefing summary", () => {
 describe("the Briefing in Chinese", () => {
   const notFound: KeyIdea = { id: "i3", title: "Snow", description: "Ice falls.", sources: [], notInDocuments: true };
 
-  function renderInChinese(mode: "grill" | "learn", view: SessionView) {
+  function renderBriefingInChinese(mode: "grill" | "learn", view: SessionView) {
     const sent: SessionCommand[] = [];
     const send = vi.fn(async (command: SessionCommand) => {
       sent.push(command);
       return view;
     });
-    render(
-      <LanguageProvider initial="zh">
-        <BriefingScreen mode={mode} view={view} send={send} />
-      </LanguageProvider>,
-    );
+    renderInChinese(<BriefingScreen mode={mode} view={view} send={send} />);
     return { user: userEvent.setup(), sent };
   }
 
   it("shows the editable Briefing, its top bar and its error in Chinese", async () => {
     const view = viewWith([evaporation, notFound]);
-    const { user } = renderInChinese("grill", {
+    const { user } = renderBriefingInChinese("grill", {
       ...view,
       grill: { ...view.grill!, sideQuestions: [{ question: "Why?", answer: "Because." }] },
       error: { command: { type: "acceptBriefing" }, message: "Claude is down." },
@@ -255,7 +251,7 @@ describe("the Briefing in Chinese", () => {
 
   it("shows the locked Briefing in Learn in Chinese", () => {
     const view = viewWith([evaporation]);
-    renderInChinese("learn", {
+    renderBriefingInChinese("learn", {
       ...view,
       grill: { ...view.grill!, stage: "active" },
       learn: { stage: "briefing", lessons: [], sideQuestions: [] },

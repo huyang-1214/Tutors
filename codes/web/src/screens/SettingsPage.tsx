@@ -1,13 +1,13 @@
 import { useState, type ReactElement } from "react";
 import { languageSchema, type Language } from "../../../shared/schemas";
 import { languageNames, languageTags } from "../../../shared/strings";
-import { problemOf } from "../api";
-import { useLanguage, useStrings } from "../language";
+import { useLanguage, useProblemOf, useStrings } from "../language";
 
 // The app-wide Settings: the Language row, a toggle of the Languages, each named in its own, the current one pressed.
 // A choice saves at once; a failed save shows its problem and keeps the old choice.
 export function SettingsPage(): ReactElement {
   const strings = useStrings().shell;
+  const problemOf = useProblemOf();
   const [language, setLanguage] = useLanguage();
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function SettingsPage(): ReactElement {
       await setLanguage(next);
       setProblem(null);
     } catch (error) {
-      setProblem(problemOf(error, strings.serverNoAnswer));
+      setProblem(problemOf(error));
     } finally {
       setSaving(false);
     }

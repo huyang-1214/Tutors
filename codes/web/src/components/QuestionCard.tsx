@@ -23,7 +23,7 @@ export function QuestionCard({
   busy: SessionView["busy"];
   send: LiveSession["send"];
 }): ReactElement {
-  const { grill: strings, labels } = useStrings();
+  const { grill: grillText, labels } = useStrings();
   const [answer, setAnswer] = useState("");
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
@@ -41,16 +41,16 @@ export function QuestionCard({
   return (
     <article className="question-card">
       <p className="question-text">
-        <strong>{strings.questionNumber(number)}</strong> <LevelTag level={question.level} />{" "}
+        <strong>{grillText.questionNumber(number)}</strong> <LevelTag level={question.level} />{" "}
         <MathText text={question.text} glossary={session.glossary} />
       </p>
       <p className="question-ideas muted">
-        {strings.ideasLabel(ideas.length)}
+        {grillText.ideasLabel(ideas.length)}
         <MathText text={ideas.join(labels.ideaSeparator)} glossary={session.glossary} />
       </p>
       {question.hints.map((hint, index) => (
         <p key={index} className="question-hint">
-          {strings.hintLabel(index + 1)}
+          {grillText.hintLabel(index + 1)}
           <MathText text={hint} glossary={session.glossary} />
         </p>
       ))}
@@ -70,8 +70,8 @@ export function QuestionCard({
           <textarea
             className="text-input"
             rows={4}
-            placeholder={strings.answerPlaceholder}
-            aria-label={strings.answerLabel(number)}
+            placeholder={grillText.answerPlaceholder}
+            aria-label={grillText.answerLabel(number)}
             value={answer}
             onChange={(event) => setAnswer(event.target.value)}
           />
@@ -79,17 +79,17 @@ export function QuestionCard({
             <button
               type="button"
               disabled={busy !== null || hintsLeft === 0}
-              title={hintsLeft > 0 ? strings.hintTitle : strings.noHintsTitle}
+              title={hintsLeft > 0 ? grillText.hintTitle : grillText.noHintsTitle}
               onClick={() => send({ type: "hint", questionId: question.id })}
             >
-              {strings.hintButton(hintsLeft)}
+              {grillText.hintButton(hintsLeft)}
             </button>
             <button
               type="button"
               disabled={busy !== null}
               onClick={() => send({ type: "giveUp", questionId: question.id })}
             >
-              {strings.giveUpButton}
+              {grillText.giveUpButton}
             </button>
             <button
               type="button"
@@ -97,7 +97,7 @@ export function QuestionCard({
               disabled={busy !== null || answer.trim() === ""}
               onClick={() => send({ type: "answer", questionId: question.id, answer })}
             >
-              {strings.submitButton}
+              {grillText.submitButton}
             </button>
           </div>
           {busyHere?.command.type === "hint" && <p className="muted">⏳ {busyHere.message}</p>}
@@ -110,7 +110,7 @@ export function QuestionCard({
 // "📘 Learn this" under a missed Question: a link per idea not judged correct (every idea when the Answer was right
 // only after a Hint) to that idea's Lesson in Learn, named when the Question tests several ideas.
 function LearnThis({ question, session }: { question: Question; session: Session }): ReactElement | null {
-  const strings = useStrings().grill;
+  const grillText = useStrings().grill;
   if (!wasQuestionMissed(question)) return null;
   const missed = (question.verdicts ?? []).filter(({ verdict }) => countedVerdict(verdict, question) !== "correct");
   const several = question.ideaIds.length > 1;
@@ -128,11 +128,11 @@ function LearnThis({ question, session }: { question: Question; session: Session
           >
             {several ? (
               <>
-                {strings.learnThisIdea}
+                {grillText.learnThisIdea}
                 <MathText text={title} />
               </>
             ) : (
-              strings.learnThis
+              grillText.learnThis
             )}
           </button>
         );
@@ -143,10 +143,10 @@ function LearnThis({ question, session }: { question: Question; session: Session
 
 // The learner's Answer as sent; a Give up shows as "— I don't know —".
 function AnswerEcho({ answer, session }: { answer: string | undefined; session: Session }): ReactElement {
-  const strings = useStrings().grill;
+  const grillText = useStrings().grill;
   return (
     <p className="question-answer">
-      {answer === undefined ? strings.gaveUpAnswer : <MathText text={answer} glossary={session.glossary} />}
+      {answer === undefined ? grillText.gaveUpAnswer : <MathText text={answer} glossary={session.glossary} />}
     </p>
   );
 }

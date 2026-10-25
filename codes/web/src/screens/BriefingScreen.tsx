@@ -30,7 +30,7 @@ export function BriefingScreen({
   send: LiveSession["send"];
   firstIdeaId?: string;
 }): ReactElement {
-  const { briefing: strings, shell } = useStrings();
+  const { briefing: briefingText, shell } = useStrings();
   const { session } = view;
   const busy = view.busy !== null;
   const editable = isBriefingEditable(view.grill, view.learn);
@@ -93,13 +93,13 @@ export function BriefingScreen({
         mode={mode}
         session={session}
         busy={view.busy}
-        subtitle={strings.subtitle}
+        subtitle={briefingText.subtitle}
         send={send}
         startOver={<StartOverButton mode={mode} view={view} send={send} />}
       />
       <div className="briefing">
         <ErrorBanner mode={mode} view={view} send={send} />
-        <h2>{strings.heading}</h2>
+        <h2>{briefingText.heading}</h2>
         {session.briefing !== undefined && (
           <>
             <p>
@@ -118,11 +118,13 @@ export function BriefingScreen({
             />
           </>
         )}
-        <p className="muted">📄 {session.files.map((document) => document.name).join(strings.fileSeparator)}</p>
+        <p className="muted">📄 {session.files.map((document) => document.name).join(briefingText.fileSeparator)}</p>
 
-        <h3>{strings.keyIdeas(cards.length)}</h3>
+        <h3>{briefingText.keyIdeas(cards.length)}</h3>
         <p className="muted">
-          {editable ? strings.editableHelp(strings.purposes[mode]) : strings.lockedHelp(strings.purposes[mode])}
+          {editable
+            ? briefingText.editableHelp(briefingText.purposes[mode])
+            : briefingText.lockedHelp(briefingText.purposes[mode])}
         </p>
         <ol className="idea-cards">
           {cards.map((card, index) => {
@@ -135,7 +137,7 @@ export function BriefingScreen({
                     <>
                       <EditableMathText
                         value={card.title}
-                        placeholder={strings.ideaTitle}
+                        placeholder={briefingText.ideaTitle}
                         disabled={busy}
                         autoFocus={card.key === addedKey}
                         glossary={session.glossary}
@@ -144,10 +146,10 @@ export function BriefingScreen({
                       <PressButton
                         className="link-button idea-remove"
                         disabled={busy || isLast}
-                        title={isLast ? strings.keepOne : undefined}
+                        title={isLast ? briefingText.keepOne : undefined}
                         onPress={() => remove(card.key)}
                       >
-                        {strings.remove}
+                        {briefingText.remove}
                       </PressButton>
                     </>
                   ) : (
@@ -158,7 +160,7 @@ export function BriefingScreen({
                   {editable ? (
                     <EditableMathText
                       value={card.description}
-                      placeholder={strings.ideaDescription}
+                      placeholder={briefingText.ideaDescription}
                       multiline
                       disabled={busy}
                       glossary={session.glossary}
@@ -175,7 +177,7 @@ export function BriefingScreen({
         </ol>
         {editable && (
           <PressButton className="link-button" disabled={busy} onPress={add}>
-            {strings.addIdea}
+            {briefingText.addIdea}
           </PressButton>
         )}
 
@@ -185,7 +187,7 @@ export function BriefingScreen({
         <footer className="briefing-footer">
           {view.busy !== null && <span className="muted">⏳ {view.busy.message}</span>}
           <PressButton className="primary-button" disabled={busy} onPress={() => void start()}>
-            {strings.start[mode]}
+            {briefingText.start[mode]}
           </PressButton>
         </footer>
       </div>
@@ -216,12 +218,12 @@ function PressButton({
 
 // A card's footer: where the idea comes from, or what happens to an added one.
 function IdeaSources({ idea }: { idea: KeyIdea | undefined }): ReactElement {
-  const { briefing: strings, labels } = useStrings();
+  const { briefing: briefingText, labels } = useStrings();
   if (idea?.notInDocuments === true) {
-    return <p className="idea-sources problem">{strings.notInDocuments}</p>;
+    return <p className="idea-sources problem">{briefingText.notInDocuments}</p>;
   }
   if (idea === undefined || idea.sources.length === 0) {
-    return <p className="idea-sources muted">{strings.sourcesLater}</p>;
+    return <p className="idea-sources muted">{briefingText.sourcesLater}</p>;
   }
   return (
     <p className="idea-sources muted">

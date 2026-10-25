@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Note, Session, SessionCommand, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { NotesForClaude, type NoteDraft } from "./NotesForClaude";
 
 afterEach(cleanup);
@@ -137,17 +137,15 @@ describe("Notes for Claude", () => {
   });
 
   it("is in Chinese with 中文 selected, the editor included", async () => {
-    render(
-      <LanguageProvider initial="zh">
-        <NotesForClaude
-          session={sessionWith([note("n1", "第 7 张幻灯片写的是 0.3。"), note("n2", "多讲河流。", "i2")])}
-          busy={null}
-          send={async () => null}
-          draft={{ text: "" }}
-          onDraft={() => {}}
-          firstIdeaId="i1"
-        />
-      </LanguageProvider>,
+    renderInChinese(
+      <NotesForClaude
+        session={sessionWith([note("n1", "第 7 张幻灯片写的是 0.3。"), note("n2", "多讲河流。", "i2")])}
+        busy={null}
+        send={async () => null}
+        draft={{ text: "" }}
+        onDraft={() => {}}
+        firstIdeaId="i1"
+      />,
     );
 
     expect(screen.getByRole("heading", { name: "给 Claude 的备注" })).toBeTruthy();
@@ -166,10 +164,8 @@ describe("Notes for Claude", () => {
   });
 
   it("says in Chinese that there are no notes yet", () => {
-    render(
-      <LanguageProvider initial="zh">
-        <NotesForClaude session={sessionWith([])} busy={null} send={async () => null} draft={null} onDraft={() => {}} />
-      </LanguageProvider>,
+    renderInChinese(
+      <NotesForClaude session={sessionWith([])} busy={null} send={async () => null} draft={null} onDraft={() => {}} />,
     );
 
     expect(screen.getByText("还没有备注。")).toBeTruthy();

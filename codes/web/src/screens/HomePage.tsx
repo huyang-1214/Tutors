@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import type { CopyPrefill, HomeData, Mode } from "../../../shared/schemas";
-import { fetchCopyPrefill, fetchHomeData, problemOf } from "../api";
+import { fetchCopyPrefill, fetchHomeData } from "../api";
 import { HomeLists } from "../components/HomeLists";
 import { NewSessionForm } from "../components/NewSessionForm";
 import { SessionsFolderBar } from "../components/SessionsFolderBar";
-import { useStrings } from "../language";
+import { useProblemOf, useStrings } from "../language";
 
 // A Mode's home, "start first": the Sessions folder bar, the new-Session form (starting this Mode), then the Sessions
 // to continue and the recent ones. With `copyFrom` it is "Copy as new session": the form copies that Session, and the
 // folder bar is hidden, since the copy goes beside its original.
 export function HomePage({ mode, copyFrom }: { mode: Mode; copyFrom?: string }): ReactElement {
-  const { home: strings, shell } = useStrings();
+  const { home: strings } = useStrings();
+  const problemOf = useProblemOf();
   const [home, setHome] = useState<HomeData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [prefill, setPrefill] = useState<CopyPrefill | null>(null);
@@ -57,9 +58,7 @@ export function HomePage({ mode, copyFrom }: { mode: Mode; copyFrom?: string }):
       </section>
       {loadFailed && <p className="problem">{strings.homeLoadFailed}</p>}
       {prefillFailure !== null && copyFrom !== undefined && (
-        <p className="problem">
-          {strings.prefillFailed(copyFrom, problemOf(prefillFailure.error, shell.serverNoAnswer))}
-        </p>
+        <p className="problem">{strings.prefillFailed(copyFrom, problemOf(prefillFailure.error))}</p>
       )}
       {home !== null && (
         <>

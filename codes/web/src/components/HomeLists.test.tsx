@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { HomeLists } from "./HomeLists";
 
 afterEach(() => {
@@ -251,15 +251,11 @@ describe("the Learn home lists", () => {
 });
 
 describe("the home lists in Chinese", () => {
-  const renderInChinese = (mode: "grill" | "learn", home: HomeData) =>
-    render(
-      <LanguageProvider initial="zh">
-        <HomeLists mode={mode} home={home} />
-      </LanguageProvider>,
-    );
+  const renderListsInChinese = (mode: "grill" | "learn", home: HomeData) =>
+    renderInChinese(<HomeLists mode={mode} home={home} />);
 
   it("show the rows, chips, progress and picker in Chinese", () => {
-    renderInChinese(
+    renderListsInChinese(
       "learn",
       homeWith([
         item("Tides", { stage: "briefing", learnStage: "briefing", ideaCount: 6, modes: ["learn"] }),
@@ -293,7 +289,7 @@ describe("the home lists in Chinese", () => {
       vi.fn(async () => new Response(JSON.stringify({ sessions: [] }))),
     );
     const user = userEvent.setup();
-    renderInChinese("grill", homeWith([item("Tides", { stage: "briefing" })]));
+    renderListsInChinese("grill", homeWith([item("Tides", { stage: "briefing" })]));
 
     await user.click(screen.getByRole("button", { name: "🗑 删除" }));
     expect(screen.getByRole("dialog", { name: "删除“Tides”？" })).toBeTruthy();

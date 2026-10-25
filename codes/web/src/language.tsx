@@ -1,10 +1,19 @@
 // The Language the app's own text is in. main.tsx loads it from GET /api/settings before the app renders; the
 // Settings page changes it through PUT /api/settings, and every component reading `useStrings()` re-renders at once.
 // Without a LanguageProvider, as in most component tests, the text is English.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import type { Language, Settings } from "../../shared/schemas";
 import { languageTags, stringsFor, type Strings } from "../../shared/strings";
-import { saveSettings } from "./api";
+import { problemOf, saveSettings } from "./api";
 
 type LanguageContextValue = {
   language: Language;
@@ -48,4 +57,10 @@ export function useStrings(): Strings {
 export function useLanguage(): [Language, (language: Language) => Promise<void>] {
   const { language, setLanguage } = useContext(LanguageContext);
   return [language, setLanguage];
+}
+
+// What a failed request shows: the API's own message, or "The server didn't respond." in the current Language.
+export function useProblemOf(): (error: unknown) => string {
+  const unreachable = useStrings().shell.serverNoAnswer;
+  return useCallback((error: unknown) => problemOf(error, unreachable), [unreachable]);
 }

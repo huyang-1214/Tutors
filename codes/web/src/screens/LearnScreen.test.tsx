@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LearnProgress, Lesson, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { LearnScreen } from "./LearnScreen";
 
 afterEach(cleanup);
@@ -64,18 +64,14 @@ function viewWith(learn: LearnProgress): SessionView {
 
 const send = async () => null;
 
-function renderInChinese(learn: LearnProgress) {
-  render(
-    <LanguageProvider initial="zh">
-      <LearnScreen view={viewWith(learn)} learn={learn} send={send} />
-    </LanguageProvider>,
-  );
+function renderLearnInChinese(learn: LearnProgress) {
+  renderInChinese(<LearnScreen view={viewWith(learn)} learn={learn} send={send} />);
   return userEvent.setup();
 }
 
 describe("the Learn screen in Chinese", () => {
   it("labels the Key ideas, the open Lesson, its footer and the side panels in Chinese", async () => {
-    const user = renderInChinese({
+    const user = renderLearnInChinese({
       stage: "active",
       sdkSessionId: "c1",
       lessons: [lesson(1, "i1", true), lesson(2, "i2", false)],
@@ -102,7 +98,7 @@ describe("the Learn screen in Chinese", () => {
   });
 
   it("shows the finished card in Chinese, with the reference sheets' Chinese titles", () => {
-    renderInChinese({
+    renderLearnInChinese({
       stage: "finished",
       sdkSessionId: "c1",
       lessons: [lesson(1, "i1", true), lesson(2, "i2", true)],

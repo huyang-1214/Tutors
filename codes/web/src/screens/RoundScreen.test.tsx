@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { GrillProgress, Question, Round, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { RoundScreen } from "./RoundScreen";
 
 afterEach(cleanup);
@@ -61,12 +61,8 @@ function viewWith(rounds: Round[], ideaProgress: GrillProgress["ideaProgress"]):
   };
 }
 
-function renderInChinese(view: SessionView) {
-  render(
-    <LanguageProvider initial="zh">
-      <RoundScreen view={view} grill={view.grill!} send={async () => null} onSummary={() => {}} />
-    </LanguageProvider>,
-  );
+function renderRoundInChinese(view: SessionView) {
+  renderInChinese(<RoundScreen view={view} grill={view.grill!} send={async () => null} onSummary={() => {}} />);
 }
 
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -76,7 +72,7 @@ const wholeText = (tag: string, text: string) => (_: string, element: Element | 
 
 describe("a Round in Chinese", () => {
   it("labels an open Question's hints, answer box and buttons", () => {
-    renderInChinese(viewWith([{ number: 1, kind: "normal", questions: [open] }], []));
+    renderRoundInChinese(viewWith([{ number: 1, kind: "normal", questions: [open] }], []));
 
     screen.getByText(wholeText("STRONG", "第 1 题"));
     screen.getByText(wholeText("P", "概念：Evaporation"));
@@ -96,7 +92,7 @@ describe("a Round in Chinese", () => {
       verdicts: [{ ideaId: "i1", verdict: "gave-up" }],
       feedback: "The sun heats the sea.",
     };
-    renderInChinese(viewWith([{ number: 1, kind: "normal", questions: [closed, gaveUp] }], []));
+    renderRoundInChinese(viewWith([{ number: 1, kind: "normal", questions: [closed, gaveUp] }], []));
 
     screen.getByText(wholeText("P", "概念：Evaporation、Rain"));
     // The Verdict name before it is the shared label's.
@@ -114,7 +110,7 @@ describe("a Round in Chinese", () => {
   });
 
   it("labels the Round, its next step and the Key ideas panel", () => {
-    renderInChinese(
+    renderRoundInChinese(
       viewWith(
         [{ number: 1, kind: "normal", questions: [closed] }],
         [
@@ -140,11 +136,11 @@ describe("a Round in Chinese", () => {
       { ideaId: "i1", status: "understood", level: 4 },
       { ideaId: "i2", status: "understood", level: 4 },
     ];
-    renderInChinese(viewWith([{ number: 3, kind: "normal", questions: [closed] }], understood));
+    renderRoundInChinese(viewWith([{ number: 3, kind: "normal", questions: [closed] }], understood));
     button("开始最终轮 →");
     cleanup();
 
-    renderInChinese(viewWith([{ number: 4, kind: "final", questions: [open] }], understood));
+    renderRoundInChinese(viewWith([{ number: 4, kind: "final", questions: [open] }], understood));
 
     screen.getByRole("heading", { name: "第 4 轮 最终轮" });
     screen.getByText("每道题都把几个关键概念联系起来，难度为考问级。每道题都不用提示并全部答对，才算通过。");

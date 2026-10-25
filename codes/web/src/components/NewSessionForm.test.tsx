@@ -2,7 +2,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { NewSessionForm } from "./NewSessionForm";
 
 afterEach(cleanup);
@@ -272,11 +272,7 @@ describe("converted documents on the new-Session form", () => {
 describe("the new-Session form in Chinese", () => {
   it("shows its labels, the name rules and the file problems in Chinese", async () => {
     const user = userEvent.setup({ applyAccept: false });
-    render(
-      <LanguageProvider initial="zh">
-        <NewSessionForm mode="grill" home={home} today={today} />
-      </LanguageProvider>,
-    );
+    renderInChinese(<NewSessionForm mode="grill" home={home} today={today} />);
     const nameInput = screen.getByLabelText("会话名称 · 也是文件夹名称") as HTMLInputElement;
     expect(screen.getByText("把文档拖到这里")).toBeTruthy();
     expect(screen.getByLabelText(/^学习方向/)).toBeTruthy();

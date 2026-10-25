@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GrillProgress, Question, SessionView } from "../../../shared/schemas";
-import { LanguageProvider } from "../language";
+import { renderInChinese } from "../renderInChinese";
 import { SummaryScreen } from "./SummaryScreen";
 
 afterEach(cleanup);
@@ -66,12 +66,8 @@ const progress = (stage: GrillProgress["stage"], extra: Partial<GrillProgress> =
   ...extra,
 });
 
-function renderInChinese(view: SessionView) {
-  render(
-    <LanguageProvider initial="zh">
-      <SummaryScreen view={view} grill={view.grill!} send={async () => null} onBack={() => {}} />
-    </LanguageProvider>,
-  );
+function renderSummaryInChinese(view: SessionView) {
+  renderInChinese(<SummaryScreen view={view} grill={view.grill!} send={async () => null} onBack={() => {}} />);
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -82,7 +78,7 @@ const wholeText = (tag: string, text: string) => (_: string, element: Element | 
 
 describe("the Summary in Chinese", () => {
   it("labels the Finished Summary's actions and sections", () => {
-    renderInChinese(viewWith(progress("finished")));
+    renderSummaryInChinese(viewWith(progress("finished")));
 
     heading("🎉 已完成");
     button("＋ 新建会话");
@@ -100,7 +96,7 @@ describe("the Summary in Chinese", () => {
   });
 
   it("labels the Summary so far, unwritten, and the empty lists", () => {
-    renderInChinese(viewWith(progress("active", { summary: undefined })));
+    renderSummaryInChinese(viewWith(progress("active", { summary: undefined })));
 
     heading("📝 目前的总结");
     button("← 返回题目");
@@ -108,7 +104,7 @@ describe("the Summary in Chinese", () => {
     button("现在就写");
     cleanup();
 
-    renderInChinese(
+    renderSummaryInChinese(
       viewWith(
         progress("active", { rounds: [{ number: 1, kind: "normal", questions: [unanswered] }], sideQuestions: [] }),
       ),
