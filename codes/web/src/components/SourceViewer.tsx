@@ -3,6 +3,7 @@ import { readAsItIs } from "../../../shared/fileTypes";
 import { locationLabel } from "../../../shared/locations";
 import type { Session, SourceLocation } from "../../../shared/schemas";
 import { documentPath, fetchDocumentText, problemOf } from "../api";
+import { findPassage } from "../findPassage";
 import { MathText } from "./MathText";
 
 // A location as a link that opens the source viewer on it. The viewer renders in place, so the link can't sit in a <p>.
@@ -137,31 +138,4 @@ function DocumentText({
       )}
     </pre>
   );
-}
-
-// The first found of: the quote, the sheet's section, the slide's section, the heading. Case and runs of whitespace
-// are ignored, since a quote rarely keeps the text's line breaks.
-function findPassage(
-  text: string,
-  { sheet, slide, heading }: SourceLocation,
-  quote: string | undefined,
-): { start: number; end: number } | null {
-  const patterns = [
-    quote === undefined ? null : loosePattern(quote),
-    sheet === undefined ? null : loosePattern(`## Sheet: ${sheet}`),
-    // Slide 1 isn't the start of Slide 10.
-    slide === undefined ? null : new RegExp(`## Slide ${slide}(?!\\d)`, "i"),
-    heading === undefined ? null : loosePattern(heading),
-  ];
-  for (const pattern of patterns) {
-    const match = pattern?.exec(text);
-    if (match !== null && match !== undefined) return { start: match.index, end: match.index + match[0].length };
-  }
-  return null;
-}
-
-function loosePattern(needle: string): RegExp | null {
-  const words = needle.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return null;
-  return new RegExp(words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "i");
 }

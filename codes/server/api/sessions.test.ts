@@ -69,6 +69,16 @@ describe("creating a Session", () => {
     expect(readdirSync(harness.folders.sessionsFolder)).toEqual([]);
   });
 
+  it("accepts a name in Chinese, as its folder name too", async () => {
+    harness = await createTestApp();
+
+    const response = await postSession(harness, { name: "水循环 第1周", files: [notes] });
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).session).toMatchObject({ id: "水循环 第1周", title: "水循环 第1周" });
+    expect(readdirSync(harness.folders.sessionsFolder)).toEqual(["水循环 第1周"]);
+  });
+
   it("rejects a name already taken, compared case-insensitively, and leaves the first Session untouched", async () => {
     harness = await createTestApp();
     await postSession(harness, { name: "Water cycle", files: [notes] });

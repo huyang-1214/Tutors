@@ -10,6 +10,7 @@ import type {
   QuizQuestion,
   SideQuestion,
 } from "../../shared/schemas";
+import { countWords } from "../../shared/words";
 import { learnInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
 import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines, oneLine } from "./promptLines";
@@ -356,10 +357,10 @@ function unmarkedProblem(reply: { sections: readonly { addedFromQuestion?: boole
   return "no section has addedFromQuestion: true; set it on each section that now carries the answer's point.";
 }
 
-// Guide §3.6 word-count check (soft): choices of unequal length give the answer away.
+// Guide §3.6 word-count check (soft): choices of unequal length give the answer away. A Han character is a word.
 function choiceWordsProblem(reply: Pick<LessonReply, "quiz">): string | null {
   for (const [index, { choices }] of reply.quiz.entries()) {
-    const words = choices.map((choice) => choice.trim().split(/\s+/).length);
+    const words = choices.map(countWords);
     if (new Set(words).size > 1) {
       return `quiz question ${index + 1} has choices of ${words.join(", ")} words: give every choice the same number of words`;
     }
