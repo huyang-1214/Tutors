@@ -233,6 +233,25 @@ export type SessionListItem = z.infer<typeof sessionListItemSchema>;
 export const damagedFolderSchema = z.object({ folder: z.string(), problem: z.string() });
 export type DamagedFolder = z.infer<typeof damagedFolderSchema>;
 
+// The Sessions folders this app knows, the open one, and why it can't be changed when the environment fixes it.
+export const sessionsFoldersSchema = z.object({
+  folders: z.array(z.string()),
+  currentFolder: z.string(),
+  lockedReason: z.string().optional(),
+});
+export type SessionsFolders = z.infer<typeof sessionsFoldersSchema>;
+
+// A change to the Sessions folders list from the home's SessionsFolderBar.
+export const sessionsFolderChangeSchema = z.object({
+  type: z.enum(["select", "add", "remove"]),
+  folder: z.string(),
+});
+export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
+
+// What the Windows folder picker returned: the chosen folder, or null when the learner cancelled.
+export const pickedFolderSchema = z.object({ folder: z.string().nullable() });
+export type PickedFolder = z.infer<typeof pickedFolderSchema>;
+
 // What the Grill home loads.
 export const homeDataSchema = z.object({
   // Sessions not removed, most recently changed first.
@@ -240,7 +259,9 @@ export const homeDataSchema = z.object({
   damagedFolders: z.array(damagedFolderSchema),
   // Every folder name in the open Sessions folder, removed Sessions included: no new Session may take one.
   takenNames: z.array(z.string()),
+  // The open Sessions folder.
   sessionsRoot: z.string(),
+  sessionsFolders: sessionsFoldersSchema,
 });
 export type HomeData = z.infer<typeof homeDataSchema>;
 

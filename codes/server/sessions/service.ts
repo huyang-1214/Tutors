@@ -24,6 +24,8 @@ export type SessionService = {
   // Sends the current view at once, then every new one, in order. Returns the unsubscribe function.
   subscribe(sessionId: string, listener: ViewListener): () => void;
   whenIdle(sessionId: string): Promise<void>;
+  // True while any Session has a command queued or running, which a Sessions folder switch must wait for.
+  hasQueuedCommands(): boolean;
 };
 
 type SessionState = {
@@ -38,6 +40,8 @@ type SessionState = {
 export function createSessionService(store: SessionStore, handle: CommandHandler): SessionService {
   // Keyed case-insensitively, as Windows compares folder names.
   const states = new Map<string, SessionState>();
+  // Commands queued or running, over every Session.
+  let queuedCommands = 0;
   const stateOf = (sessionId: string): SessionState => {
     const key = sessionId.toLowerCase();
     let state = states.get(key);
@@ -107,11 +111,14 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
 
     async run(sessionId, command) {
       const state = stateOf(sessionId);
-      const done = state.queue.then(() => execute(sessionId, command));
+      queuedCommands++;
+      const done = state.queue.then(() => execute(sessionId, command)).finally(() => queuedCommands--);
       state.queue = done.catch(() => {});
       await done;
       return view(sessionId);
     },
+
+    hasQueuedCommands: () => queuedCommands > 0,
 
     subscribe(sessionId, listener) {
       const state = stateOf(sessionId);

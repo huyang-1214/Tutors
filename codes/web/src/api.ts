@@ -3,10 +3,14 @@ import type { z } from "zod";
 import {
   apiErrorSchema,
   homeDataSchema,
+  pickedFolderSchema,
+  sessionsFoldersSchema,
   sessionViewSchema,
   type DocumentView,
   type HomeData,
   type SessionCommand,
+  type SessionsFolderChange,
+  type SessionsFolders,
   type SessionView,
 } from "../../shared/schemas";
 
@@ -27,6 +31,20 @@ const sessionPath = (sessionId: string): string => `/api/sessions/${encodeURICom
 
 export function fetchHomeData(): Promise<HomeData> {
   return request("/api/sessions", homeDataSchema);
+}
+
+// Adds, opens or forgets a Sessions folder; a refusal throws ApiError with the server's message.
+export function changeSessionsFolders(change: SessionsFolderChange): Promise<SessionsFolders> {
+  return request("/api/sessions-folders", sessionsFoldersSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+// Opens the Windows folder picker on the server's desktop: the chosen folder, or null when cancelled.
+export async function browseForFolder(): Promise<string | null> {
+  return (await request("/api/sessions-folders/browse", pickedFolderSchema, { method: "POST" })).folder;
 }
 
 // Multipart: the dropped files under "files", plus the form's fields.

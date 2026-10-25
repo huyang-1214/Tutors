@@ -6,7 +6,13 @@ import { NewSessionForm } from "./NewSessionForm";
 
 afterEach(cleanup);
 
-const home = { sessions: [], damagedFolders: [], takenNames: ["Water cycle"], sessionsRoot: "C:\\Study\\sessions" };
+const home = {
+  sessions: [],
+  damagedFolders: [],
+  takenNames: ["Water cycle"],
+  sessionsRoot: "C:\\Study\\sessions",
+  sessionsFolders: { folders: ["C:\\Study\\sessions"], currentFolder: "C:\\Study\\sessions" },
+};
 const today = new Date(2026, 9, 24);
 
 function renderForm() {

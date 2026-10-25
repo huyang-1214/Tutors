@@ -1,5 +1,5 @@
 // The HTTP API: thin. Parses requests with zod, calls a module, maps errors to status codes.
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { ZodError } from "zod";
 import {
@@ -8,18 +8,37 @@ import {
   sessionCommandSchema,
   type HomeData,
   type SessionEvent,
+  type SessionsFolders,
 } from "../../shared/schemas";
-import { DocumentError, DocumentNotFoundError, RuleError, SessionNameError, SessionNotFoundError } from "../errors";
+import {
+  DocumentError,
+  DocumentNotFoundError,
+  RuleError,
+  SessionNameError,
+  SessionNotFoundError,
+  SessionsFolderError,
+} from "../errors";
 import type { SessionService } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 
-export function createRoutes(store: SessionStore, service: SessionService): Hono {
+// The routes about the open Sessions folder's Sessions. `sessionsFolders` is the folders list the home shows.
+export function createRoutes(
+  store: SessionStore,
+  service: SessionService,
+  sessionsFolders: () => SessionsFolders,
+): Hono {
   const api = new Hono();
 
   api.get("/api/sessions", async (c) => {
     const { sessions, damagedFolders } = await store.list();
     const takenNames = await store.existingFolderNames();
-    return c.json({ sessions, damagedFolders, takenNames, sessionsRoot: store.sessionsFolder } satisfies HomeData);
+    return c.json({
+      sessions,
+      damagedFolders,
+      takenNames,
+      sessionsRoot: store.sessionsFolder,
+      sessionsFolders: sessionsFolders(),
+    } satisfies HomeData);
   });
 
   api.post("/api/sessions", async (c) => {
@@ -70,18 +89,21 @@ export function createRoutes(store: SessionStore, service: SessionService): Hono
     });
   });
 
-  api.onError((error, c) => {
-    if (error instanceof SessionNotFoundError || error instanceof DocumentNotFoundError) {
-      return c.json({ error: error.message }, 404);
-    }
-    if (error instanceof SessionNameError || error instanceof DocumentError) {
-      return c.json({ error: error.message }, 400);
-    }
-    if (error instanceof RuleError) return c.json({ error: error.message }, 409);
-    if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
-    console.error(error);
-    return c.json({ error: "Something went wrong on the server." }, 500);
-  });
+  api.onError(answerError);
 
   return api;
+}
+
+// Every API error as `{ error }` with its status code.
+export function answerError(error: Error, c: Context): Response {
+  if (error instanceof SessionNotFoundError || error instanceof DocumentNotFoundError) {
+    return c.json({ error: error.message }, 404);
+  }
+  if (error instanceof SessionNameError || error instanceof DocumentError || error instanceof SessionsFolderError) {
+    return c.json({ error: error.message }, 400);
+  }
+  if (error instanceof RuleError) return c.json({ error: error.message }, 409);
+  if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
+  console.error(error);
+  return c.json({ error: "Something went wrong on the server." }, 500);
 }

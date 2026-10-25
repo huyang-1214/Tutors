@@ -1,19 +1,24 @@
-// The outer Hono app: the API, plus the built web app when one is served (not in dev, where Vite serves it).
+// The outer Hono app: the Sessions folders routes, the open Sessions folder's own app (every other API request is
+// forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { grillCommandSchema, sharedCommandSchema } from "../shared/schemas";
+import { grillCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
 import { createRoutes } from "./api/routes";
+import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
-import { createSessionStore } from "./sessions/store";
+import { createSessionStore, type SessionStore } from "./sessions/store";
+import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
 
 export type AppFolders = {
+  // The default Sessions folder, listed alone until the learner adds another.
   sessionsFolder: string;
   cacheDir: string;
+  // Holds the Sessions folders list.
   settingsFile: string;
   // Holds Claude's conversation transcripts under projects/.
   claudeConfigDir: string;
@@ -23,14 +28,56 @@ export type AppDeps = {
   folders: AppFolders;
   runner: ClaudeRunner;
   exporter: OfficePdfExporter;
+  folderPicker: FolderPicker;
+  // Set when the environment fixes the Sessions folder.
+  sessionsFolderLock?: SessionsFolderLock;
   webRoot?: string;
 };
 
-// The service is exposed for tests, which wait on its queues.
-export type App = { hono: Hono; service: SessionService };
+// The open Sessions folder's service and store, exposed for tests, which wait on its queues. Both follow a switch.
+export type App = { hono: Hono; readonly service: SessionService; readonly store: SessionStore };
+
+// Everything that works on one Sessions folder: its store, its service with the command handlers, and its routes.
+type OpenSessionsFolder = { store: SessionStore; service: SessionService; app: Hono };
 
 export function createApp(deps: AppDeps): App {
-  const store = createSessionStore(deps.folders.sessionsFolder);
+  let open: OpenSessionsFolder | undefined;
+  const control = createSessionsFolderControl({
+    settingsFile: deps.folders.settingsFile,
+    defaultFolder: deps.folders.sessionsFolder,
+    lock: deps.sessionsFolderLock,
+    isBusy: () => open?.service.hasQueuedCommands() ?? false,
+    open(folder) {
+      open = openSessionsFolder(folder, deps, () => control.list());
+    },
+  });
+  const opened = (): OpenSessionsFolder => {
+    if (open === undefined) throw new Error("No Sessions folder is open.");
+    return open;
+  };
+
+  const hono = new Hono();
+  hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker));
+  hono.all("/api/*", (c) => opened().app.fetch(c.req.raw, c.env));
+  if (deps.webRoot !== undefined) {
+    hono.use("*", serveStatic({ root: deps.webRoot }));
+    // SPA fallback: every page route is rendered by the web app.
+    hono.get("*", serveStatic({ root: deps.webRoot, path: "index.html" }));
+  }
+  return {
+    hono,
+    get service() {
+      return opened().service;
+    },
+    get store() {
+      return opened().store;
+    },
+  };
+}
+
+// Builds the open Sessions folder's app; a switch builds a new one and drops the old.
+function openSessionsFolder(folder: string, deps: AppDeps, sessionsFolders: () => SessionsFolders): OpenSessionsFolder {
+  const store = createSessionStore(folder);
   const shared = createSharedCommands(store);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner));
   const service = createSessionService(store, (sessionId, command, context) => {
@@ -39,13 +86,8 @@ export function createApp(deps: AppDeps): App {
       ? shared(sessionId, sharedCommand.data, context)
       : grill(sessionId, grillCommandSchema.parse(command), context);
   });
-  const hono = new Hono();
-  hono.route("/", createRoutes(store, service));
-  hono.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
-  if (deps.webRoot !== undefined) {
-    hono.use("*", serveStatic({ root: deps.webRoot }));
-    // SPA fallback: every page route is rendered by the web app.
-    hono.get("*", serveStatic({ root: deps.webRoot, path: "index.html" }));
-  }
-  return { hono, service };
+  const app = new Hono();
+  app.route("/", createRoutes(store, service, sessionsFolders));
+  app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
+  return { store, service, app };
 }

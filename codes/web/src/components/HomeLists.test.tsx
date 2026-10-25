@@ -26,7 +26,13 @@ function item(id: string, fields: Partial<SessionListItem>): SessionListItem {
 }
 
 function homeWith(sessions: SessionListItem[], damagedFolders: HomeData["damagedFolders"] = []): HomeData {
-  return { sessions, damagedFolders, takenNames: [], sessionsRoot: "C:\\Study\\sessions" };
+  return {
+    sessions,
+    damagedFolders,
+    takenNames: [],
+    sessionsRoot: "C:\\Study\\sessions",
+    sessionsFolders: { folders: ["C:\\Study\\sessions"], currentFolder: "C:\\Study\\sessions" },
+  };
 }
 
 const playing = [

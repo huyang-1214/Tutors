@@ -1,5 +1,6 @@
-// The in-process API test harness: the app on temp folders, with the scripted ClaudeRunner and the fake Office
-// exporter. Claude and Office sit outside the app, so they survive restart() like the folders do.
+// The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
+// the fake Office exporter and the fake folder picker. Those sit outside the app, so they survive restart() like the
+// folders do.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
 import { createScriptedRunner, type ClaudeScript, type ScriptedRunner } from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
+import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
 
@@ -15,6 +17,8 @@ export type TestApp = {
   request(path: string, init?: RequestInit): Promise<Response>;
   runner: ScriptedRunner;
   exporter: FakeOfficePdfExporter;
+  // Stands in for the Windows folder picker: set `next` to what the learner chooses.
+  folderPicker: FakeFolderPicker;
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
@@ -25,7 +29,8 @@ export type TestApp = {
   cleanup(): Promise<void>;
 };
 
-export type TestAppOptions = { webRoot?: string };
+// `env` stands in for the environment the app starts in, such as SESSIONS_DIR.
+export type TestAppOptions = { webRoot?: string; env?: Record<string, string | undefined> };
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const root = mkdtempSync(join(tmpdir(), "grill-test-"));
@@ -40,13 +45,23 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const replies = new Map<ClaudeStep, ClaudeScript>();
   const runner = createScriptedRunner((request) => (replies.get(request.step) ?? fakeClaudeScript)(request));
   const exporter = createFakeOfficePdfExporter();
-  const build = (): App => createApp({ folders, runner, exporter, webRoot: options.webRoot });
+  const folderPicker = createFakeFolderPicker();
+  const build = (): App =>
+    createApp({
+      folders,
+      runner,
+      exporter,
+      folderPicker,
+      sessionsFolderLock: sessionsFolderLock(options.env ?? {}),
+      webRoot: options.webRoot,
+    });
   let app = build();
 
   return {
     request: async (path, init) => app.hono.request(path, init),
     runner,
     exporter,
+    folderPicker,
     folders,
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);
