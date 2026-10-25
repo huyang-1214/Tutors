@@ -308,6 +308,12 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("learnCompact") }),
   // Empties Learn's Side question panel; Claude's memory of the answers stays.
   z.object({ type: z.literal("learnClearSideQuestions") }),
+  // Rewrites a Lesson with a Side question's answer worked in and marked; its Quiz is written anew, answers reset.
+  z.object({
+    type: z.literal("addAnswerToLesson"),
+    lessonNumber: z.number().int().positive(),
+    sideQuestionIndex: z.number().int().nonnegative(),
+  }),
   // Writes a Lesson again from the documents in a fresh Claude conversation, following the Notes; its answers reset.
   z.object({ type: z.literal("regenerateLesson"), lessonNumber: z.number().int().positive() }),
   // Back to the saved Briefing, cancelling Learn's other commands and deleting its Lessons, files and conversation.

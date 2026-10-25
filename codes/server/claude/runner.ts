@@ -74,6 +74,8 @@ export const stepContextSchemas = {
     idea: z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) }),
     // The ideas with a Lesson written so far, which this one may build on.
     lessonsDone: z.array(z.object({ ideaId: z.string(), title: z.string() })),
+    // Set when the Lesson is rewritten with a Side question's answer worked in ("Add to this lesson").
+    addingAnswerTo: z.string().optional(),
   }),
   reviewLesson: z.object({
     lessonNumber: z.number().int().positive(),
@@ -82,6 +84,8 @@ export const stepContextSchemas = {
     reviewCount: z.number().int().positive(),
     // The group of ideas it connects.
     ideas: z.array(z.object({ id: z.string(), title: z.string() })).min(2),
+    // Set when the Review lesson is rewritten with a Side question's answer worked in ("Add to this lesson").
+    addingAnswerTo: z.string().optional(),
   }),
 };
 

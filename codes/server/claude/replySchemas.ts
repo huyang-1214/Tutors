@@ -122,6 +122,15 @@ export const reviewLessonReplySchema = lessonReplySchema.extend({
 });
 export type ReviewLessonReply = z.infer<typeof reviewLessonReplySchema>;
 
+// "Add to this lesson": the Lesson rewritten, each section that now carries the answer's point marked.
+const markedSection = { addedFromQuestion: z.boolean().optional() };
+export const lessonRewriteReplySchema = lessonReplySchema.extend({
+  sections: z.array(lessonReplySchema.shape.sections.element.extend(markedSection)).min(1).max(6),
+});
+export const reviewLessonRewriteReplySchema = reviewLessonReplySchema.extend({
+  sections: z.array(reviewLessonReplySchema.shape.sections.element.extend(markedSection)).min(1).max(8),
+});
+
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,

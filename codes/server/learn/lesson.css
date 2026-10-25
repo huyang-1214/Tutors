@@ -68,6 +68,18 @@ footer {
   margin-right: 0.75rem;
 }
 
+/* "✚ added from your question": a section rewritten with a Side question's answer worked in. */
+.added {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: normal;
+  vertical-align: middle;
+}
+
 .why {
   font-size: 1.05rem;
 }

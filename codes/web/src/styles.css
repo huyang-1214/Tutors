@@ -697,6 +697,17 @@ button {
   color: var(--good);
 }
 
+.added-pill {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 0.75em;
+  font-weight: normal;
+  vertical-align: middle;
+}
+
 .lesson-footer {
   margin-top: 24px;
   padding-top: 12px;

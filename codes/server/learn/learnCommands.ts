@@ -130,6 +130,36 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         return;
       }
 
+      // In Learn's own conversation, which holds the Lesson and the answer: the point is worked in and marked, and the
+      // Quiz is written anew.
+      case "addAnswerToLesson": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        const lesson = lessonToRewrite(learn, command.lessonNumber);
+        const asked = learn.sideQuestions[command.sideQuestionIndex];
+        if (asked === undefined) throw new LearnRuleError("There is no such Side question.");
+        const session = await store.read(sessionId);
+        context.setBusy("Rewriting your lesson with that answer…");
+        const written = await tutor.rewriteLesson({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: learn.sdkSessionId,
+          lesson,
+          asked,
+          ...(lesson.kind === "review" ? { reviewPlace: reviewPlace(learn, session.ideas, lesson) } : {}),
+        });
+        const progress = applyLearnEvent(learn, session.ideas, {
+          type: "lessonRewritten",
+          lessonNumber: lesson.number,
+          content: written.content,
+          quiz: written.quiz,
+        });
+        await store.write({ ...session, glossary: written.glossary });
+        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        return;
+      }
+
       // The last version had mistakes: Claude writes it afresh in a new conversation (no memory of the old one), with
       // the Notes. Learn carries on in that conversation, and the old one's transcript goes.
       case "regenerateLesson": {

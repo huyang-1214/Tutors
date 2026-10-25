@@ -12,10 +12,12 @@ import type {
 } from "../../shared/schemas";
 import { learnInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
-import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines } from "./promptLines";
+import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines, oneLine } from "./promptLines";
 import {
   lessonReplySchema,
+  lessonRewriteReplySchema,
   reviewLessonReplySchema,
+  reviewLessonRewriteReplySchema,
   sideQuestionReplySchema,
   type LessonReply,
   type ReviewLessonReply,
@@ -61,6 +63,11 @@ export type LearnTutor = ModeSteps & {
       of: number;
       regenerate?: boolean;
     },
+  ): Promise<LessonWritten>;
+  // A Lesson or Review lesson rewritten with a Side question's answer worked in, the sections carrying it marked, and
+  // a new Quiz. `reviewPlace` is a Review lesson's place among the planned ones.
+  rewriteLesson(
+    call: ConversationCall & { lesson: Lesson; asked: SideQuestion; reviewPlace?: { number: number; of: number } },
   ): Promise<LessonWritten>;
   // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
   // `ideaIds` are the open Lesson's: the Notes pinned to them apply, with the unpinned ones.
@@ -181,6 +188,78 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
       };
     },
 
+    // Runs as the lesson or review lesson step, with their checks, plus the soft check that the point is marked.
+    async rewriteLesson({ session, sessionFolder, sdkSessionId, signal, lesson, asked, reviewPlace }) {
+      const { ideaIds } = lesson;
+      const prompt = [
+        `Step: rewrite lesson ${lesson.number} (${lesson.kind === "idea" ? `key idea ${ideaIds[0]}` : `a review lesson on ${ideaIds.join(", ")}`}).`,
+        directionsLine(session),
+        "The learner asked this and found your answer helpful:",
+        `Question: ${oneLine(asked.question)}`,
+        `Answer: ${oneLine(asked.answer)}`,
+        ...(asked.simpler === undefined ? [] : [`Your simpler version of it: ${oneLine(asked.simpler)}`]),
+        `The lesson as it stands: ${JSON.stringify(lesson.content)}`,
+        "Rewrite the lesson with the answer's point worked in where it fits best: inside the section it belongs to, or a new section if none fits. Keep the rest as it is unless it must change to fit.",
+        "Set addedFromQuestion: true on each section that now carries the point, and on no other section.",
+        ...(lesson.kind === "review"
+          ? [
+              "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
+              "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
+            ]
+          : []),
+        "Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.",
+        ...notesLines(session, ideaIds),
+        glossaryLine(session),
+      ].join("\n");
+      const common = {
+        prompt,
+        fileNames: session.files.map(({ name }) => name),
+        ...setup,
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        signal,
+        freshContext: freshContext(session),
+      };
+      const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
+      const { reply, sdkSessionId: conversation } =
+        lesson.kind === "idea"
+          ? await callStep(runner, {
+              ...common,
+              step: "lesson",
+              context: {
+                lessonNumber: lesson.number,
+                idea: { id: ideaIds[0] ?? "", title: ideas[0]?.title ?? "", sources: ideas[0]?.sources ?? [] },
+                lessonsDone: [],
+                addingAnswerTo: asked.question,
+              },
+              replySchema: lessonRewriteReplySchema,
+              checkReply: quizProblem,
+              softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
+            })
+          : await callStep(runner, {
+              ...common,
+              step: "reviewLesson",
+              context: {
+                lessonNumber: lesson.number,
+                reviewNumber: reviewPlace?.number ?? 1,
+                reviewCount: reviewPlace?.of ?? 1,
+                ideas: ideaIds.map((id, index) => ({ id, title: ideas[index]?.title ?? id })),
+                addingAnswerTo: asked.question,
+              },
+              replySchema: reviewLessonRewriteReplySchema,
+              checkReply: (written) => reviewProblem(written, ideaIds) ?? quizProblem(written),
+              softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
+            });
+      const { quiz, newGlossaryTerms, ...content } = reply;
+      return {
+        content,
+        quiz,
+        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
+
     async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question, ideaIds }) {
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "sideQuestion",
@@ -269,6 +348,12 @@ function reviewProblem(reply: ReviewLessonReply, ideaIds: readonly string[]): st
     }
   }
   return null;
+}
+
+// "Add to this lesson" (soft): the learner should see where the answer's point went.
+function unmarkedProblem(reply: { sections: readonly { addedFromQuestion?: boolean }[] }): string | null {
+  if (reply.sections.some(({ addedFromQuestion }) => addedFromQuestion === true)) return null;
+  return "no section has addedFromQuestion: true; set it on each section that now carries the answer's point.";
 }
 
 // Guide §3.6 word-count check (soft): choices of unequal length give the answer away.

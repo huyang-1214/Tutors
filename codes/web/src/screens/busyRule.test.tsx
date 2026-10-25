@@ -297,6 +297,7 @@ describe("while Claude is busy", () => {
         "🗜 Compact",
         "Ask",
         "Say that again, simpler",
+        "📘 Add to this lesson",
         "✎",
         "🗑",
       ],

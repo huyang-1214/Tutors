@@ -29,6 +29,7 @@ const writingCommands: readonly SessionCommand["type"][] = [
   "openLesson",
   "openReviewLesson",
   "regenerateLesson",
+  "addAnswerToLesson",
 ];
 
 // What the centre shows: a Key idea's Lesson (or that it has none yet), or a Review lesson by its number.
@@ -229,8 +230,21 @@ export function LearnScreen({
               sdkSessionId={learn.sdkSessionId}
               send={send}
               lessonNumber={lesson?.number}
-              actions={(_index, asked) => (
+              actions={(index, asked) => (
                 <p className="side-answer-actions">
+                  {active && lesson !== undefined && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      title={`Rewrite “${lesson.content.title}” with this answer worked in and marked. Its quiz is written anew, so its answers reset.`}
+                      disabled={busy}
+                      onClick={() =>
+                        void send({ type: "addAnswerToLesson", lessonNumber: lesson.number, sideQuestionIndex: index })
+                      }
+                    >
+                      📘 Add to this lesson
+                    </button>
+                  )}{" "}
                   <button
                     type="button"
                     className="link-button"

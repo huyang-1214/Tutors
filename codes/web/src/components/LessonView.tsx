@@ -54,6 +54,7 @@ export function LessonView({
         <section key={index} className="lesson-section">
           <h3>
             <MathText text={section.heading} glossary={glossary} />
+            {section.addedFromQuestion === true && <span className="added-pill">✚ added from your question</span>}
           </h3>
           {section.ideaIds !== undefined && (
             <p className="muted lesson-connects">

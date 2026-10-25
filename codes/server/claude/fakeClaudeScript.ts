@@ -90,7 +90,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         simpler: `Fake Claude would say this again in simpler words, using your glossary: “${request.context.text}”`,
       };
     case "lesson": {
-      const { idea, lessonsDone } = request.context;
+      const { idea, lessonsDone, addingAnswerTo } = request.context;
       const source = idea.sources[0] ?? { file: "placeholder.pdf", page: 1 };
       // Every choice of a question has the same number of words, as the soft check asks.
       return {
@@ -101,6 +101,8 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             heading: "What it says",
             text: "Fake Claude would explain the idea here, in **plain words**.\n\n- one point\n- another point",
             sources: [source],
+            // Rewritten with an answer worked in ("Add to this lesson"): this section carries it.
+            ...(addingAnswerTo === undefined ? {} : { addedFromQuestion: true }),
           },
           {
             heading: "Why it holds",
@@ -133,18 +135,19 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
     case "reviewLesson": {
       // Pairs of neighbouring ideas, the last paired with the first, so every idea is covered and each section connects
       // two, as the review check asks.
-      const { ideas, reviewNumber } = request.context;
+      const { ideas, reviewNumber, addingAnswerTo } = request.context;
       const pairs = ideas.map((idea, index) => [idea, ideas[(index + 1) % ideas.length] ?? idea] as const);
       const [first, second] = ideas;
       const both = [first?.id ?? "", second?.id ?? ""];
       return {
         title: `Fake review lesson ${reviewNumber}`,
         whyItMatters: "Fake Claude would say here why these ideas matter together.",
-        sections: pairs.map(([a, b]) => ({
+        sections: pairs.map(([a, b], index) => ({
           heading: `How “${a.title}” and “${b.title}” fit`,
           text: "Fake Claude would connect the two ideas here.",
           sources: [{ file: "placeholder.pdf", page: 1 }],
           ideaIds: [a.id, b.id],
+          ...(addingAnswerTo !== undefined && index === 0 ? { addedFromQuestion: true } : {}),
         })),
         example: { text: "An example where the ideas meet would go here." },
         recap: ["The ideas depend on each other.", "Each builds on the last."],
