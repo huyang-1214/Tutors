@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { BriefingScreen } from "./BriefingScreen";
 
 afterEach(cleanup);
@@ -198,5 +199,72 @@ describe("the Briefing summary", () => {
     await user.click(screen.getByRole("button", { name: "Say that again, simpler" }));
 
     expect(sent).toEqual([{ type: "simplify", target: { kind: "briefing" } }]);
+  });
+});
+
+describe("the Briefing in Chinese", () => {
+  const notFound: KeyIdea = { id: "i3", title: "Snow", description: "Ice falls.", sources: [], notInDocuments: true };
+
+  function renderInChinese(mode: "grill" | "learn", view: SessionView) {
+    const sent: SessionCommand[] = [];
+    const send = vi.fn(async (command: SessionCommand) => {
+      sent.push(command);
+      return view;
+    });
+    render(
+      <LanguageProvider initial="zh">
+        <BriefingScreen mode={mode} view={view} send={send} />
+      </LanguageProvider>,
+    );
+    return { user: userEvent.setup(), sent };
+  }
+
+  it("shows the editable Briefing, its top bar and its error in Chinese", async () => {
+    const view = viewWith([evaporation, notFound]);
+    const { user } = renderInChinese("grill", {
+      ...view,
+      grill: { ...view.grill!, sideQuestions: [{ question: "Why?", answer: "Because." }] },
+      error: { command: { type: "acceptBriefing" }, message: "Claude is down." },
+    });
+
+    expect(screen.getByRole("heading", { name: "导读" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "关键概念（2）" })).toBeTruthy();
+    expect(
+      screen.getByText("点击概念即可编辑；也可以添加或移除概念。考问会就每个概念向你提问，直到你理解为止。"),
+    ).toBeTruthy();
+    expect(screen.getByText("📄 water，第 1 页")).toBeTruthy();
+    expect(screen.getByText("在文档中没有找到。可以保留它（再点一次开始），或者把它移除。")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "术语表" })).toBeTruthy();
+    expect(screen.getByText("还没有术语。遇到专业词汇时，Claude 会添加进来。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "说得再简单点" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "＋ 添加概念" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "开始第 1 轮 →" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "← 考问" }).title).toBe("返回考问首页");
+    expect(screen.getByRole("button", { name: "📘 学习" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "✏ 重命名" })).toBeTruthy();
+    expect(screen.getByText(/· 导读$/)).toBeTruthy();
+
+    await user.click(screen.getByText("Evaporation"));
+    expect(screen.getByLabelText("概念标题")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "↺ 重新开始" }));
+    expect(screen.getByRole("dialog", { name: "↺ 重新开始考问？" })).toBeTruthy();
+    expect(screen.getByText("保留：")).toBeTruthy();
+  });
+
+  it("shows the locked Briefing in Learn in Chinese", () => {
+    const view = viewWith([evaporation]);
+    renderInChinese("learn", {
+      ...view,
+      grill: { ...view.grill!, stage: "active" },
+      learn: { stage: "briefing", lessons: [], sideQuestions: [] },
+    });
+
+    expect(screen.getByText("🔒 另一个模式已经开始，这些关键概念已锁定。学习会用一节短课讲解每个概念。")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "＋ 添加概念" })).toBeNull();
+    expect(screen.getByRole("button", { name: "开始学习 →" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习首页");
+    expect(screen.getByRole("button", { name: "🔥 考问" })).toBeTruthy();
   });
 });

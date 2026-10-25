@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session, SessionCommand, SessionView } from "../../../shared/schemas";
 import { AppNavigator } from "./AppNavigator";
+import { LanguageProvider } from "../language";
+import { LevelBar, LevelTag, VerdictBadge } from "./levels";
 import { SessionTopBar } from "./SessionTopBar";
 
 beforeEach(() => localStorage.clear());
@@ -258,5 +260,51 @@ describe("✏ Rename", () => {
     const busy = renderBar({ command: { type: "nextRound" }, message: "Building the next round…" });
     await busy.user.click(button("✏ Rename"));
     expect(button("Save").disabled).toBe(true);
+  });
+});
+
+describe("the top bar in Chinese", () => {
+  it("shows its buttons, titles, model select and rename form in Chinese", async () => {
+    render(
+      <LanguageProvider initial="zh">
+        <SessionTopBar
+          mode="learn"
+          session={{ ...session, directions: "" }}
+          busy={null}
+          subtitle="导读"
+          send={heldSend().send}
+        />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习首页");
+    expect(screen.getByText("Water cycle").title).toBe("🔒 学习方向：（无）");
+    expect(screen.getByRole("button", { name: "🔥 考问" }).title).toBe("考问：不断提问，直到你真正理解");
+    expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "模型" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "🌙" }).title).toBe("深色模式");
+    expect(screen.getByRole("button", { name: "✏ 重命名" }).title).toBe(
+      "更改应用中显示的名称；文件夹名称不变（Water cycle）",
+    );
+
+    await user.click(screen.getByRole("button", { name: "✏ 重命名" }));
+    expect(screen.getByRole("textbox", { name: "会话标题" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+  });
+
+  it("names the Levels and Verdicts in Chinese", () => {
+    render(
+      <LanguageProvider initial="zh">
+        <LevelTag level={2} />
+        <LevelBar level={3} />
+        <VerdictBadge verdict="partial" />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("解释")).toBeTruthy();
+    expect(document.querySelector(".level-bar")?.getAttribute("title")).toBe("第 3 级：应用");
+    expect(screen.getByText("部分正确")).toBeTruthy();
   });
 });

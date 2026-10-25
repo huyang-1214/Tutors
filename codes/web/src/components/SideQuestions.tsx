@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import type { Mode, SessionCommand, SessionView, SideQuestion } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 import { SimplerText, type SimplifyCommand } from "./SimplerText";
@@ -53,6 +54,8 @@ export function SideQuestions({
   lessonNumber?: number;
   actions?: (sideQuestionIndex: number, asked: SideQuestion) => ReactNode;
 }): ReactElement {
+  const { shell } = useStrings();
+  const strings = shell.sideQuestions;
   const { session, busy } = view;
   const commands = commandsOf[mode];
   const [question, setQuestion] = useState("");
@@ -77,15 +80,15 @@ export function SideQuestions({
   return (
     <section className="side-questions">
       <div className="side-questions-header">
-        <h3>Ask Claude</h3>
+        <h3>{strings.heading}</h3>
         <button
           type="button"
           className="link-button"
-          title="Remove every answer from this panel. Claude's memory of them stays; Compact shrinks that."
+          title={strings.clearTitle}
           disabled={!canClear}
           onClick={() => setConfirmingClear(true)}
         >
-          🧹 Clear
+          {strings.clear}
         </button>
         <button
           type="button"
@@ -93,27 +96,25 @@ export function SideQuestions({
           disabled={!canCompact}
           onClick={() => void send(commands.compact)}
         >
-          🗜 Compact
+          {strings.compact}
         </button>
       </div>
       {confirmingClear && (
         <div className="question-actions side-clear-confirm">
-          <span>{count === 1 ? "Clear 1 answer?" : `Clear ${count} answers?`}</span>
+          <span>{strings.confirmClear(count)}</span>
           <button type="button" className="link-button" onClick={() => setConfirmingClear(false)}>
-            Cancel
+            {shell.cancel}
           </button>
           <button type="button" className="primary-button" disabled={!canClear} onClick={() => void clear()}>
-            Clear
+            {strings.clearButton}
           </button>
         </div>
       )}
-      {busy?.command.type === commands.compact.type && (
-        <p className="muted side-compacting">⏳ Compacting Claude's memory…</p>
-      )}
+      {busy?.command.type === commands.compact.type && <p className="muted side-compacting">{strings.compacting}</p>}
       <textarea
         className="text-input"
         rows={4}
-        placeholder="Ask Claude about the documents (doesn't change your progress). Enter sends, Shift+Enter adds a line…"
+        placeholder={strings.placeholder}
         value={question}
         onChange={(event) => setQuestion(event.target.value)}
         onKeyDown={(event) => {
@@ -125,7 +126,7 @@ export function SideQuestions({
       <div className="question-actions">
         {busy?.command.type === commands.ask("").type && <span className="muted">⏳ {busy.message}</span>}
         <button type="button" className="primary-button" disabled={!canAsk} onClick={() => void ask()}>
-          Ask
+          {strings.ask}
         </button>
       </div>
       <ul className="side-answers">
@@ -138,7 +139,7 @@ export function SideQuestions({
                 🙋 <MathText text={asked.question} glossary={session.glossary} />
               </p>
               <div>
-                {asked.isHint === true && "(A hint, since it's about an open question) "}
+                {asked.isHint === true && strings.hint}
                 <MathText text={asked.answer} glossary={session.glossary} />
                 {asked.location !== undefined && (
                   <>

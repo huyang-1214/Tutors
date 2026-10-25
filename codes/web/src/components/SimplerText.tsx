@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { Session, SessionCommand, SessionView, SimplifyTarget } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
@@ -21,6 +22,7 @@ export function SimplerText({
   busy: SessionView["busy"];
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().shell;
   if (simpler !== undefined) {
     return (
       <p className="simpler">
@@ -37,7 +39,7 @@ export function SimplerText({
   return (
     <p className="simpler">
       <button type="button" className="link-button" disabled={busy !== null} onClick={() => send(command)}>
-        Say that again, simpler
+        {strings.sayItSimpler}
       </button>
     </p>
   );

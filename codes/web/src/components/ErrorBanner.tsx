@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { modeOfCommand } from "../../../shared/modes";
 import type { Mode, SessionView } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 
 // The last failed command's message, with Retry re-sending that command. A page of `mode` shows only its own Mode's
@@ -14,13 +15,14 @@ export function ErrorBanner({
   view: SessionView;
   send: LiveSession["send"];
 }): ReactElement | null {
+  const strings = useStrings().shell;
   if (!isErrorOf(mode, view.error)) return null;
   const { command, message } = view.error;
   return (
     <div className="error-banner" role="alert">
       <span>{message}</span>
       <button type="button" disabled={view.busy !== null} onClick={() => send(command)}>
-        Retry
+        {strings.retry}
       </button>
     </div>
   );

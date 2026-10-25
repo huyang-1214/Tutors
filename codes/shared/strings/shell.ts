@@ -1,5 +1,5 @@
 // The shell's own text: the left bar, the Settings page and the components both Modes share.
-import type { Language } from "../schemas";
+import type { Language, Mode } from "../schemas";
 
 const en = {
   learnButton: "📘 Learn",
@@ -12,6 +12,84 @@ const en = {
   settingsHeading: "Settings",
   languageRow: "Language",
   languageHelp: "The app and Claude use this language from now on. What's already written keeps its language.",
+
+  // What a failed request shows when no answer came.
+  serverNoAnswer: "The server didn't respond.",
+  cancel: "Cancel",
+  save: "Save",
+  close: "Close",
+  retry: "Retry",
+  loading: "Loading…",
+  modeNames: { grill: "Grill", learn: "Learn" } satisfies Record<Mode, string>,
+  model: "Model",
+  clickToEdit: "Click to edit",
+
+  // The Session top bar.
+  backHome: (modeName: string): string => `← ${modeName}`,
+  backHomeTitle: (modeName: string): string => `Back to ${modeName} home`,
+  directionsTitle: (directions: string): string => `🔒 Directions: ${directions}`,
+  noDirections: "(none)",
+  copyAsNewSession: "⧉ Copy as new session",
+  darkModeTitle: "Dark mode",
+  lightModeTitle: "Light mode",
+  rename: "✏ Rename",
+  renameTitle: (folder: string): string => `Change the name shown in the app; the folder keeps its name (${folder})`,
+  sessionTitle: "Session title",
+
+  // A Session page before its Mode's screens.
+  backToHome: (modeName: string): string => `← Back to ${modeName} home`,
+  readingFailed: (problem: string): string => `Claude couldn't read the documents: ${problem}`,
+  readingDocuments: "Reading documents…",
+  readingTakes: " (usually 20–30 seconds)",
+
+  // Ask Claude, in either Mode.
+  sideQuestions: {
+    heading: "Ask Claude",
+    clear: "🧹 Clear",
+    clearTitle: "Remove every answer from this panel. Claude's memory of them stays; Compact shrinks that.",
+    compact: "🗜 Compact",
+    confirmClear: (count: number): string => (count === 1 ? "Clear 1 answer?" : `Clear ${count} answers?`),
+    clearButton: "Clear",
+    compacting: "⏳ Compacting Claude's memory…",
+    placeholder: "Ask Claude about the documents (doesn't change your progress). Enter sends, Shift+Enter adds a line…",
+    ask: "Ask",
+    hint: "(A hint, since it's about an open question) ",
+  },
+  sayItSimpler: "Say that again, simpler",
+
+  startOver: {
+    button: "↺ Start over",
+    titles: { grill: "↺ Start Grill over?", learn: "↺ Start Learn over?" } satisfies Record<Mode, string>,
+    keptLabel: "Kept:",
+    deletedLabel: "Deleted:",
+    kept: {
+      grill: "documents, directions, key ideas and glossary, and everything in Learn.",
+      learn: "documents, directions, key ideas, glossary and your notes for Claude, and everything in Grill.",
+    } satisfies Record<Mode, string>,
+    deleted: {
+      grill:
+        "every round, answer, hint, verdict and Side question, the summary (summary.md) and the Claude conversation. Every key idea goes back to unseen, Warm-up.",
+      learn:
+        "every lesson and its file, your quiz answers, the reference sheets, the Side questions and Learn's Claude conversation.",
+    } satisfies Record<Mode, string>,
+    same: "Same session and folder; you go back to the Briefing without a new Claude call. To keep this progress, use ⧉ Copy as new session instead.",
+  },
+
+  source: {
+    open: "Open the source",
+    viewer: (location: string): string => `Source: ${location}`,
+    notInSession: "This document isn't in the session.",
+  },
+
+  glossary: {
+    empty: "No terms yet. Claude adds them as jargon comes up.",
+    edit: "Edit this term",
+    delete: "Delete this term",
+    term: "Term",
+    definition: "Definition",
+  },
+
+  levelBarTitle: (level: number, levelName: string): string => `Level ${level}: ${levelName}`,
 };
 
 const zh: ShellStrings = {
@@ -25,6 +103,79 @@ const zh: ShellStrings = {
   settingsHeading: "设置",
   languageRow: "语言",
   languageHelp: "从现在起，应用和 Claude 都使用这种语言。已经写好的内容保持原来的语言。",
+
+  serverNoAnswer: "服务器没有响应。",
+  cancel: "取消",
+  save: "保存",
+  close: "关闭",
+  retry: "重试",
+  loading: "加载中…",
+  modeNames: { grill: "考问", learn: "学习" },
+  model: "模型",
+  clickToEdit: "点击编辑",
+
+  backHome: (modeName) => `← ${modeName}`,
+  backHomeTitle: (modeName) => `返回${modeName}首页`,
+  directionsTitle: (directions) => `🔒 学习方向：${directions}`,
+  noDirections: "（无）",
+  copyAsNewSession: "⧉ 复制为新会话",
+  darkModeTitle: "深色模式",
+  lightModeTitle: "浅色模式",
+  rename: "✏ 重命名",
+  renameTitle: (folder) => `更改应用中显示的名称；文件夹名称不变（${folder}）`,
+  sessionTitle: "会话标题",
+
+  backToHome: (modeName) => `← 返回${modeName}首页`,
+  readingFailed: (problem) => `Claude 没能读取文档：${problem}`,
+  readingDocuments: "正在阅读文档…",
+  readingTakes: "（通常需要 20–30 秒）",
+
+  sideQuestions: {
+    heading: "问 Claude",
+    clear: "🧹 清空",
+    clearTitle: "清空这个面板里的所有回答。Claude 仍会记得它们；“压缩”可以缩减这部分记忆。",
+    compact: "🗜 压缩",
+    confirmClear: (count) => `清空 ${count} 条回答？`,
+    clearButton: "清空",
+    compacting: "⏳ 正在压缩 Claude 的记忆…",
+    placeholder: "向 Claude 提问关于文档的问题（不影响你的进度）。按 Enter 发送，Shift+Enter 换行…",
+    ask: "提问",
+    hint: "（这是提示，因为问的是一道还没答完的题）",
+  },
+  sayItSimpler: "说得再简单点",
+
+  startOver: {
+    button: "↺ 重新开始",
+    titles: { grill: "↺ 重新开始考问？", learn: "↺ 重新开始学习？" },
+    keptLabel: "保留：",
+    deletedLabel: "删除：",
+    kept: {
+      grill: "文档、学习方向、关键概念和术语表，以及学习模式中的一切。",
+      learn: "文档、学习方向、关键概念、术语表和你给 Claude 的备注，以及考问模式中的一切。",
+    },
+    deleted: {
+      grill:
+        "所有轮次、回答、提示、评判和“问 Claude”里的问答，总结（summary.md）以及 Claude 对话。每个关键概念都回到未考问、热身级。",
+      learn: "所有课程及其文件、你的测验答案、参考表、“问 Claude”里的问答，以及学习模式的 Claude 对话。",
+    },
+    same: "会话和文件夹不变；你会回到导读，不会重新调用 Claude。想保留现在的进度，请改用 ⧉ 复制为新会话。",
+  },
+
+  source: {
+    open: "打开出处",
+    viewer: (location) => `出处：${location}`,
+    notInSession: "这份文档不在本会话中。",
+  },
+
+  glossary: {
+    empty: "还没有术语。遇到专业词汇时，Claude 会添加进来。",
+    edit: "编辑这个术语",
+    delete: "删除这个术语",
+    term: "术语",
+    definition: "释义",
+  },
+
+  levelBarTitle: (level, levelName) => `第 ${level} 级：${levelName}`,
 };
 
 export type ShellStrings = typeof en;

@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import type { GlossaryTerm } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
@@ -12,9 +13,10 @@ export function GlossaryList({
   glossary: readonly GlossaryTerm[];
   editable?: { busy: boolean; send: LiveSession["send"] };
 }): ReactElement {
+  const strings = useStrings().shell.glossary;
   // The term being edited, by its current name.
   const [editing, setEditing] = useState<string | null>(null);
-  if (glossary.length === 0) return <p className="muted">No terms yet. Claude adds them as jargon comes up.</p>;
+  if (glossary.length === 0) return <p className="muted">{strings.empty}</p>;
   return (
     <dl className="glossary-list">
       {glossary.map(({ term, definition }) =>
@@ -40,7 +42,7 @@ export function GlossaryList({
                   <button
                     type="button"
                     className="link-button"
-                    title="Edit this term"
+                    title={strings.edit}
                     disabled={editable.busy}
                     onClick={() => setEditing(term)}
                   >
@@ -49,7 +51,7 @@ export function GlossaryList({
                   <button
                     type="button"
                     className="link-button"
-                    title="Delete this term"
+                    title={strings.delete}
                     disabled={editable.busy}
                     onClick={() => void editable.send({ type: "deleteGlossaryTerm", term })}
                   >
@@ -81,6 +83,7 @@ function TermEditor({
   onCancel: () => void;
   onSave: (term: string, definition: string) => Promise<void>;
 }): ReactElement {
+  const strings = useStrings().shell;
   const [draftTerm, setDraftTerm] = useState(term);
   const [draftDefinition, setDraftDefinition] = useState(definition);
   const blank = draftTerm.trim() === "" || draftDefinition.trim() === "";
@@ -88,20 +91,20 @@ function TermEditor({
     <div className="glossary-editor">
       <input
         className="text-input"
-        aria-label="Term"
+        aria-label={strings.glossary.term}
         value={draftTerm}
         onChange={(event) => setDraftTerm(event.target.value)}
       />
       <textarea
         className="text-input"
-        aria-label="Definition"
+        aria-label={strings.glossary.definition}
         rows={3}
         value={draftDefinition}
         onChange={(event) => setDraftDefinition(event.target.value)}
       />
       <div className="question-actions">
         <button type="button" onClick={onCancel}>
-          Cancel
+          {strings.cancel}
         </button>
         <button
           type="button"
@@ -109,7 +112,7 @@ function TermEditor({
           disabled={blank || busy}
           onClick={() => void onSave(draftTerm, draftDefinition)}
         >
-          Save
+          {strings.save}
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { deleteSession, problemOf } from "../api";
+import { useStrings } from "../language";
 import { Dialog } from "./Dialog";
 
 // "🗑 delete" on the home: asks whether the Session's folder goes too. Keeping it (the default) only hides the
@@ -15,6 +16,8 @@ export function DeleteSessionDialog({
   onCancel: () => void;
   onDeleted: () => void;
 }): ReactElement {
+  const { home } = useStrings();
+  const strings = home.delete;
   const [deleteFolder, setDeleteFolder] = useState(false);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -26,36 +29,39 @@ export function DeleteSessionDialog({
       await deleteSession(session.id, deleteFolder);
       onDeleted();
     } catch (error) {
-      setProblem(problemOf(error, "Couldn't reach the server."));
+      setProblem(problemOf(error, home.unreachable));
       setWorking(false);
     }
   };
 
   return (
-    <Dialog title={`Delete “${session.title}”?`} onCancel={onCancel}>
+    <Dialog title={strings.title(session.title)} onCancel={onCancel}>
       <p>
-        Also delete the session folder <code>{`${sessionsRoot}\\${session.id}\\`}</code>?
+        {strings.alsoFolderBefore}
+        <code>{`${sessionsRoot}\\${session.id}\\`}</code>
+        {strings.alsoFolderAfter}
       </p>
       <div className="delete-choices">
         <label>
           <input type="radio" name="delete-folder" checked={!deleteFolder} onChange={() => setDeleteFolder(false)} />
-          <strong>No, keep the folder.</strong> The session leaves the list; ↺ Restore brings it back with all its
-          progress.
+          <strong>{strings.keep}</strong>
+          {strings.keepDetail}
         </label>
         <label>
           <input type="radio" name="delete-folder" checked={deleteFolder} onChange={() => setDeleteFolder(true)} />
-          <strong>Yes, delete the folder</strong> and every file in it (copied documents, converted files, answers,
-          summary) plus its Claude conversation. <span className="problem">This can't be undone.</span>
+          <strong>{strings.deleteFolder}</strong>
+          {strings.deleteFolderDetail}
+          <span className="problem">{strings.cantUndo}</span>
         </label>
       </div>
-      <p className="muted">Your original files and the conversion cache are never touched.</p>
+      <p className="muted">{strings.originalsSafe}</p>
       {problem !== null && <div className="problem">{problem}</div>}
       <div className="dialog-actions">
         <button type="button" className="link-button" autoFocus onClick={onCancel}>
-          Cancel
+          {strings.cancel}
         </button>
         <button type="button" className="danger-button" disabled={working} onClick={() => void confirm()}>
-          {deleteFolder ? "🗑 Delete folder and session" : "Remove from list"}
+          {deleteFolder ? strings.deleteFolderButton : strings.removeButton}
         </button>
       </div>
     </Dialog>

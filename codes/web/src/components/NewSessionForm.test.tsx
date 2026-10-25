@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "../language";
 import { NewSessionForm } from "./NewSessionForm";
 
 afterEach(cleanup);
@@ -265,5 +266,34 @@ describe("converted documents on the new-Session form", () => {
     await user.click(start);
 
     expect(screen.getByText(message)).toBeTruthy();
+  });
+});
+
+describe("the new-Session form in Chinese", () => {
+  it("shows its labels, the name rules and the file problems in Chinese", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(
+      <LanguageProvider initial="zh">
+        <NewSessionForm mode="grill" home={home} today={today} />
+      </LanguageProvider>,
+    );
+    const nameInput = screen.getByLabelText("会话名称 · 也是文件夹名称") as HTMLInputElement;
+    expect(screen.getByText("把文档拖到这里")).toBeTruthy();
+    expect(screen.getByLabelText(/^学习方向/)).toBeTruthy();
+    expect(screen.getByText("开始后，名称、文档和学习方向都将锁定。")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "开始 →" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.upload(screen.getByLabelText("选择文档"), [
+      new File(["abc"], "notes.txt"),
+      new File(["abc"], "copy.md"),
+      new File(["x"], "slides.key", { type: "" }),
+    ]);
+    expect(await screen.findByText("copy.md 与 notes.txt 内容相同，已略过。")).toBeTruthy();
+    expect(screen.getByText("slides.key：只支持 PDF、DOCX、PPTX、XLSX、CSV、HTML、TXT 和 MD 文件")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "移除" })).toBeTruthy();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "water CYCLE");
+    expect(screen.getByText("这个文件夹里已经有名为“Water cycle”的会话了。")).toBeTruthy();
   });
 });

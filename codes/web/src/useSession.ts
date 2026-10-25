@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { sessionEventSchema, type Mode, type SessionCommand, type SessionView } from "../../shared/schemas";
 import { fetchSessionView, problemOf, sendCommand, sessionEventsPath } from "./api";
+import { useStrings } from "./language";
 import { forgetSession, homePath, navigate, rememberSession } from "./router";
 
 export type LiveSession = {
@@ -13,8 +14,10 @@ export type LiveSession = {
 
 // `mode` is the Mode of the page showing the Session, which the left bar's button for that Mode leads back to.
 export function useSession(sessionId: string, mode: Mode): LiveSession {
+  const unreachable = useStrings().shell.serverNoAnswer;
   const [view, setView] = useState<SessionView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Kept as the error, so its message follows the Language.
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -25,7 +28,7 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
       },
       (error: unknown) => {
         forgetSession(sessionId);
-        if (current) setLoadError(problemOf(error));
+        if (current) setFailure({ error });
       },
     );
     // EventSource reconnects by itself after a network blip.
@@ -40,7 +43,7 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
         return;
       }
       setView(event.data.view);
-      setLoadError(null);
+      setFailure(null);
     };
     return () => {
       current = false;
@@ -53,15 +56,16 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
       try {
         const next = await sendCommand(sessionId, command);
         setView(next);
-        setLoadError(null);
+        setFailure(null);
         return next;
       } catch (error) {
-        setLoadError(problemOf(error));
+        setFailure({ error });
         return null;
       }
     },
     [sessionId],
   );
 
+  const loadError = failure === null ? null : problemOf(failure.error, unreachable);
   return { view, loadError, send };
 }

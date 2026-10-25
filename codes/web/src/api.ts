@@ -26,8 +26,9 @@ import {
 
 export class ApiError extends Error {}
 
-// What a failed request shows: the API's own message, or `unreachable` when no answer came.
-export function problemOf(error: unknown, unreachable = "The server didn't respond."): string {
+// What a failed request shows: the API's own message, or `unreachable` when no answer came, in the current Language
+// (usually `useStrings().shell.serverNoAnswer`).
+export function problemOf(error: unknown, unreachable: string): string {
   return error instanceof ApiError ? error.message : unreachable;
 }
 

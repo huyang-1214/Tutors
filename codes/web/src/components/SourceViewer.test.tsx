@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Session, SourceLocation } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { SourceLink } from "./SourceViewer";
 
 afterEach(cleanup);
@@ -55,5 +56,24 @@ describe("the source viewer on a Word or PowerPoint Document", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: link }));
 
     expect(screen.getByRole("dialog").querySelector("iframe")?.getAttribute("src")).toBe(src);
+  });
+});
+
+describe("the source viewer in Chinese", () => {
+  it("names the location and its dialog in Chinese", async () => {
+    render(
+      <LanguageProvider initial="zh">
+        <SourceLink session={session} location={{ file: "rain deck.pptx", slide: 3 }} />
+        <SourceLink session={session} location={{ file: "gone.pdf", page: 1 }} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "📄 rain deck，第 3 张幻灯片" }));
+    expect(screen.getByRole("dialog", { name: "出处：rain deck，第 3 张幻灯片" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+
+    await user.click(screen.getByRole("button", { name: "📄 gone，第 1 页" }));
+    expect(screen.getByText("这份文档不在本会话中。")).toBeTruthy();
   });
 });

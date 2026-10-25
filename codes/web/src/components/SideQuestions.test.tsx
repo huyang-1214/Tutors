@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GrillProgress, SessionCommand, SessionView } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { SideQuestions } from "./SideQuestions";
 
 afterEach(cleanup);
@@ -259,5 +260,39 @@ describe("Say that again, simpler, on answers", () => {
       "🙋 Second?The second answer.⏳ Simplifying…",
       "🙋 First?The first answer.💬 Put simply.",
     ]);
+  });
+});
+
+describe("Ask Claude in Chinese", () => {
+  it("shows its labels, a Hint answer and the clear confirm in Chinese", async () => {
+    const view = viewWith([
+      { question: "Why?", answer: "Think about the sun.", isHint: true, location: { file: "water.pdf", page: 2 } },
+    ]);
+    render(
+      <LanguageProvider initial="zh">
+        <SideQuestions
+          mode="grill"
+          view={view}
+          sideQuestions={view.grill!.sideQuestions}
+          sdkSessionId="c1"
+          send={async () => view}
+        />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("heading", { name: "问 Claude" })).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).placeholder).toBe(
+      "向 Claude 提问关于文档的问题（不影响你的进度）。按 Enter 发送，Shift+Enter 换行…",
+    );
+    expect(screen.getByRole("button", { name: "提问" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "🗜 压缩" })).toBeTruthy();
+    expect(screen.getByText(/^（这是提示，因为问的是一道还没答完的题）/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "📄 water，第 2 页" }).title).toBe("打开出处");
+    expect(screen.getByRole("button", { name: "说得再简单点" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "🧹 清空" }));
+    expect(screen.getByText("清空 1 条回答？")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
   });
 });

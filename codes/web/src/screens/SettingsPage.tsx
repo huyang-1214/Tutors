@@ -19,7 +19,7 @@ export function SettingsPage(): ReactElement {
       await setLanguage(next);
       setProblem(null);
     } catch (error) {
-      setProblem(problemOf(error));
+      setProblem(problemOf(error, strings.serverNoAnswer));
     } finally {
       setSaving(false);
     }

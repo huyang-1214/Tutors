@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import type { GlossaryTerm } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import { MathText } from "./MathText";
 
 // Rendered text that turns into an input when clicked (or on Enter or Space); leaving the input hands back its value.
@@ -21,6 +22,7 @@ export function EditableMathText({
   autoFocus?: boolean;
   glossary?: readonly GlossaryTerm[];
 }): ReactElement {
+  const strings = useStrings().shell;
   const [draft, setDraft] = useState<string | null>(null);
 
   if (draft === null && value !== "") {
@@ -31,7 +33,7 @@ export function EditableMathText({
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
         className="editable-text"
-        title="Click to edit"
+        title={strings.clickToEdit}
         onClick={startEditing}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return;

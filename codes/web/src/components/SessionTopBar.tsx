@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { Mode, Model, Session, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
+import { useStrings } from "../language";
 import { copyPagePath, homePath, navigate, sessionPagePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import type { LiveSession } from "../useSession";
@@ -10,10 +11,7 @@ import { ModelSelect } from "./ModelSelect";
 // or didn't respond.
 type Send = LiveSession["send"];
 
-const otherMode = {
-  grill: { mode: "learn", label: "📘 Learn", title: "Learn: lessons on your documents" },
-  learn: { mode: "grill", label: "🔥 Grill", title: "Grill: questions until you understand" },
-} as const;
+const otherModes = { grill: "learn", learn: "grill" } as const satisfies Record<Mode, Mode>;
 
 // The bar on every Session screen of `mode`: "← <Mode>" home and "✏ Rename" by the title; on the right the screen's
 // own buttons, the switch to the other Mode, "↺ Start over" (both passed in by the screens), "⧉ Copy as new session",
@@ -35,11 +33,12 @@ export function SessionTopBar({
   startOver?: ReactNode;
   children?: ReactNode;
 }): ReactElement {
+  const strings = useStrings().shell;
   const [dark, setDark] = useDarkMode();
   // The model last picked, shown until its switch is through: the server queues it behind any running command.
   const [chosen, setChosen] = useState<Model | null>(null);
   const choices = useRef(0);
-  const directions = session.directions.trim() === "" ? "(none)" : session.directions;
+  const directions = session.directions.trim() === "" ? strings.noDirections : session.directions;
 
   // Once the latest switch is through (or failed), the Session's own model shows again.
   const switchModel = async (model: Model): Promise<void> => {
@@ -49,20 +48,20 @@ export function SessionTopBar({
     if (choice === choices.current) setChosen(null);
   };
 
-  const modeName = mode === "grill" ? "Grill" : "Learn";
-  const other = otherMode[mode];
+  const modeName = strings.modeNames[mode];
+  const other = otherModes[mode];
   return (
     <header className="session-top-bar">
       <button
         type="button"
         className="link-button"
-        title={`Back to ${modeName} home`}
+        title={strings.backHomeTitle(modeName)}
         onClick={() => navigate(homePath(mode))}
       >
-        ← {modeName}
+        {strings.backHome(modeName)}
       </button>
       <RenameTitle session={session} busy={busy} send={send}>
-        <span className="session-title" title={`🔒 Directions: ${directions}`}>
+        <span className="session-title" title={strings.directionsTitle(directions)}>
           {session.title} <span className="muted">· {subtitle}</span>
         </span>
       </RenameTitle>
@@ -71,20 +70,20 @@ export function SessionTopBar({
         <button
           type="button"
           className="link-button"
-          title={other.title}
-          onClick={() => navigate(sessionPagePath(session.id, other.mode))}
+          title={other === "learn" ? strings.learnButtonTitle : strings.grillButtonTitle}
+          onClick={() => navigate(sessionPagePath(session.id, other))}
         >
-          {other.label}
+          {other === "learn" ? strings.learnButton : strings.grillButton}
         </button>
         {startOver}
         <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id, mode))}>
-          ⧉ Copy as new session
+          {strings.copyAsNewSession}
         </button>
         <ModelSelect value={chosen ?? session.model} onChange={(model) => void switchModel(model)} />
         <button
           type="button"
           className="link-button"
-          title={dark ? "Light mode" : "Dark mode"}
+          title={dark ? strings.lightModeTitle : strings.darkModeTitle}
           onClick={() => setDark(!dark)}
         >
           {dark ? "☀️" : "🌙"}
@@ -107,6 +106,7 @@ function RenameTitle({
   send: Send;
   children: ReactNode;
 }): ReactElement {
+  const strings = useStrings().shell;
   const [title, setTitle] = useState<string | null>(null);
 
   if (title === null) {
@@ -116,10 +116,10 @@ function RenameTitle({
         <button
           type="button"
           className="link-button"
-          title={`Change the name shown in the app; the folder keeps its name (${session.id})`}
+          title={strings.renameTitle(session.id)}
           onClick={() => setTitle(session.title)}
         >
-          ✏ Rename
+          {strings.rename}
         </button>
       </>
     );
@@ -146,7 +146,7 @@ function RenameTitle({
     >
       <input
         className="text-input"
-        aria-label="Session title"
+        aria-label={strings.sessionTitle}
         autoFocus
         maxLength={maxSessionNameLength}
         value={title}
@@ -156,10 +156,10 @@ function RenameTitle({
         }}
       />
       <button type="button" className="link-button" onClick={() => setTitle(null)}>
-        Cancel
+        {strings.cancel}
       </button>
       <button type="submit" className="primary-button" disabled={!canSave}>
-        Save
+        {strings.save}
       </button>
     </form>
   );

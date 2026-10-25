@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
 import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
+import type { HomeStrings } from "../../../shared/strings/home";
 import { checkDocuments, createSession, problemOf } from "../api";
+import { useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
@@ -34,6 +36,8 @@ export function NewSessionForm({
   prefill?: CopyPrefill;
   today?: Date;
 }): ReactElement {
+  const { home: homeStrings, shell } = useStrings();
+  const strings = homeStrings.form;
   const [drops, setDrops] = useState<Drops>(() => ({ files: keptFiles(prefill), leftOut: [] }));
   // Kept Documents take the first keys.
   const nextKey = useRef(prefill?.files.length ?? 0);
@@ -47,7 +51,7 @@ export function NewSessionForm({
   const { files, leftOut } = drops;
   const firstFile = files[0];
   const name = typedName ?? (firstFile ? suggestSessionName(today, firstFile.name, home.takenNames) : "");
-  const nameProblem = sessionNameProblem(name, home.takenNames);
+  const nameProblem = sessionNameProblem(name, home.takenNames, homeStrings.nameRules);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
   const fileProblem = files.some((dropped) => dropped.problem !== null);
   const canStart = files.length > 0 && nameProblem === null && !checking && !fileProblem && !creating;
@@ -72,11 +76,13 @@ export function NewSessionForm({
       file,
       sha256: null,
       conversion: null,
-      problem: file.size === 0 ? "This file is empty." : null,
+      problem: file.size === 0 ? strings.emptyFile : null,
     }));
     setDrops((current) => ({ files: [...current.files, ...entries], leftOut: [] }));
     const hashes = await Promise.all(entries.map((entry) => sha256Of(entry.file).catch(() => null)));
-    setDrops((current) => entries.reduce((next, entry, index) => withHash(next, entry.key, hashes[index]!), current));
+    setDrops((current) =>
+      entries.reduce((next, entry, index) => withHash(next, entry.key, hashes[index]!, strings), current),
+    );
     const update = await checkFiles(
       entries.flatMap((entry, index) => {
         const sha256 = hashes[index];
@@ -105,7 +111,7 @@ export function NewSessionForm({
       const view = await createSession(form);
       navigate(sessionPagePath(view.session.id, mode));
     } catch (error) {
-      setCreateError(problemOf(error));
+      setCreateError(problemOf(error, shell.serverNoAnswer));
       setCreating(false);
     }
   };
@@ -120,8 +126,9 @@ export function NewSessionForm({
     >
       {prefill !== undefined && (
         <p className="copy-banner">
-          ⧉ Copying <strong>{prefill.copiedFrom}</strong>. The original session is untouched; change anything before
-          Start.
+          {strings.copyingBefore}
+          <strong>{prefill.copiedFrom}</strong>
+          {strings.copyingAfter}
         </p>
       )}
       <DropZone onFiles={(added) => void addFiles(added)} />
@@ -135,7 +142,7 @@ export function NewSessionForm({
           {files.map((dropped) => (
             <li key={dropped.key}>
               <span>📄 {dropped.name}</span>
-              {dropped.problem === null && conversionTag(dropped.conversion)}
+              {dropped.problem === null && conversionTag(dropped.conversion, strings)}
               <button
                 type="button"
                 className="link-button"
@@ -144,7 +151,7 @@ export function NewSessionForm({
                   setDrops((current) => ({ ...current, files: current.files.filter((f) => f.key !== dropped.key) }))
                 }
               >
-                remove
+                {strings.remove}
               </button>
               {dropped.problem !== null && <span className="problem">{dropped.problem}</span>}
             </li>
@@ -153,13 +160,13 @@ export function NewSessionForm({
       )}
 
       <label className="field-label" htmlFor="session-name">
-        Session name <span className="muted">· also the folder name</span>
+        {strings.nameLabel} <span className="muted">{strings.nameHint}</span>
       </label>
       <input
         id="session-name"
         className="text-input"
         value={name}
-        placeholder="e.g. Media granularity · client prep"
+        placeholder={strings.namePlaceholder}
         disabled={creating}
         onChange={(event) => setTypedName(event.target.value)}
       />
@@ -171,26 +178,26 @@ export function NewSessionForm({
       )}
 
       <label className="field-label" htmlFor="session-directions">
-        Directions <span className="muted">· what to focus on, why, and how deep</span>
+        {strings.directionsLabel} <span className="muted">{strings.directionsHint}</span>
       </label>
       <textarea
         id="session-directions"
         className="text-input"
         rows={4}
         value={directions}
-        placeholder="e.g. I present this to the client next week. Focus on why we shrink split-level coefficients, without maths jargon."
+        placeholder={strings.directionsPlaceholder}
         disabled={creating}
         onChange={(event) => setDirections(event.target.value)}
       />
 
       <div className="form-footer">
         <ModelSelect value={model} disabled={creating} onChange={setModel} />
-        <span className="muted">Name, documents and directions lock once you start.</span>
+        <span className="muted">{strings.lockNote}</span>
         <button type="submit" className="primary-button" disabled={!canStart}>
-          Start →
+          {strings.start}
         </button>
       </div>
-      {creating && <p className="muted">⏳ {creatingMessage(files)}</p>}
+      {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
       {createError !== null && <p className="problem">{createError}</p>}
     </form>
   );
@@ -221,20 +228,20 @@ function needsConverting(fileName: string): boolean {
   return type !== null && isConverted(type);
 }
 
-function conversionTag(conversion: DroppedFile["conversion"]): ReactElement | null {
-  if (conversion === null) return <span className="tag">checking…</span>;
-  if (conversion === "cached") return <span className="tag">✓ already converted</span>;
-  if (conversion === "needed") return <span className="tag">will be converted</span>;
+type FormStrings = HomeStrings["form"];
+
+function conversionTag(conversion: DroppedFile["conversion"], strings: FormStrings): ReactElement | null {
+  if (conversion === null) return <span className="tag">{strings.checking}</span>;
+  if (conversion === "cached") return <span className="tag">{strings.alreadyConverted}</span>;
+  if (conversion === "needed") return <span className="tag">{strings.willBeConverted}</span>;
   return null;
 }
 
 // "Converting 2 new files, reusing 1…", or just saving when nothing needs converting.
-function creatingMessage(files: DroppedFile[]): string {
+function creatingMessage(files: DroppedFile[], strings: FormStrings): string {
   const converting = files.filter((dropped) => dropped.conversion === "needed").length;
   const reusing = files.filter((dropped) => dropped.conversion === "cached").length;
-  if (converting === 0) return "Saving your documents…";
-  const newFiles = `Converting ${converting} new ${converting === 1 ? "file" : "files"}`;
-  return reusing === 0 ? `${newFiles}…` : `${newFiles}, reusing ${reusing}…`;
+  return converting === 0 ? strings.saving : strings.converting(converting, reusing);
 }
 
 // Records the server's check of a file. A failed check (no answer) counts as "will be converted".
@@ -251,18 +258,18 @@ function withCheck(drops: Drops, key: number, check: DocumentCheck | undefined):
 
 // Records a finished hash, or leaves the file out when an earlier one has the same content.
 // A null hash means the browser couldn't read the file.
-function withHash(drops: Drops, key: number, sha256: string | null): Drops {
+function withHash(drops: Drops, key: number, sha256: string | null, strings: FormStrings): Drops {
   const dropped = drops.files.find((f) => f.key === key);
   if (dropped === undefined) return drops; // removed while hashing
   if (sha256 === null) {
-    const problem = dropped.problem ?? "Couldn't read this file.";
+    const problem = dropped.problem ?? strings.unreadableFile;
     return { ...drops, files: drops.files.map((f) => (f.key === key ? { ...f, problem } : f)) };
   }
   const same = drops.files.find((f) => f.sha256 === sha256);
   if (same !== undefined) {
     return {
       files: drops.files.filter((f) => f.key !== key),
-      leftOut: [...drops.leftOut, `${dropped.name} has the same content as ${same.name}, so it was left out.`],
+      leftOut: [...drops.leftOut, strings.sameContent(dropped.name, same.name)],
     };
   }
   // A file read as it is needs no check; one to convert waits for the server's.

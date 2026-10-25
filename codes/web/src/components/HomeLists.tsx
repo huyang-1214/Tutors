@@ -3,10 +3,14 @@
 // the heading.
 import { useState, type ReactElement } from "react";
 import type { HomeData, Mode, SessionListItem } from "../../../shared/schemas";
+import type { HomeStrings } from "../../../shared/strings/home";
+import { useStrings } from "../language";
 import { localDate } from "../localDate";
 import { copyPagePath, navigate, sessionPagePath } from "../router";
 import { DeleteSessionDialog } from "./DeleteSessionDialog";
 import { RestoreSessionDialog } from "./RestoreSessionDialog";
+
+type ListStrings = HomeStrings["lists"];
 
 // `onChanged` reloads the home once a Session is deleted. A Copy's home (`copying`) offers no picker.
 export function HomeLists({
@@ -20,6 +24,7 @@ export function HomeLists({
   copying?: boolean;
   onChanged?: () => void;
 }): ReactElement {
+  const strings = useStrings().home.lists;
   const [deleting, setDeleting] = useState<SessionListItem | null>(null);
   const [restoring, setRestoring] = useState(false);
   // A home lists the Sessions this Mode has started, or that were made in it until a Mode starts.
@@ -38,20 +43,21 @@ export function HomeLists({
               className="continue-button"
               onClick={() => navigate(sessionPagePath(item.id, mode))}
             >
-              ▶ Continue <strong>{item.title}</strong>
-              <span className="muted"> · {progressText(item)}</span>
+              {strings.continue}
+              <strong>{item.title}</strong>
+              <span className="muted"> · {progressText(item, strings)}</span>
             </button>
           ))}
         </section>
       )}
       <section className="recent-sessions">
         <div className="recent-sessions-heading">
-          <h2>Recent sessions</h2>
+          <h2>{strings.recentSessions}</h2>
           <button type="button" className="link-button" onClick={() => setRestoring(true)}>
-            ↺ Restore
+            {strings.restore}
           </button>
         </div>
-        {sessions.length === 0 && home.damagedFolders.length === 0 && <p className="muted">No sessions yet.</p>}
+        {sessions.length === 0 && home.damagedFolders.length === 0 && <p className="muted">{strings.noSessions}</p>}
         <ul>
           {sessions.map((item) => (
             <li key={item.id}>
@@ -59,20 +65,22 @@ export function HomeLists({
                 {item.title}
               </button>
               <span className="muted"> · {localDate(item.updatedAt)} · </span>
-              <span className="tag">{stageChip(mode, item)}</span>
-              <span className="muted"> · {progressText(item)} · </span>
+              <span className="tag">{stageChip(mode, item, strings)}</span>
+              <span className="muted"> · {progressText(item, strings)} · </span>
               <button type="button" className="link-button" onClick={() => navigate(copyPagePath(item.id, mode))}>
-                ⧉ copy
+                {strings.copy}
               </button>
               <span className="muted"> · </span>
               <button type="button" className="link-button" onClick={() => setDeleting(item)}>
-                🗑 delete
+                {strings.delete}
               </button>
             </li>
           ))}
           {home.damagedFolders.map(({ folder, problem }) => (
             <li key={folder} className="problem">
-              ⚠ <strong>{folder}</strong> damaged: {problem}
+              ⚠ <strong>{folder}</strong>
+              {strings.damaged}
+              {problem}
             </li>
           ))}
         </ul>
@@ -97,16 +105,16 @@ export function HomeLists({
 
 // "Or learn a session you began in Grill" (or the other way round): opening one in this Mode starts the Mode on it.
 function OtherModePicker({ mode, sessions }: { mode: Mode; sessions: SessionListItem[] }): ReactElement {
+  const strings = useStrings().home.lists;
   const [chosen, setChosen] = useState(sessions[0]?.id ?? "");
-  const label = mode === "learn" ? "Or learn a session you began in Grill" : "Or grill a session you began in Learn";
   return (
     <section className="other-mode-picker">
       <label>
-        {label}
+        {strings.otherModePicker[mode]}
         <select className="text-input" value={chosen} onChange={(event) => setChosen(event.target.value)}>
           {sessions.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.title} · {progressText(item)}
+              {item.title} · {progressText(item, strings)}
             </option>
           ))}
         </select>
@@ -117,7 +125,7 @@ function OtherModePicker({ mode, sessions }: { mode: Mode; sessions: SessionList
         disabled={chosen === ""}
         onClick={() => navigate(sessionPagePath(chosen, mode))}
       >
-        {mode === "learn" ? "📘 Start Learn" : "🔥 Start Grill"}
+        {strings.startMode[mode]}
       </button>
     </section>
   );
@@ -127,25 +135,25 @@ function isFinishedIn(mode: Mode, item: SessionListItem): boolean {
   return mode === "grill" ? item.stage === "finished" : item.learnStage === "finished";
 }
 
-function stageChip(mode: Mode, item: SessionListItem): string {
-  if (isFinishedIn(mode, item)) return "Finished";
-  return item.stage === "reading" ? "Reading" : "In progress";
+function stageChip(mode: Mode, item: SessionListItem, strings: ListStrings): string {
+  if (isFinishedIn(mode, item)) return strings.finished;
+  return item.stage === "reading" ? strings.reading : strings.inProgress;
 }
 
 // "Reading documents" until the Briefing, then each started Mode's part: Learn's, then Grill's.
-function progressText(item: SessionListItem): string {
-  if (item.stage === "reading") return "Reading documents";
+function progressText(item: SessionListItem, strings: ListStrings): string {
+  if (item.stage === "reading") return strings.readingDocuments;
   const parts: string[] = [];
-  if (item.learnStage === "briefing") parts.push("Learn: Briefing");
+  if (item.learnStage === "briefing") parts.push(strings.learnBriefing);
   else if (item.learnStage !== undefined) {
-    parts.push(`Learn ${item.lessonsDoneCount}/${item.ideaCount} lessons`);
-    if (item.learnStage === "finished") parts.push("finished");
+    parts.push(strings.learnLessons(item.lessonsDoneCount, item.ideaCount));
+    if (item.learnStage === "finished") parts.push(strings.learnFinished);
   }
   if (item.modes.includes("grill")) {
     parts.push(
       item.stage === "briefing"
-        ? "Grill: Briefing"
-        : `Grill Round ${item.roundCount} · ${item.understoodCount}/${item.ideaCount} understood`,
+        ? strings.grillBriefing
+        : strings.grillRound(item.roundCount, item.understoodCount, item.ideaCount),
     );
   }
   return parts.join(" · ");

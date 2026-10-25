@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { Mode, RestoreRequest, SessionListItem } from "../../../shared/schemas";
 import { fetchRemovedSessions, restoreSession, problemOf } from "../api";
+import { useStrings } from "../language";
 import { localDate } from "../localDate";
 import { navigate, sessionPagePath } from "../router";
 import { Dialog } from "./Dialog";
@@ -16,6 +17,8 @@ export function RestoreSessionDialog({
   sessionsRoot: string;
   onClose: () => void;
 }): ReactElement {
+  const { home } = useStrings();
+  const strings = home.restore;
   // Null while loading, or "failed" when the list couldn't be loaded.
   const [removed, setRemoved] = useState<SessionListItem[] | "failed" | null>(null);
   const [folder, setFolder] = useState("");
@@ -40,31 +43,31 @@ export function RestoreSessionDialog({
       const view = await restoreSession(request);
       navigate(sessionPagePath(view.session.id, mode));
     } catch (error) {
-      setProblem(problemOf(error, "Couldn't reach the server."));
+      setProblem(problemOf(error, home.unreachable));
       setWorking(false);
     }
   };
 
   return (
-    <Dialog title="↺ Restore a session" onCancel={onClose}>
-      <button type="button" className="link-button dialog-close" title="Close" onClick={onClose}>
+    <Dialog title={strings.title} onCancel={onClose}>
+      <button type="button" className="link-button dialog-close" title={strings.close} onClick={onClose}>
         ✕
       </button>
       <p>
-        Session folders in <code>{sessionsRoot}</code> that aren't in the list:
+        {strings.foldersBefore}
+        <code>{sessionsRoot}</code>
+        {strings.foldersAfter}
       </p>
-      {removed === null && <p className="muted">Loading…</p>}
-      {removed === "failed" && <p className="problem">Couldn't list the removed sessions.</p>}
-      {Array.isArray(removed) && removed.length === 0 && (
-        <p className="muted">None. Deleted folders can't be restored.</p>
-      )}
+      {removed === null && <p className="muted">{strings.loading}</p>}
+      {removed === "failed" && <p className="problem">{strings.listFailed}</p>}
+      {Array.isArray(removed) && removed.length === 0 && <p className="muted">{strings.none}</p>}
       {Array.isArray(removed) && removed.length > 0 && (
         <ul className="removed-sessions">
           {removed.map((item) => (
             <li key={item.id}>
               <span>
-                📁 <strong>{item.title}</strong> · {localDate(item.updatedAt)} · {item.understoodCount}/{item.ideaCount}{" "}
-                understood
+                📁 <strong>{item.title}</strong> · {localDate(item.updatedAt)} ·{" "}
+                {strings.understood(item.understoodCount, item.ideaCount)}
               </span>
               <button
                 type="button"
@@ -72,7 +75,7 @@ export function RestoreSessionDialog({
                 disabled={working}
                 onClick={() => void restore({ sessionId: item.id })}
               >
-                Restore
+                {strings.restore}
               </button>
             </li>
           ))}
@@ -86,22 +89,23 @@ export function RestoreSessionDialog({
         }}
       >
         <label htmlFor="restore-folder">
-          Or restore from another folder<span className="muted"> · e.g. a backup</span>
+          {strings.fromFolder}
+          <span className="muted">{strings.fromFolderHint}</span>
         </label>
         <div className="restore-folder-row">
           <input
             id="restore-folder"
             className="text-input"
-            placeholder="D:\backup\Media granularity"
+            placeholder={strings.folderPlaceholder}
             value={folder}
             onChange={(event) => setFolder(event.target.value)}
           />
           <button type="submit" className="primary-button" disabled={working || folder.trim() === ""}>
-            Restore
+            {strings.restore}
           </button>
         </div>
       </form>
-      <p className="muted">It is copied into the sessions folder and continues in a fresh Claude conversation.</p>
+      <p className="muted">{strings.copiedNote}</p>
       {problem !== null && <div className="problem">{problem}</div>}
     </Dialog>
   );

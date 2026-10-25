@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionCommand, SessionView } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { GlossaryList } from "./GlossaryList";
 
 afterEach(cleanup);
@@ -73,5 +74,24 @@ describe("the editable glossary", () => {
 
     expect(sent).toEqual([]);
     expect(screen.queryByLabelText("Term")).toBeNull();
+  });
+});
+
+describe("the glossary in Chinese", () => {
+  it("shows its buttons and editor in Chinese", async () => {
+    render(
+      <LanguageProvider initial="zh">
+        <GlossaryList glossary={glossary} editable={{ busy: false, send: async () => null }} />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getAllByRole("button", { name: "🗑" })[0]?.title).toBe("删除这个术语");
+    await user.click(screen.getAllByRole("button", { name: "✎" })[0]!);
+
+    expect(screen.getByLabelText("术语")).toBeTruthy();
+    expect(screen.getByLabelText("释义")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
   });
 });

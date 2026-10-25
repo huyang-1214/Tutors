@@ -1,6 +1,7 @@
 // The Claude model picker, on the new-Session form and in the Session top bar.
 import type { ReactElement } from "react";
 import { modelSchema, type Model } from "../../../shared/schemas";
+import { useStrings } from "../language";
 
 const modelLabels: Record<Model, string> = {
   "claude-opus-5-5": "Opus 5.5",
@@ -17,10 +18,11 @@ export function ModelSelect({
   disabled?: boolean;
   onChange: (model: Model) => void;
 }): ReactElement {
+  const strings = useStrings().shell;
   return (
     <select
       className="model-select"
-      aria-label="Model"
+      aria-label={strings.model}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(modelSchema.parse(event.target.value))}

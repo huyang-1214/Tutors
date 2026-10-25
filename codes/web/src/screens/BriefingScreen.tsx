@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactElement } from "react";
-import { locationLabel } from "../../../shared/locations";
 import { isBriefingEditable } from "../../../shared/modes";
 import type { KeyIdea, Mode, SessionCommand, SessionView } from "../../../shared/schemas";
 import { EditableMathText } from "../components/EditableMathText";
@@ -9,16 +8,12 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SimplerText } from "../components/SimplerText";
 import { StartOverButton } from "../components/StartOverDialog";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 
 // A Key idea as its card shows it. `key` stays the same once the server numbers an added idea, so the card keeps its
 // place and focus; `id` is absent until then.
 type Card = { key: string; id?: string; title: string; description: string };
-
-const purposes: Record<Mode, string> = {
-  grill: "Grill questions you on each one until you understand it.",
-  learn: "Learn teaches each one in a short lesson.",
-};
 
 // The Briefing Claude wrote, shared by both Modes, with its Key ideas editable until either Mode goes past its
 // Briefing: each change is saved when the learner leaves the field. In Learn, `firstIdeaId` is the idea to learn
@@ -35,6 +30,7 @@ export function BriefingScreen({
   send: LiveSession["send"];
   firstIdeaId?: string;
 }): ReactElement {
+  const strings = useStrings().briefing;
   const { session } = view;
   const busy = view.busy !== null;
   const editable = isBriefingEditable(view.grill, view.learn);
@@ -97,13 +93,13 @@ export function BriefingScreen({
         mode={mode}
         session={session}
         busy={view.busy}
-        subtitle="Briefing"
+        subtitle={strings.subtitle}
         send={send}
         startOver={<StartOverButton mode={mode} view={view} send={send} />}
       />
       <div className="briefing">
         <ErrorBanner mode={mode} view={view} send={send} />
-        <h2>Briefing</h2>
+        <h2>{strings.heading}</h2>
         {session.briefing !== undefined && (
           <>
             <p>
@@ -122,13 +118,11 @@ export function BriefingScreen({
             />
           </>
         )}
-        <p className="muted">📄 {session.files.map((document) => document.name).join(", ")}</p>
+        <p className="muted">📄 {session.files.map((document) => document.name).join(strings.fileSeparator)}</p>
 
-        <h3>Key ideas ({cards.length})</h3>
+        <h3>{strings.keyIdeas(cards.length)}</h3>
         <p className="muted">
-          {editable
-            ? `Click an idea to edit it; add or remove ideas. ${purposes[mode]}`
-            : `🔒 The other mode has started, so these key ideas are locked. ${purposes[mode]}`}
+          {editable ? strings.editableHelp(strings.purposes[mode]) : strings.lockedHelp(strings.purposes[mode])}
         </p>
         <ol className="idea-cards">
           {cards.map((card, index) => {
@@ -141,7 +135,7 @@ export function BriefingScreen({
                     <>
                       <EditableMathText
                         value={card.title}
-                        placeholder="Idea title"
+                        placeholder={strings.ideaTitle}
                         disabled={busy}
                         autoFocus={card.key === addedKey}
                         glossary={session.glossary}
@@ -150,10 +144,10 @@ export function BriefingScreen({
                       <PressButton
                         className="link-button idea-remove"
                         disabled={busy || isLast}
-                        title={isLast ? "Keep at least one idea" : undefined}
+                        title={isLast ? strings.keepOne : undefined}
                         onPress={() => remove(card.key)}
                       >
-                        remove
+                        {strings.remove}
                       </PressButton>
                     </>
                   ) : (
@@ -164,7 +158,7 @@ export function BriefingScreen({
                   {editable ? (
                     <EditableMathText
                       value={card.description}
-                      placeholder="What this idea says, in a sentence"
+                      placeholder={strings.ideaDescription}
                       multiline
                       disabled={busy}
                       glossary={session.glossary}
@@ -181,17 +175,17 @@ export function BriefingScreen({
         </ol>
         {editable && (
           <PressButton className="link-button" disabled={busy} onPress={add}>
-            ＋ Add idea
+            {strings.addIdea}
           </PressButton>
         )}
 
-        <h3>Glossary</h3>
+        <h3>{strings.glossary}</h3>
         <GlossaryList glossary={session.glossary} />
 
         <footer className="briefing-footer">
           {view.busy !== null && <span className="muted">⏳ {view.busy.message}</span>}
           <PressButton className="primary-button" disabled={busy} onPress={() => void start()}>
-            {mode === "grill" ? "Start Round 1 →" : "Start learning →"}
+            {strings.start[mode]}
           </PressButton>
         </footer>
       </div>
@@ -222,14 +216,17 @@ function PressButton({
 
 // A card's footer: where the idea comes from, or what happens to an added one.
 function IdeaSources({ idea }: { idea: KeyIdea | undefined }): ReactElement {
+  const { briefing: strings, labels } = useStrings();
   if (idea?.notInDocuments === true) {
-    return <p className="idea-sources problem">Not found in the documents. Keep it (Start again) or remove it.</p>;
+    return <p className="idea-sources problem">{strings.notInDocuments}</p>;
   }
   if (idea === undefined || idea.sources.length === 0) {
-    return <p className="idea-sources muted">Sources are looked up when you start.</p>;
+    return <p className="idea-sources muted">{strings.sourcesLater}</p>;
   }
   return (
-    <p className="idea-sources muted">{idea.sources.map((source) => `📄 ${locationLabel(source)}`).join(" · ")}</p>
+    <p className="idea-sources muted">
+      {idea.sources.map((source) => `📄 ${labels.locationLabel(source)}`).join(" · ")}
+    </p>
   );
 }
 

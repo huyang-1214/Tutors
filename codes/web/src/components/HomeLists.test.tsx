@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { HomeLists } from "./HomeLists";
 
 afterEach(() => {
@@ -246,5 +247,63 @@ describe("the Learn home lists", () => {
     render(<HomeLists mode="learn" home={homeWith(learning)} copying />);
 
     expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+describe("the home lists in Chinese", () => {
+  const renderInChinese = (mode: "grill" | "learn", home: HomeData) =>
+    render(
+      <LanguageProvider initial="zh">
+        <HomeLists mode={mode} home={home} />
+      </LanguageProvider>,
+    );
+
+  it("show the rows, chips, progress and picker in Chinese", () => {
+    renderInChinese(
+      "learn",
+      homeWith([
+        item("Tides", { stage: "briefing", learnStage: "briefing", ideaCount: 6, modes: ["learn"] }),
+        item("Rivers", {
+          stage: "active",
+          roundCount: 3,
+          understoodCount: 2,
+          ideaCount: 5,
+          learnStage: "active",
+          lessonsDoneCount: 3,
+          modes: ["grill", "learn"],
+        }),
+        item("Clouds", { stage: "finished", roundCount: 5, understoodCount: 4, ideaCount: 4, modes: ["grill"] }),
+      ]),
+    );
+
+    expect(screen.getByRole("heading", { name: "最近的会话" })).toBeTruthy();
+    const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Tides · 2026-10-24 · 进行中 · 学习：导读 · ⧉ 复制 · 🗑 删除",
+      "Rivers · 2026-10-24 · 进行中 · 学习 3/5 课 · 考问第 3 轮 · 已理解 2/5 · ⧉ 复制 · 🗑 删除",
+    ]);
+    expect(screen.getAllByRole("button", { name: /^▶ 继续/ })[0]?.textContent).toBe("▶ 继续 Tides · 学习：导读");
+    expect(screen.getByRole("combobox", { name: "或者学习一个在考问中开始的会话" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "📘 开始学习" })).toBeTruthy();
+  });
+
+  it("show the Delete and Restore dialogs in Chinese", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ sessions: [] }))),
+    );
+    const user = userEvent.setup();
+    renderInChinese("grill", homeWith([item("Tides", { stage: "briefing" })]));
+
+    await user.click(screen.getByRole("button", { name: "🗑 删除" }));
+    expect(screen.getByRole("dialog", { name: "删除“Tides”？" })).toBeTruthy();
+    expect(screen.getByText("此操作无法撤销。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "从列表中移除" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "取消" }));
+
+    await user.click(screen.getByRole("button", { name: "↺ 恢复" }));
+    expect(screen.getByRole("dialog", { name: "↺ 恢复会话" })).toBeTruthy();
+    expect(await screen.findByText("没有。已删除的文件夹无法恢复。")).toBeTruthy();
+    expect(screen.getByLabelText(/^或者从其他文件夹恢复/)).toBeTruthy();
   });
 });

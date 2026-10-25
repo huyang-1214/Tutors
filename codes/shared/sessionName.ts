@@ -1,5 +1,6 @@
 // Session name rules and suggestions. The name is also the Session's folder name, so the rules keep it a safe,
 // portable Windows folder name. Checked live in the form and again on the server.
+import { homeStrings, type NameRuleStrings } from "./strings/home";
 
 export const maxSessionNameLength = 60;
 
@@ -15,14 +16,18 @@ const windowsReservedNames = new Set([
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`COM${n}`, `LPT${n}`]),
 ]);
 
-// Every rule except uniqueness: what makes a string usable as a Session id at all.
-export function sessionNameFormatProblem(name: string): string | null {
-  if (name.trim() === "") return "Give the Session a name.";
-  if (name.length > maxSessionNameLength) return `Keep the name to ${maxSessionNameLength} characters or fewer.`;
-  if (name.startsWith(" ")) return "The name can't start with a space.";
-  if (/[ .]$/.test(name)) return "The name can't end with a space or a dot.";
-  if (!allowedCharacters.test(name)) return "Use only letters, digits, spaces and - _ . · ( )";
-  if (isWindowsReservedName(name)) return `“${name}” is reserved by Windows. Choose another name.`;
+// Every rule except uniqueness: what makes a string usable as a Session id at all. `messages` are the rules' messages
+// in the Language they are shown in (`stringsFor(language).home.nameRules`); English when not given.
+export function sessionNameFormatProblem(
+  name: string,
+  messages: NameRuleStrings = homeStrings.en.nameRules,
+): string | null {
+  if (name.trim() === "") return messages.empty;
+  if (name.length > maxSessionNameLength) return messages.tooLong(maxSessionNameLength);
+  if (name.startsWith(" ")) return messages.startsWithSpace;
+  if (/[ .]$/.test(name)) return messages.endsWithSpaceOrDot;
+  if (!allowedCharacters.test(name)) return messages.characters;
+  if (isWindowsReservedName(name)) return messages.reserved(name);
   return null;
 }
 
@@ -32,11 +37,15 @@ export function isWindowsReservedName(name: string): boolean {
 }
 
 // takenNames: every folder already in the Sessions folder, removed Sessions included.
-export function sessionNameProblem(name: string, takenNames: readonly string[]): string | null {
-  const formatProblem = sessionNameFormatProblem(name);
+export function sessionNameProblem(
+  name: string,
+  takenNames: readonly string[],
+  messages: NameRuleStrings = homeStrings.en.nameRules,
+): string | null {
+  const formatProblem = sessionNameFormatProblem(name, messages);
   if (formatProblem !== null) return formatProblem;
   const taken = findTakenName(name, takenNames);
-  return taken === undefined ? null : `A Session called “${taken}” already exists in this folder.`;
+  return taken === undefined ? null : messages.taken(taken);
 }
 
 // `<yyyy-mm-dd> <first file name>`, made to pass the rules, with " (2)", " (3)"… if it's taken.

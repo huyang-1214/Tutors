@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from "react";
 import type { SessionsFolderChange, SessionsFolders } from "../../../shared/schemas";
 import { browseForFolder, changeSessionsFolders, problemOf } from "../api";
+import { useStrings } from "../language";
 
 type SessionsFolderBarProps = {
   folders: SessionsFolders;
@@ -18,6 +19,8 @@ export function SessionsFolderBar({
   change = changeSessionsFolders,
   browse = browseForFolder,
 }: SessionsFolderBarProps): ReactElement {
+  const { home, shell } = useStrings();
+  const strings = home.folderBar;
   // null while the add form is closed.
   const [typed, setTyped] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -26,7 +29,7 @@ export function SessionsFolderBar({
   if (folders.lockedReason !== undefined) {
     return (
       <p className="folder-bar">
-        📁 Sessions folder: <code>{folders.currentFolder}</code> ({folders.lockedReason})
+        {strings.label} <code>{folders.currentFolder}</code> ({folders.lockedReason})
       </p>
     );
   }
@@ -38,7 +41,7 @@ export function SessionsFolderBar({
     try {
       await job();
     } catch (error) {
-      setProblem(problemOf(error));
+      setProblem(problemOf(error, shell.serverNoAnswer));
     } finally {
       setWorking(false);
     }
@@ -57,7 +60,7 @@ export function SessionsFolderBar({
   return (
     <div className="folder-bar">
       <div className="folder-bar-row">
-        <label htmlFor="sessions-folder">📁 Sessions folder:</label>
+        <label htmlFor="sessions-folder">{strings.label}</label>
         <select
           id="sessions-folder"
           className="folder-select"
@@ -73,18 +76,18 @@ export function SessionsFolderBar({
         </select>
         {typed === null && (
           <button type="button" className="link-button" disabled={working} onClick={() => setTyped("")}>
-            ＋ Add folder…
+            {strings.addFolder}
           </button>
         )}
         {folders.folders.length > 1 && (
           <button
             type="button"
             className="link-button"
-            title="Forget this folder here; the folder and its Sessions stay on disk"
+            title={strings.removeTitle}
             disabled={working}
             onClick={() => void send({ type: "remove", folder: folders.currentFolder })}
           >
-            Remove from list
+            {strings.remove}
           </button>
         )}
         {working && <span className="muted">…</span>}
@@ -103,8 +106,8 @@ export function SessionsFolderBar({
         >
           <input
             className="text-input folder-input"
-            aria-label="The folder's full path"
-            placeholder="D:\Study\Sessions"
+            aria-label={strings.pathLabel}
+            placeholder={strings.pathPlaceholder}
             value={typed}
             autoFocus
             onChange={(event) => setTyped(event.target.value)}
@@ -119,13 +122,13 @@ export function SessionsFolderBar({
               })
             }
           >
-            📂 Browse…
+            {strings.browse}
           </button>
           <button type="submit" className="primary-button" disabled={working}>
-            Add and open
+            {strings.addAndOpen}
           </button>
           <button type="button" disabled={working} onClick={closeForm}>
-            Cancel
+            {strings.cancel}
           </button>
         </form>
       )}

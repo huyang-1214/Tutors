@@ -1,13 +1,10 @@
 import { useRef, useState, type ReactElement } from "react";
-import {
-  acceptedExtensions,
-  documentTypeList,
-  documentTypeOf,
-  unsupportedTypeProblem,
-} from "../../../shared/fileTypes";
+import { acceptedExtensions, documentTypeList, documentTypeOf } from "../../../shared/fileTypes";
+import { useStrings } from "../language";
 
 // Takes dropped or browsed files: supported ones go to onFiles, the rest are listed with their problem.
 export function DropZone({ onFiles }: { onFiles(files: File[]): void }): ReactElement {
+  const strings = useStrings().home.form;
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [unsupported, setUnsupported] = useState<string[]>([]);
@@ -45,8 +42,8 @@ export function DropZone({ onFiles }: { onFiles(files: File[]): void }): ReactEl
         }}
       >
         <div className="drop-icon">📥</div>
-        <div>{dragging ? "Release to add" : "Drop documents here"}</div>
-        <div className="muted">or click to browse · {documentTypeList}</div>
+        <div>{dragging ? strings.releaseToAdd : strings.dropHere}</div>
+        <div className="muted">{strings.browse(documentTypeList)}</div>
       </div>
       <input
         ref={input}
@@ -54,7 +51,7 @@ export function DropZone({ onFiles }: { onFiles(files: File[]): void }): ReactEl
         multiple
         hidden
         accept={acceptedExtensions.join(",")}
-        aria-label="Choose documents"
+        aria-label={strings.chooseDocuments}
         onChange={(event) => {
           acceptFiles([...(event.target.files ?? [])]);
           // So choosing the same file again still fires a change.
@@ -65,7 +62,7 @@ export function DropZone({ onFiles }: { onFiles(files: File[]): void }): ReactEl
         <ul className="file-problems">
           {unsupported.map((name, index) => (
             <li key={index} className="problem">
-              {name}: {unsupportedTypeProblem}
+              {strings.unsupported(name)}
             </li>
           ))}
         </ul>

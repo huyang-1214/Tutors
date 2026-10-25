@@ -1,10 +1,258 @@
 // The home pages' and Session management's own text: the heroes, the new-Session form, the lists, the Sessions
 // folder bar, Delete and Restore, and the Session name rules' messages.
-import type { Language } from "../schemas";
+import { documentTypeList } from "../fileTypes";
+import type { Language, Mode } from "../schemas";
 
-const en = {};
+// "PDF", "DOCX"…, as the drop box lists them.
+const documentTypeLabels = documentTypeList.split(", ");
 
-const zh: HomeStrings = {};
+const en = {
+  // The Session name rules' messages, shown live in the new-Session form and sent by the server.
+  nameRules: {
+    empty: "Give the Session a name.",
+    tooLong: (max: number): string => `Keep the name to ${max} characters or fewer.`,
+    startsWithSpace: "The name can't start with a space.",
+    endsWithSpaceOrDot: "The name can't end with a space or a dot.",
+    characters: "Use only letters, digits, spaces and - _ . · ( )",
+    reserved: (name: string): string => `“${name}” is reserved by Windows. Choose another name.`,
+    taken: (name: string): string => `A Session called “${name}” already exists in this folder.`,
+  },
+  // Delete and Restore say this when no answer came.
+  unreachable: "Couldn't reach the server.",
+
+  heroTitle: "What do you want to understand today?",
+  copyHeroTitle: "Copy as new session",
+  heroSubtitles: {
+    grill: "Drop your documents, say what matters, and Grill will question you until it sticks.",
+    learn: "Drop your documents, say what matters, and Learn will teach you each key idea in a short lesson.",
+  } satisfies Record<Mode, string>,
+  homeLoadFailed: "Couldn't reach the Learn & Grill server. Is it running?",
+  prefillFailed: (name: string, problem: string): string => `Couldn't load “${name}” to copy: ${problem}`,
+
+  form: {
+    // Around the original's name, in bold.
+    copyingBefore: "⧉ Copying ",
+    copyingAfter: ". The original session is untouched; change anything before Start.",
+    dropHere: "Drop documents here",
+    releaseToAdd: "Release to add",
+    browse: (types: string): string => `or click to browse · ${types}`,
+    chooseDocuments: "Choose documents",
+    unsupported: (fileName: string): string =>
+      `${fileName}: only ${documentTypeLabels.slice(0, -1).join(", ")} and ${documentTypeLabels.at(-1)} files are supported`,
+    emptyFile: "This file is empty.",
+    unreadableFile: "Couldn't read this file.",
+    sameContent: (fileName: string, sameAs: string): string =>
+      `${fileName} has the same content as ${sameAs}, so it was left out.`,
+    checking: "checking…",
+    alreadyConverted: "✓ already converted",
+    willBeConverted: "will be converted",
+    remove: "remove",
+    nameLabel: "Session name",
+    nameHint: "· also the folder name",
+    namePlaceholder: "e.g. Media granularity · client prep",
+    directionsLabel: "Directions",
+    directionsHint: "· what to focus on, why, and how deep",
+    directionsPlaceholder:
+      "e.g. I present this to the client next week. Focus on why we shrink split-level coefficients, without maths jargon.",
+    lockNote: "Name, documents and directions lock once you start.",
+    start: "Start →",
+    saving: "Saving your documents…",
+    converting: (converting: number, reusing: number): string => {
+      const newFiles = `Converting ${converting} new ${converting === 1 ? "file" : "files"}`;
+      return reusing === 0 ? `${newFiles}…` : `${newFiles}, reusing ${reusing}…`;
+    },
+  },
+
+  lists: {
+    continue: "▶ Continue ",
+    recentSessions: "Recent sessions",
+    restore: "↺ Restore",
+    noSessions: "No sessions yet.",
+    copy: "⧉ copy",
+    delete: "🗑 delete",
+    damaged: " damaged: ",
+    otherModePicker: {
+      grill: "Or grill a session you began in Learn",
+      learn: "Or learn a session you began in Grill",
+    } satisfies Record<Mode, string>,
+    startMode: { grill: "🔥 Start Grill", learn: "📘 Start Learn" } satisfies Record<Mode, string>,
+    finished: "Finished",
+    reading: "Reading",
+    inProgress: "In progress",
+    readingDocuments: "Reading documents",
+    learnBriefing: "Learn: Briefing",
+    learnLessons: (done: number, count: number): string => `Learn ${done}/${count} lessons`,
+    learnFinished: "finished",
+    grillBriefing: "Grill: Briefing",
+    grillRound: (round: number, understood: number, count: number): string =>
+      `Grill Round ${round} · ${understood}/${count} understood`,
+  },
+
+  restore: {
+    title: "↺ Restore a session",
+    close: "Close",
+    // Around the Sessions folder's path.
+    foldersBefore: "Session folders in ",
+    foldersAfter: " that aren't in the list:",
+    loading: "Loading…",
+    listFailed: "Couldn't list the removed sessions.",
+    none: "None. Deleted folders can't be restored.",
+    understood: (understood: number, count: number): string => `${understood}/${count} understood`,
+    restore: "Restore",
+    fromFolder: "Or restore from another folder",
+    fromFolderHint: " · e.g. a backup",
+    folderPlaceholder: "D:\\backup\\Media granularity",
+    copiedNote: "It is copied into the sessions folder and continues in a fresh Claude conversation.",
+  },
+
+  delete: {
+    title: (title: string): string => `Delete “${title}”?`,
+    // Around the folder's path.
+    alsoFolderBefore: "Also delete the session folder ",
+    alsoFolderAfter: "?",
+    keep: "No, keep the folder.",
+    keepDetail: " The session leaves the list; ↺ Restore brings it back with all its progress.",
+    deleteFolder: "Yes, delete the folder",
+    deleteFolderDetail:
+      " and every file in it (copied documents, converted files, answers, summary) plus its Claude conversation. ",
+    cantUndo: "This can't be undone.",
+    originalsSafe: "Your original files and the conversion cache are never touched.",
+    cancel: "Cancel",
+    deleteFolderButton: "🗑 Delete folder and session",
+    removeButton: "Remove from list",
+  },
+
+  folderBar: {
+    label: "📁 Sessions folder:",
+    addFolder: "＋ Add folder…",
+    remove: "Remove from list",
+    removeTitle: "Forget this folder here; the folder and its Sessions stay on disk",
+    pathLabel: "The folder's full path",
+    pathPlaceholder: "D:\\Study\\Sessions",
+    browse: "📂 Browse…",
+    addAndOpen: "Add and open",
+    cancel: "Cancel",
+  },
+};
+
+const zh: HomeStrings = {
+  nameRules: {
+    empty: "给会话起个名字。",
+    tooLong: (max) => `名字不能超过 ${max} 个字符。`,
+    startsWithSpace: "名字不能以空格开头。",
+    endsWithSpaceOrDot: "名字不能以空格或句点结尾。",
+    characters: "只能使用字母、汉字、数字、空格以及 - _ . · ( )",
+    reserved: (name) => `“${name}”是 Windows 的保留名称，请换一个名字。`,
+    taken: (name) => `这个文件夹里已经有名为“${name}”的会话了。`,
+  },
+  unreachable: "连接不上服务器。",
+
+  heroTitle: "今天你想弄懂什么？",
+  copyHeroTitle: "复制为新会话",
+  heroSubtitles: {
+    grill: "放入你的文档，说明哪些内容重要，考问会不断向你提问，直到你真正记住。",
+    learn: "放入你的文档，说明哪些内容重要，学习会用一节节短课讲解每个关键概念。",
+  },
+  homeLoadFailed: "连接不上 Learn & Grill 服务器。它在运行吗？",
+  prefillFailed: (name, problem) => `无法载入“${name}”来复制：${problem}`,
+
+  form: {
+    copyingBefore: "⧉ 正在复制 ",
+    copyingAfter: "。原会话不会改动；开始之前可以修改任何内容。",
+    dropHere: "把文档拖到这里",
+    releaseToAdd: "松开即可添加",
+    browse: (types) => `或点击选择文件 · ${types}`,
+    chooseDocuments: "选择文档",
+    unsupported: (fileName) =>
+      `${fileName}：只支持 ${documentTypeLabels.slice(0, -1).join("、")} 和 ${documentTypeLabels.at(-1)} 文件`,
+    emptyFile: "这个文件是空的。",
+    unreadableFile: "无法读取这个文件。",
+    sameContent: (fileName, sameAs) => `${fileName} 与 ${sameAs} 内容相同，已略过。`,
+    checking: "检查中…",
+    alreadyConverted: "✓ 已转换过",
+    willBeConverted: "将会转换",
+    remove: "移除",
+    nameLabel: "会话名称",
+    nameHint: "· 也是文件夹名称",
+    namePlaceholder: "例如：媒体粒度 · 客户准备",
+    directionsLabel: "学习方向",
+    directionsHint: "· 侧重什么、为什么、学到多深",
+    directionsPlaceholder: "例如：下周我要给客户讲这份材料。重点讲清为什么要缩小分层系数，不要用数学术语。",
+    lockNote: "开始后，名称、文档和学习方向都将锁定。",
+    start: "开始 →",
+    saving: "正在保存文档…",
+    converting: (converting, reusing) =>
+      reusing === 0 ? `正在转换 ${converting} 个新文件…` : `正在转换 ${converting} 个新文件，复用 ${reusing} 个…`,
+  },
+
+  lists: {
+    continue: "▶ 继续 ",
+    recentSessions: "最近的会话",
+    restore: "↺ 恢复",
+    noSessions: "还没有会话。",
+    copy: "⧉ 复制",
+    delete: "🗑 删除",
+    damaged: " 已损坏：",
+    otherModePicker: {
+      grill: "或者考问一个在学习中开始的会话",
+      learn: "或者学习一个在考问中开始的会话",
+    },
+    startMode: { grill: "🔥 开始考问", learn: "📘 开始学习" },
+    finished: "已完成",
+    reading: "阅读中",
+    inProgress: "进行中",
+    readingDocuments: "正在阅读文档",
+    learnBriefing: "学习：导读",
+    learnLessons: (done, count) => `学习 ${done}/${count} 课`,
+    learnFinished: "已完成",
+    grillBriefing: "考问：导读",
+    grillRound: (round, understood, count) => `考问第 ${round} 轮 · 已理解 ${understood}/${count}`,
+  },
+
+  restore: {
+    title: "↺ 恢复会话",
+    close: "关闭",
+    foldersBefore: "",
+    foldersAfter: " 中不在列表里的会话文件夹：",
+    loading: "加载中…",
+    listFailed: "无法列出已移除的会话。",
+    none: "没有。已删除的文件夹无法恢复。",
+    understood: (understood, count) => `已理解 ${understood}/${count}`,
+    restore: "恢复",
+    fromFolder: "或者从其他文件夹恢复",
+    fromFolderHint: " · 例如备份",
+    folderPlaceholder: "D:\\backup\\Media granularity",
+    copiedNote: "它会被复制到会话文件夹，并在新的 Claude 对话中继续。",
+  },
+
+  delete: {
+    title: (title) => `删除“${title}”？`,
+    alsoFolderBefore: "同时删除会话文件夹 ",
+    alsoFolderAfter: "？",
+    keep: "不，保留文件夹。",
+    keepDetail: "会话会从列表中移除；用 ↺ 恢复 可以连同全部进度找回。",
+    deleteFolder: "是，删除文件夹",
+    deleteFolderDetail: "及其中的所有文件（复制的文档、转换后的文件、回答、总结），以及它的 Claude 对话。",
+    cantUndo: "此操作无法撤销。",
+    originalsSafe: "你的原始文件和转换缓存都不会受影响。",
+    cancel: "取消",
+    deleteFolderButton: "🗑 删除文件夹和会话",
+    removeButton: "从列表中移除",
+  },
+
+  folderBar: {
+    label: "📁 会话文件夹：",
+    addFolder: "＋ 添加文件夹…",
+    remove: "从列表中移除",
+    removeTitle: "只是不再在这里列出；文件夹和其中的会话仍保留在磁盘上",
+    pathLabel: "文件夹的完整路径",
+    pathPlaceholder: "D:\\Study\\Sessions",
+    browse: "📂 浏览…",
+    addAndOpen: "添加并打开",
+    cancel: "取消",
+  },
+};
 
 export type HomeStrings = typeof en;
+export type NameRuleStrings = HomeStrings["nameRules"];
 export const homeStrings: Record<Language, HomeStrings> = { en, zh };
