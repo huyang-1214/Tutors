@@ -55,6 +55,9 @@ export type SessionStore = {
   // Brings a removed Session back, or copies a Session folder in from elsewhere. Returns its id.
   restore(request: RestoreRequest): Promise<string>;
   read(sessionId: string): Promise<Session>;
+  // The Session as the app shows it: a removed one is unknown until it is restored, so nothing shows it or writes
+  // into it.
+  readLive(sessionId: string): Promise<Session>;
   // Saves the Session record (stamping updatedAt) and renders its glossary file and Summary file.
   write(session: Session): Promise<Session>;
   // Grill progress, or null before Grill has started.
@@ -108,6 +111,12 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       throw new SessionNotFoundError();
     }
     return parseRecord(sessionSchema, text, `The Session record of “${sessionId}”`);
+  };
+
+  const readLive = async (sessionId: string): Promise<Session> => {
+    const session = await read(sessionId);
+    if (session.removedAt !== undefined) throw new SessionNotFoundError();
+    return session;
   };
 
   const readGrill = async (sessionId: string): Promise<GrillProgress | null> => {
@@ -229,6 +238,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     sessionsFolder,
     existingFolderNames,
     read,
+    readLive,
 
     async list() {
       const sessions: SessionListItem[] = [];
@@ -303,7 +313,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     },
 
     async readDocument(sessionId, fileName, view) {
-      const session = await read(sessionId);
+      const session = await readLive(sessionId);
       const document = session.files.find((candidate) => candidate.name === fileName);
       const relativePath = document === undefined ? undefined : viewPath(document, view);
       if (document === undefined || relativePath === undefined) throw new DocumentNotFoundError();
@@ -338,7 +348,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
       const folder = sessionFolder(input.name);
-      const original = input.copy === undefined ? null : await read(input.copy.from);
+      const original = input.copy === undefined ? null : await readLive(input.copy.from);
       const kept = original === null ? [] : await keptDocuments(original, input.copy?.keptFileNames ?? []);
       // Kept Documents go through Ingest like dropped ones, so the batch checks and the conversion cache apply.
       const batch = await ingest.prepare([...kept, ...input.documents]);

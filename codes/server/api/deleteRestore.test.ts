@@ -336,9 +336,11 @@ describe("deleting a Session but keeping its folder", () => {
       await harness.request(`/api/sessions/${encodeURIComponent(id)}`),
       await sendCommand(harness, id, { type: "hint", questionId: "r1q2" }),
       await harness.request(`/api/sessions/${encodeURIComponent(id)}/events`),
+      await harness.request(`/api/sessions/${encodeURIComponent(id)}/copy-prefill`),
+      await harness.request(`/api/sessions/${encodeURIComponent(id)}/documents/water.pdf`),
     ];
 
-    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404]);
+    expect(responses.map(({ status }) => status)).toEqual([404, 404, 404, 404, 404]);
     expect(await responses[0]?.json()).toEqual({ error: "Session not found." });
     expect(harness.runner.requestsFor("hint")).toHaveLength(0);
   });

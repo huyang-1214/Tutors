@@ -89,7 +89,7 @@ export function createRoutes(
 
   // The new-Session form's prefill for a Copy of this Session.
   api.get("/api/sessions/:id/copy-prefill", async (c) => {
-    const session = await store.read(c.req.param("id"));
+    const session = await store.readLive(c.req.param("id"));
     return c.json({
       copiedFrom: session.id,
       suggestedName: suggestCopyName(session.title, await store.existingFolderNames()),

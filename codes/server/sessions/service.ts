@@ -4,7 +4,6 @@
 import {
   grillCommandSchema,
   sharedCommandSchema,
-  type Session,
   type SessionCommand,
   type SessionEvent,
   type SessionView,
@@ -92,15 +91,8 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     return state;
   };
 
-  // A removed Session is unknown to the app until it is restored: nothing shows it or writes into it.
-  const readLive = async (sessionId: string): Promise<Session> => {
-    const session = await store.read(sessionId);
-    if (session.removedAt !== undefined) throw new SessionNotFoundError();
-    return session;
-  };
-
   const view = async (sessionId: string): Promise<SessionView> => {
-    const [session, grill] = await Promise.all([readLive(sessionId), store.readGrill(sessionId)]);
+    const [session, grill] = await Promise.all([store.readLive(sessionId), store.readGrill(sessionId)]);
     const { busy, error } = stateOf(sessionId);
     return { session, grill, busy, error };
   };
@@ -149,7 +141,7 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     const previousError = state.error;
     if (!keepsShownError(command)) state.error = null;
     try {
-      await readLive(sessionId);
+      await store.readLive(sessionId);
       await handle(sessionId, command, {
         setBusy(message) {
           state.busy = { command, message };
