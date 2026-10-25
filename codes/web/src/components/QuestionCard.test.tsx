@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Question, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import { QuestionCard } from "./QuestionCard";
+
+afterEach(cleanup);
+
+const session: Session = {
+  id: "Water cycle",
+  title: "Water cycle",
+  createdAt: "2026-10-24T10:00:00.000Z",
+  updatedAt: "2026-10-24T10:00:00.000Z",
+  model: "claude-opus-5-5",
+  directions: "",
+  files: [{ name: "water.pdf", type: "pdf", path: "docs/water.pdf", sha256: "a".repeat(64) }],
+  briefing: { summary: "Water moves between sea, sky and land." },
+  ideas: [{ id: "i1", title: "Evaporation", description: "The sun turns sea water into vapour.", sources: [] }],
+  glossary: [],
+  notes: [],
+};
+
+const open: Question = {
+  id: "r1q1",
+  text: "What does the sun do?",
+  ideaIds: ["i1"],
+  level: 1,
+  hints: [],
+  gaveUp: false,
+};
+
+const closed: Question = {
+  ...open,
+  answer: "Rain.",
+  verdicts: [{ ideaId: "i1", verdict: "wrong" }],
+  feedback: "Evaporation is the sun heating water into vapour.",
+};
+
+const simplifyFeedback: SessionCommand = { type: "simplify", target: { kind: "feedback", questionId: "r1q1" } };
+
+function renderCard(question: Question, busy: SessionView["busy"] = null) {
+  const sent: SessionCommand[] = [];
+  render(<QuestionCard question={question} number={1} session={session} busy={busy} send={(c) => sent.push(c)} />);
+  return { user: userEvent.setup(), sent };
+}
+
+// Matches the paragraph whose text, rendered Claude text included, is exactly `text`.
+const wholeText = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === "P" && element.textContent === text;
+
+const simplerButton = () => screen.queryByRole("button", { name: "Say that again, simpler" });
+
+describe("Say that again, simpler, on feedback", () => {
+  it("is never offered on an open Question", () => {
+    renderCard(open);
+
+    expect(simplerButton()).toBeNull();
+  });
+
+  it("asks for the feedback of a closed Question to be said again", async () => {
+    const { user, sent } = renderCard(closed);
+
+    await user.click(simplerButton()!);
+
+    expect(sent).toEqual([simplifyFeedback]);
+  });
+
+  it("says it is simplifying this feedback while Claude works", () => {
+    renderCard(closed, { command: simplifyFeedback, message: "Simplifying…" });
+
+    expect(screen.getByText("⏳ Simplifying…")).toBeTruthy();
+    expect(simplerButton()).toBeNull();
+  });
+
+  it("is disabled while Claude works on something else", () => {
+    renderCard(closed, { command: { type: "simplify", target: { kind: "briefing" } }, message: "Simplifying…" });
+
+    expect(screen.queryByText("⏳ Simplifying…")).toBeNull();
+    expect((simplerButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows the simpler version in place of the button", () => {
+    renderCard({ ...closed, simplerFeedback: "The sun warms water until it floats up." });
+
+    expect(screen.getByText(wholeText("💬 The sun warms water until it floats up."))).toBeTruthy();
+    expect(simplerButton()).toBeNull();
+  });
+});

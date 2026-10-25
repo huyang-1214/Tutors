@@ -59,6 +59,10 @@ export const stepContextSchemas = {
     // The Questions the learner still has to answer, which the reply must not give away.
     openQuestions: z.array(z.object({ questionId: z.string(), question: z.string() })),
   }),
+  simplify: z.object({
+    // The text to say again in simpler words.
+    text: z.string().min(1),
+  }),
   summarize: z.object({
     // True when Grill has finished; false for the Summary so far.
     finished: z.boolean(),

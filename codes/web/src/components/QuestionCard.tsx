@@ -51,7 +51,7 @@ export function QuestionCard({
       {closed ? (
         <>
           <AnswerEcho answer={question.answer} session={session} />
-          <Feedback question={question} session={session} />
+          <Feedback question={question} session={session} busy={busy} send={send} />
         </>
       ) : running !== null ? (
         <>

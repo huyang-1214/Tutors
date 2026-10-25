@@ -97,8 +97,45 @@ describe("the Ask box", () => {
 
     const answers = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(answers).toEqual([
-      "🙋 Second?(A hint, since it's about an open question) A nudge.",
-      "🙋 First?The first answer. 📄 water, p.2",
+      "🙋 Second?(A hint, since it's about an open question) A nudge.Say that again, simpler",
+      "🙋 First?The first answer. 📄 water, p.2Say that again, simpler",
+    ]);
+  });
+});
+
+describe("Say that again, simpler, on answers", () => {
+  it("asks for the answer at its place in Grill's list, though the newest is shown first", async () => {
+    const { user, sent } = renderAsk(
+      viewWith([
+        { question: "First?", answer: "The first answer.", isHint: false },
+        { question: "Second?", answer: "The second answer.", isHint: false },
+      ]),
+    );
+
+    const [newest] = screen.getAllByRole("button", { name: "Say that again, simpler" });
+    await user.click(newest!);
+
+    expect(sent).toEqual([{ type: "simplify", target: { kind: "sideAnswer", sideQuestionIndex: 1 } }]);
+  });
+
+  it("shows the simpler version under its answer, and simplifying under the one Claude works on", () => {
+    renderAsk(
+      viewWith(
+        [
+          { question: "First?", answer: "The first answer.", isHint: false, simpler: "Put simply." },
+          { question: "Second?", answer: "The second answer.", isHint: false },
+        ],
+        {
+          command: { type: "simplify", target: { kind: "sideAnswer", sideQuestionIndex: 1 } },
+          message: "Simplifying…",
+        },
+      ),
+    );
+
+    const answers = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(answers).toEqual([
+      "🙋 Second?The second answer.⏳ Simplifying…",
+      "🙋 First?The first answer.💬 Put simply.",
     ]);
   });
 });

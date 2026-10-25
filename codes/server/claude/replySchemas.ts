@@ -60,6 +60,9 @@ export const sideQuestionReplySchema = z.object({
   newGlossaryTerms: z.array(glossaryTermSchema).optional(),
 });
 
+// wait-what's restatement, in the Session glossary's words.
+export const simplifyReplySchema = z.object({ simpler: z.string().min(1) });
+
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,

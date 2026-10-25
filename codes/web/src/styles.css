@@ -532,6 +532,11 @@ button {
   font-style: normal;
 }
 
+/* "Say that again, simpler" and the simpler version under the text it restates. */
+.simpler {
+  margin: 6px 0 0;
+}
+
 .verdict-badge {
   padding: 1px 8px;
   border-radius: 10px;

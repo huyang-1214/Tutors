@@ -168,6 +168,15 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 
+// What "Say that again, simpler" restates: the Briefing summary, a closed Question's feedback, or a Side question's
+// answer, by its place in Grill's list (oldest first).
+export const simplifyTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("briefing") }),
+  z.object({ kind: z.literal("feedback"), questionId: z.string() }),
+  z.object({ kind: z.literal("sideAnswer"), sideQuestionIndex: z.number().int().nonnegative() }),
+]);
+export type SimplifyTarget = z.infer<typeof simplifyTargetSchema>;
+
 export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("start") }),
   z.object({ type: z.literal("acceptBriefing") }),
@@ -177,6 +186,7 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("nextRound") }),
   z.object({ type: z.literal("writeSummary") }),
   z.object({ type: z.literal("sideQuestion"), question: z.string() }),
+  z.object({ type: z.literal("simplify"), target: simplifyTargetSchema }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

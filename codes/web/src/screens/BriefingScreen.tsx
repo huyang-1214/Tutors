@@ -6,6 +6,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
+import { SimplerText } from "../components/SimplerText";
 
 // A Key idea as its card shows it. `key` stays the same once the server numbers an added idea, so the card keeps its
 // place and focus; `id` is absent until then.
@@ -82,9 +83,18 @@ export function BriefingScreen({
         <ErrorBanner view={view} send={send} />
         <h2>Briefing</h2>
         {session.briefing !== undefined && (
-          <p>
-            <MathText text={session.briefing.summary} glossary={session.glossary} />
-          </p>
+          <>
+            <p>
+              <MathText text={session.briefing.summary} glossary={session.glossary} />
+            </p>
+            <SimplerText
+              simpler={session.briefing.simplerSummary}
+              target={{ kind: "briefing" }}
+              session={session}
+              busy={view.busy}
+              send={send}
+            />
+          </>
         )}
         <p className="muted">📄 {session.files.map((document) => document.name).join(", ")}</p>
 

@@ -1,12 +1,19 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
 import { isQuestionClosed } from "../../shared/grillLimits";
-import type { GrillCommand, GrillProgress, Session } from "../../shared/schemas";
+import type { GrillCommand, GrillProgress, Session, SimplifyTarget } from "../../shared/schemas";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint, type RoundPlan } from "./rules";
+import {
+  applyGrillEvent,
+  planNextRound,
+  questionToAnswer,
+  questionToHint,
+  questionToSimplify,
+  type RoundPlan,
+} from "./rules";
 
 export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
   // Claude writes the planned Round, following up on the earlier ones, and Grill moves on to it.
@@ -223,6 +230,62 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         });
         return;
       }
+
+      // "Say that again, simpler": the simpler version is kept on the text it restates.
+      case "simplify": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const session = await store.read(sessionId);
+        const { target } = command;
+        const text = textToSimplify(session, grill, target);
+        context.setBusy("Simplifying…");
+        const simplified = await tutor.simplify({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+          text,
+        });
+        let progress: GrillProgress = { ...grill, sdkSessionId: simplified.sdkSessionId };
+        switch (target.kind) {
+          // `text` is the Briefing summary.
+          case "briefing":
+            await store.write({ ...session, briefing: { summary: text, simplerSummary: simplified.simpler } });
+            break;
+          case "feedback":
+            progress = applyGrillEvent(progress, session.ideas, {
+              type: "feedbackSimplified",
+              questionId: target.questionId,
+              simpler: simplified.simpler,
+            });
+            break;
+          case "sideAnswer":
+            progress = {
+              ...progress,
+              sideQuestions: progress.sideQuestions.map((asked, index) =>
+                index === target.sideQuestionIndex ? { ...asked, simpler: simplified.simpler } : asked,
+              ),
+            };
+            break;
+        }
+        await store.writeGrill(sessionId, progress);
+        return;
+      }
     }
   };
+}
+
+// The text "Say that again, simpler" restates, or a rule error before any Claude call.
+function textToSimplify(session: Session, grill: GrillProgress, target: SimplifyTarget): string {
+  switch (target.kind) {
+    case "briefing":
+      if (session.briefing === undefined) throw new GrillRuleError("The Briefing isn't written yet.");
+      return session.briefing.summary;
+    case "feedback":
+      return questionToSimplify(grill, target.questionId).feedback;
+    case "sideAnswer": {
+      const asked = grill.sideQuestions[target.sideQuestionIndex];
+      if (asked === undefined) throw new GrillRuleError("There is no such Side question.");
+      return asked.answer;
+    }
+  }
 }

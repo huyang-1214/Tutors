@@ -189,3 +189,13 @@ describe("the Briefing's Key ideas", () => {
     ]);
   });
 });
+
+describe("the Briefing summary", () => {
+  it("can be said again, simpler", async () => {
+    const { user, sent } = renderBriefing([evaporation]);
+
+    await user.click(screen.getByRole("button", { name: "Say that again, simpler" }));
+
+    expect(sent).toEqual([{ type: "simplify", target: { kind: "briefing" } }]);
+  });
+});

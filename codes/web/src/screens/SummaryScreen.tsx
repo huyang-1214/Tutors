@@ -68,7 +68,7 @@ export function SummaryScreen({
             </button>
           </div>
         ) : (
-          <SummarySections session={session} grill={grill} summary={grill.summary} />
+          <SummarySections view={view} grill={grill} summary={grill.summary} send={send} />
         )}
       </div>
     </>
@@ -76,14 +76,17 @@ export function SummaryScreen({
 }
 
 function SummarySections({
-  session,
+  view,
   grill,
   summary,
+  send,
 }: {
-  session: Session;
+  view: SessionView;
   grill: GrillProgress;
   summary: GrillSummary;
+  send: (command: SessionCommand) => unknown;
 }): ReactElement {
+  const { session } = view;
   const glossary = session.glossary;
   const questions = grill.rounds.flatMap((round) =>
     round.questions.map((question, index) => ({ round, question, number: index + 1 })),
@@ -136,7 +139,7 @@ function SummarySections({
               <MathText text={question.text} glossary={glossary} />
             </p>
             <p className="question-answer">{answerText(question, session)}</p>
-            <Feedback question={question} session={session} />
+            <Feedback question={question} session={session} busy={view.busy} send={send} />
           </article>
         ))
       )}

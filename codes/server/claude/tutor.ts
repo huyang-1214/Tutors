@@ -23,6 +23,7 @@ import {
   gradeReplySchema,
   hintReplySchema,
   sideQuestionReplySchema,
+  simplifyReplySchema,
   summarizeReplySchema,
   type BriefReply,
   type BuildRoundReply,
@@ -97,6 +98,11 @@ export type SideQuestionAnswered = {
   sdkSessionId: string;
 };
 
+export type Simplified = {
+  simpler: string;
+  sdkSessionId: string;
+};
+
 export type Summarized = {
   // One takeaway per Key idea, in Briefing order.
   summary: GrillSummary;
@@ -117,6 +123,8 @@ export type GrillTutor = {
   answerSideQuestion(
     call: ConversationCall & { question: string; openQuestions: readonly Question[] },
   ): Promise<SideQuestionAnswered>;
+  // The text said again for a newcomer by the wait-what skill, which reads the Session glossary file.
+  simplify(call: ConversationCall & { text: string }): Promise<Simplified>;
   // The Summary of Grill's progress: written once Grill has finished, or as the Summary so far.
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
 };
@@ -358,6 +366,23 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
         sdkSessionId: conversation,
       };
+    },
+
+    // wait-what runs only when the prompt starts with its command, so nothing may come before it.
+    async simplify({ session, sessionFolder, sdkSessionId, text }) {
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "simplify",
+        context: { text },
+        prompt: `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n${text}`,
+        replySchema: simplifyReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return { simpler: reply.simpler, sdkSessionId: conversation };
     },
 
     async summarize({ session, sessionFolder, sdkSessionId, grill }) {

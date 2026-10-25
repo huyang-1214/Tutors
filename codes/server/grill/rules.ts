@@ -29,7 +29,9 @@ export type GrillEvent =
   // Claude wrote the next Hint for an open Question.
   | { type: "hintGiven"; questionId: string; hint: string }
   // The learner said "I don't know" to an open Question, and Claude explained the answer.
-  | { type: "gaveUp"; questionId: string; explanation: string; quote: NonNullable<Question["quote"]> };
+  | { type: "gaveUp"; questionId: string; explanation: string; quote: NonNullable<Question["quote"]> }
+  // Claude said a closed Question's feedback again, in simpler words.
+  | { type: "feedbackSimplified"; questionId: string; simpler: string };
 
 const maxQuestions = 5;
 // A Final round Question connects at most this many ideas.
@@ -144,6 +146,11 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
         quote: event.quote,
       });
     }
+
+    case "feedbackSimplified": {
+      const question = questionToSimplify(progress, event.questionId);
+      return { ...progress, rounds: withQuestion(progress, { ...question, simplerFeedback: event.simpler }) };
+    }
   }
 }
 
@@ -181,6 +188,16 @@ export function questionToHint(progress: GrillProgress, questionId: string): Que
   return question;
 }
 
+// The closed Question with this id, or a rule error: simplifying an open Question's feedback would fish for its answer.
+export function questionToSimplify(progress: GrillProgress, questionId: string): Question & { feedback: string } {
+  const question = questionOf(progress, questionId);
+  if (!isQuestionClosed(question)) {
+    throw new GrillRuleError("Answer that question first: only its feedback can be said again, simpler.");
+  }
+  if (question.feedback === undefined) throw new GrillRuleError("That question has no feedback to say again.");
+  return { ...question, feedback: question.feedback };
+}
+
 // The Rounds with this Question in place of the one with its id.
 function withQuestion(progress: GrillProgress, question: Question): GrillProgress["rounds"] {
   return progress.rounds.map((round) => ({
@@ -191,9 +208,14 @@ function withQuestion(progress: GrillProgress, question: Question): GrillProgres
 
 // The open Question with this id, or a rule error: only an open Question takes an Answer or a Give up.
 export function questionToAnswer(progress: GrillProgress, questionId: string): Question {
+  const question = questionOf(progress, questionId);
+  if (isQuestionClosed(question)) throw new GrillRuleError("That question is already answered.");
+  return question;
+}
+
+function questionOf(progress: GrillProgress, questionId: string): Question {
   const question = progress.rounds.flatMap((round) => round.questions).find(({ id }) => id === questionId);
   if (question === undefined) throw new GrillRuleError(`There is no question ${questionId}.`);
-  if (isQuestionClosed(question)) throw new GrillRuleError("That question is already answered.");
   return question;
 }
 

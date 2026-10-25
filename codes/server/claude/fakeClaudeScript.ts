@@ -85,6 +85,10 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             isHint: true,
           };
     }
+    case "simplify":
+      return {
+        simpler: `Fake Claude would say this again in simpler words, using your glossary: “${request.context.text}”`,
+      };
     case "summarize":
       return {
         overview: request.context.finished
