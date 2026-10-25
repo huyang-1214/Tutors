@@ -45,7 +45,7 @@
   - **UI**:
     - New `components/Dialog.tsx` (overlay, `role=dialog` named by its `h2`, Escape or an outside click cancels). `StartOverDialog` now uses it too.
     - `DeleteSessionDialog({ session, sessionsRoot, onCancel, onDeleted })` and `RestoreSessionDialog({ sessionsRoot, onClose })` call `api.ts`'s new `deleteSession`, `fetchRemovedSessions` and `restoreSession` themselves. Their jsdom tests stub `fetch`.
-    - `HomeLists` takes `onChanged` (HomePage's `reload`). It adds "↺ Restore" beside the "Recent sessions" heading and " · 🗑 delete" at the end of each row; the row literals in `HomeLists.test.tsx` changed. **For ticket 17**: "⧉ copy" goes before "🗑 delete" in the same row.
+    - `HomeLists` takes `onChanged` (HomePage's `reload`). It adds "↺ Restore" beside the "Recent sessions" heading and " · 🗑 delete" at the end of each row; the row literals in `HomeLists.test.tsx` changed. Merged with ticket 17: rows now end "· ⧉ copy · 🗑 delete".
     - `localDate` moved to `web/src/localDate.ts`.
     - My wording: a failed Delete shows the API text or "Couldn't reach the server." (the guide gives that line for Restore only). Restore rows show `updatedAt` as the date, like the home rows. "✕" has the tooltip "Close". While a request runs, the Delete and Restore buttons are disabled.
     - Restore opens the Session with `navigate(sessionPagePath(id))`. The SSE `removed` event already forgot the route and went home through ticket 14's `useSession`, so that part needed no change here.

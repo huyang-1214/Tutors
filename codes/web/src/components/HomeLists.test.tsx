@@ -63,12 +63,21 @@ describe("the home lists", () => {
     expect(screen.getByRole("heading", { name: "Recent sessions" })).toBeTruthy();
     const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood · 🗑 delete",
-      "Tides · 2026-10-23 · In progress · Grill: Briefing · 🗑 delete",
-      "Clouds · 2026-10-22 · Reading · Reading documents · 🗑 delete",
-      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood · 🗑 delete",
-      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood · 🗑 delete",
+      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood · ⧉ copy · 🗑 delete",
+      "Tides · 2026-10-23 · In progress · Grill: Briefing · ⧉ copy · 🗑 delete",
+      "Clouds · 2026-10-22 · Reading · Reading documents · ⧉ copy · 🗑 delete",
+      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood · ⧉ copy · 🗑 delete",
+      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood · ⧉ copy · 🗑 delete",
     ]);
+  });
+
+  it("opens the Copy form for a Session from its “⧉ copy”", async () => {
+    const user = userEvent.setup();
+    render(<HomeLists home={homeWith([item("Water cycle · v2", { stage: "finished" })])} />);
+
+    await user.click(screen.getByRole("button", { name: "⧉ copy" }));
+
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle%20%C2%B7%20v2");
   });
 
   it("opens a Session from its Continue item or its title", async () => {

@@ -3,7 +3,7 @@
 import { useState, type ReactElement } from "react";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
 import { localDate } from "../localDate";
-import { navigate, sessionPagePath } from "../router";
+import { copyPagePath, navigate, sessionPagePath } from "../router";
 import { DeleteSessionDialog } from "./DeleteSessionDialog";
 import { RestoreSessionDialog } from "./RestoreSessionDialog";
 
@@ -48,6 +48,10 @@ export function HomeLists({ home, onChanged = () => {} }: { home: HomeData; onCh
               <span className="muted"> · {localDate(item.updatedAt)} · </span>
               <span className="tag">{stageChip(item)}</span>
               <span className="muted"> · {progressText(item)} · </span>
+              <button type="button" className="link-button" onClick={() => navigate(copyPagePath(item.id))}>
+                ⧉ copy
+              </button>
+              <span className="muted"> · </span>
               <button type="button" className="link-button" onClick={() => setDeleting(item)}>
                 🗑 delete
               </button>

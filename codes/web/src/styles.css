@@ -992,3 +992,13 @@ button {
 .restore-folder-row .text-input {
   flex: 1;
 }
+
+/* Copy as new session: the banner over the prefilled form. */
+.copy-banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+}

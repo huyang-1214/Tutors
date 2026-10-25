@@ -302,10 +302,23 @@ export const restoreRequestSchema = z.union([
 ]);
 export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 
-// The fields of the new-Session form, sent as multipart alongside the dropped files.
+// The fields of the new-Session form, sent as multipart alongside the dropped files. A Copy also names the original
+// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps.
 export const newSessionFieldsSchema = z.object({
   name: z.string(),
   directions: z.string(),
   model: modelSchema,
   startWith: modeSchema,
+  copiedFrom: z.string().optional(),
 });
+
+// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model and Documents (by
+// name and content hash, so the form can check them like dropped files), and a free name for the copy.
+export const copyPrefillSchema = z.object({
+  copiedFrom: z.string(),
+  suggestedName: z.string(),
+  directions: z.string(),
+  model: modelSchema,
+  files: z.array(z.object({ name: z.string(), sha256: z.string() })),
+});
+export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { Model, Session, SessionCommand, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
-import { navigate } from "../router";
+import { copyPagePath, navigate } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import { ModelSelect } from "./ModelSelect";
 
@@ -10,7 +10,7 @@ import { ModelSelect } from "./ModelSelect";
 type Send = (command: SessionCommand) => Promise<unknown>;
 
 // The bar on every Session screen: "✏ Rename" by the title; on the right the screen's own buttons and "↺ Start over"
-// (passed in by the screens), then the model select and the theme toggle. Copy arrives with its ticket.
+// (passed in by the screens), "⧉ Copy as new session", then the model select and the theme toggle.
 export function SessionTopBar({
   session,
   busy,
@@ -50,6 +50,9 @@ export function SessionTopBar({
       </RenameTitle>
       <div className="top-bar-actions">
         {children}
+        <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id))}>
+          ⧉ Copy as new session
+        </button>
         <ModelSelect value={chosen ?? session.model} onChange={(model) => void switchModel(model)} />
         <button
           type="button"

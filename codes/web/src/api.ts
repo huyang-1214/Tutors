@@ -2,12 +2,14 @@
 import type { z } from "zod";
 import {
   apiErrorSchema,
+  copyPrefillSchema,
   documentChecksSchema,
   homeDataSchema,
   pickedFolderSchema,
   removedSessionsSchema,
   sessionsFoldersSchema,
   sessionViewSchema,
+  type CopyPrefill,
   type DocumentCheck,
   type DocumentCheckRequest,
   type DocumentView,
@@ -85,6 +87,11 @@ export function restoreSession(restore: RestoreRequest): Promise<SessionView> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(restore),
   });
+}
+
+// What the new-Session form is filled with to copy this Session.
+export function fetchCopyPrefill(sessionId: string): Promise<CopyPrefill> {
+  return request(`${sessionPath(sessionId)}/copy-prefill`, copyPrefillSchema);
 }
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {

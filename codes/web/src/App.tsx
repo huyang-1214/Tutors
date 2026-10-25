@@ -15,7 +15,8 @@ export function App(): ReactElement {
         {route.page === "session" ? (
           <SessionPage key={route.sessionId} sessionId={route.sessionId} />
         ) : (
-          <HomePage key="grill-new" />
+          // A new key per copied Session, so the form starts over from that Session's prefill.
+          <HomePage key={`grill-${route.copyFrom ?? "new"}`} copyFrom={route.copyFrom} />
         )}
       </main>
     </div>
