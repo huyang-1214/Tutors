@@ -19,6 +19,8 @@
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
+  /* Native scrollbars and form controls follow the theme. */
+  color-scheme: light;
 }
 
 .app.dark {
@@ -32,6 +34,13 @@
   --part: #ffd43b;
   --bad: #ff6b6b;
   --soft: #2d2218;
+
+  color-scheme: dark;
+}
+
+/* The page's own scrollbar belongs to the root element, so it follows the theme from there. */
+:root:has(.app.dark) {
+  color-scheme: dark;
 }
 
 body {
@@ -246,16 +255,30 @@ button {
   padding: 6px 24px;
 }
 
+/* Every control keeps its label on one line. When the bar runs out of room, the actions move to a second row
+   together, and a title too long for the bar is cut with an ellipsis. */
 .session-top-bar {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   padding: 12px 24px;
+  white-space: nowrap;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 
+/* A dialog opened from the bar wraps its text as usual. */
+.session-top-bar .overlay {
+  white-space: normal;
+}
+
 .session-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 
@@ -354,11 +377,19 @@ button {
   margin-left: auto;
 }
 
-/* The top bar is 53px high; each column scrolls on its own. */
+/* A Round fills the window below the top bar, however many rows the bar takes; each column scrolls on its own. */
+.app-content:has(> .round-screen) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
 .round-screen {
   display: grid;
+  flex: 1;
   grid-template-columns: 1fr 300px;
-  height: calc(100vh - 53px);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
 }
 
 .round-screen.panel-hidden {
