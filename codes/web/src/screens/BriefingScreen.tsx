@@ -78,7 +78,7 @@ export function BriefingScreen({
   const namedCount = cards.filter(hasTitle).length;
   return (
     <>
-      <SessionTopBar session={session} subtitle="Briefing" />
+      <SessionTopBar view={view} send={send} subtitle="Briefing" />
       <div className="briefing">
         <ErrorBanner view={view} send={send} />
         <h2>Briefing</h2>

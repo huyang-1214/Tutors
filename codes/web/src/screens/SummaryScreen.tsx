@@ -28,17 +28,16 @@ export function SummaryScreen({
 }: {
   view: SessionView;
   grill: GrillProgress;
-  send: (command: SessionCommand) => unknown;
+  send: (command: SessionCommand) => Promise<SessionView | null>;
   // Only for the Summary so far: back to the Round.
   onBack?: () => void;
 }): ReactElement {
-  const { session } = view;
   const finished = grill.stage === "finished";
   const heading = finished ? "🎉 Finished" : "📝 Summary so far";
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
-      <SessionTopBar session={session} subtitle={heading} />
+      <SessionTopBar view={view} send={send} subtitle={heading} />
       <div className="summary">
         <ErrorBanner view={view} send={send} />
         <h2>{heading}</h2>

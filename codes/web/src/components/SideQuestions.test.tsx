@@ -103,6 +103,67 @@ describe("the Ask box", () => {
   });
 });
 
+describe("Clear and Compact", () => {
+  const two: GrillProgress["sideQuestions"] = [
+    { question: "First?", answer: "The first answer.", isHint: false },
+    { question: "Second?", answer: "The second answer.", isHint: false },
+  ];
+  const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+
+  it("clears every answer only once the learner confirms how many go", async () => {
+    const { user, sent } = renderAsk(viewWith(two));
+
+    await user.click(button("🧹 Clear"));
+    expect(screen.getByText("Clear 2 answers?")).toBeTruthy();
+    expect(sent).toEqual([]);
+    await user.click(button("Clear"));
+
+    expect(sent).toEqual([{ type: "clearSideQuestions" }]);
+    expect(screen.queryByText("Clear 2 answers?")).toBeNull();
+  });
+
+  it("keeps the answers when the learner cancels", async () => {
+    const { user, sent } = renderAsk(viewWith(two));
+
+    await user.click(button("🧹 Clear"));
+    await user.click(button("Cancel"));
+
+    expect(sent).toEqual([]);
+    expect(screen.queryByText("Clear 2 answers?")).toBeNull();
+    expect(button("🧹 Clear").title).toBe(
+      "Remove every answer from this panel. Claude's memory of them stays; Compact shrinks that.",
+    );
+  });
+
+  it("offers Clear only when there are answers, and neither while Claude is busy", () => {
+    renderAsk(viewWith([]));
+    expect(button("🧹 Clear").disabled).toBe(true);
+    expect(button("🗜 Compact").disabled).toBe(false);
+    cleanup();
+
+    renderAsk(viewWith(two, { command: { type: "sideQuestion", question: "Why?" }, message: "Asking Claude…" }));
+    expect(button("🧹 Clear").disabled).toBe(true);
+    expect(button("🗜 Compact").disabled).toBe(true);
+  });
+
+  it("compacts Grill's conversation and says so meanwhile", async () => {
+    const { user, sent } = renderAsk(viewWith(two));
+    await user.click(button("🗜 Compact"));
+    expect(sent).toEqual([{ type: "compact" }]);
+    cleanup();
+
+    renderAsk(viewWith(two, { command: { type: "compact" }, message: "Compacting Claude's memory of this Grill…" }));
+    expect(screen.getByText("⏳ Compacting Claude's memory…")).toBeTruthy();
+  });
+
+  it("offers no Compact before Grill has a Claude conversation", () => {
+    const view = viewWith([]);
+    renderAsk({ ...view, grill: { ...view.grill!, sdkSessionId: undefined } });
+
+    expect(button("🗜 Compact").disabled).toBe(true);
+  });
+});
+
 describe("Say that again, simpler, on answers", () => {
   it("asks for the answer at its place in Grill's list, though the newest is shown first", async () => {
     const { user, sent } = renderAsk(

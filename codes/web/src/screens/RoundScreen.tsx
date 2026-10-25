@@ -38,7 +38,7 @@ export function RoundScreen({
   const finalNext = understood === session.ideas.length;
   return (
     <>
-      <SessionTopBar session={session} subtitle={round === undefined ? "Grill" : `Round ${round.number}`}>
+      <SessionTopBar view={view} send={send} subtitle={round === undefined ? "Grill" : `Round ${round.number}`}>
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
           💡 Key ideas {understoodOfAll} {panelShown ? "▾" : "▸"}
         </button>
