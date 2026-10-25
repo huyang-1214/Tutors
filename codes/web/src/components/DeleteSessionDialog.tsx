@@ -16,7 +16,7 @@ export function DeleteSessionDialog({
   onCancel: () => void;
   onDeleted: () => void;
 }): ReactElement {
-  const { home } = useStrings();
+  const { home, shell } = useStrings();
   const strings = home.delete;
   const [deleteFolder, setDeleteFolder] = useState(false);
   const [working, setWorking] = useState(false);
@@ -58,7 +58,7 @@ export function DeleteSessionDialog({
       {problem !== null && <div className="problem">{problem}</div>}
       <div className="dialog-actions">
         <button type="button" className="link-button" autoFocus onClick={onCancel}>
-          {strings.cancel}
+          {shell.cancel}
         </button>
         <button type="button" className="danger-button" disabled={working} onClick={() => void confirm()}>
           {deleteFolder ? strings.deleteFolderButton : strings.removeButton}

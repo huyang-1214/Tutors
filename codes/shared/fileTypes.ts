@@ -33,12 +33,14 @@ export const documentTypes = Object.keys(documentTypeInfo) as DocumentType[];
 
 export const acceptedExtensions: string[] = documentTypes.flatMap((type) => documentTypeInfo[type].extensions);
 
-const labels = documentTypes.map((type) => type.toUpperCase());
+// "PDF", "DOCX"…, in the same order.
+export const documentTypeLabels: string[] = documentTypes.map((type) => type.toUpperCase());
 
 // "PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT, MD", as the drop box lists them.
-export const documentTypeList = labels.join(", ");
+export const documentTypeList = documentTypeLabels.join(", ");
 
-export const unsupportedTypeProblem = `only ${labels.slice(0, -1).join(", ")} and ${labels.at(-1)} files are supported`;
+// The server's own (English) reason a file is refused; the form shows `home.form.unsupported` in the Language.
+export const unsupportedTypeProblem = `only ${documentTypeLabels.slice(0, -1).join(", ")} and ${documentTypeLabels.at(-1)} files are supported`;
 
 export function documentTypeOf(fileName: string): DocumentType | null {
   const lower = fileName.toLowerCase();

@@ -1,10 +1,7 @@
 // The home pages' and Session management's own text: the heroes, the new-Session form, the lists, the Sessions
 // folder bar, Delete and Restore, and the Session name rules' messages.
-import { documentTypeList } from "../fileTypes";
+import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
-
-// "PDF", "DOCX"…, as the drop box lists them.
-const documentTypeLabels = documentTypeList.split(", ");
 
 const en = {
   // The Session name rules' messages, shown live in the new-Session form and sent by the server.
@@ -42,8 +39,7 @@ const en = {
     releaseToAdd: "Release to add",
     browse: (types: string): string => `or click to browse · ${types}`,
     chooseDocuments: "Choose documents",
-    unsupported: (fileName: string): string =>
-      `${fileName}: only ${documentTypeLabels.slice(0, -1).join(", ")} and ${documentTypeLabels.at(-1)} files are supported`,
+    unsupported: (fileName: string): string => `${fileName}: ${unsupportedTypeProblem}`,
     emptyFile: "This file is empty.",
     unreadableFile: "Couldn't read this file.",
     sameContent: (fileName: string, sameAs: string): string =>
@@ -95,11 +91,9 @@ const en = {
 
   restore: {
     title: "↺ Restore a session",
-    close: "Close",
     // Around the Sessions folder's path.
     foldersBefore: "Session folders in ",
     foldersAfter: " that aren't in the list:",
-    loading: "Loading…",
     listFailed: "Couldn't list the removed sessions.",
     none: "None. Deleted folders can't be restored.",
     understood: (understood: number, count: number): string => `${understood}/${count} understood`,
@@ -122,7 +116,6 @@ const en = {
       " and every file in it (copied documents, converted files, answers, summary) plus its Claude conversation. ",
     cantUndo: "This can't be undone.",
     originalsSafe: "Your original files and the conversion cache are never touched.",
-    cancel: "Cancel",
     deleteFolderButton: "🗑 Delete folder and session",
     removeButton: "Remove from list",
   },
@@ -136,7 +129,6 @@ const en = {
     pathPlaceholder: "D:\\Study\\Sessions",
     browse: "📂 Browse…",
     addAndOpen: "Add and open",
-    cancel: "Cancel",
   },
 };
 
@@ -218,10 +210,8 @@ const zh: HomeStrings = {
 
   restore: {
     title: "↺ 恢复会话",
-    close: "关闭",
     foldersBefore: "",
     foldersAfter: " 中不在列表里的会话文件夹：",
-    loading: "加载中…",
     listFailed: "无法列出已移除的会话。",
     none: "没有。已删除的文件夹无法恢复。",
     understood: (understood, count) => `已理解 ${understood}/${count}`,
@@ -242,7 +232,6 @@ const zh: HomeStrings = {
     deleteFolderDetail: "及其中的所有文件（复制的文档、转换后的文件、回答、总结），以及它的 Claude 对话。",
     cantUndo: "此操作无法撤销。",
     originalsSafe: "你的原始文件和转换缓存都不会受影响。",
-    cancel: "取消",
     deleteFolderButton: "🗑 删除文件夹和会话",
     removeButton: "从列表中移除",
   },
@@ -256,7 +245,6 @@ const zh: HomeStrings = {
     pathPlaceholder: "D:\\Study\\Sessions",
     browse: "📂 浏览…",
     addAndOpen: "添加并打开",
-    cancel: "取消",
   },
 };
 

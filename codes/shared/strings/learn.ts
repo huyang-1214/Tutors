@@ -2,14 +2,7 @@
 import type { Language } from "../schemas";
 
 const en = {
-  // The Learn Session page, before Learn is past its start.
-  loading: "Loading…",
-  readFailed: (message: string): string => `Claude couldn't read the documents: ${message}`,
-  retry: "Retry",
-  readingDocuments: "Reading documents…",
-  readingTime: " (usually 20–30 seconds)",
   // The LearnScreen.
-  subtitle: "Learn",
   ideasDone: (done: number, total: number): string => `Key ideas ${done}/${total} done`,
   noLessonYet: "No lesson yet",
   lessonDone: "Lesson done",
@@ -29,7 +22,6 @@ const en = {
   addToLessonTitle: (title: string): string =>
     `Rewrite “${title}” with this answer worked in and marked. Its quiz is written anew, so its answers reset.`,
   addAsNote: "📌 Add as note",
-  glossaryHeading: "Glossary",
   // The finished card.
   finishedHeading: "🎉 Learn finished",
   finishedText: "Every lesson and review lesson is done. They stay here to revisit, with the reference sheets.",
@@ -50,7 +42,6 @@ const en = {
     regenerateTitle: "Write this lesson again from the documents, following your Notes for Claude",
     regenerateConfirm: "Write this lesson again in a fresh conversation, with your notes? Its quiz answers reset.",
     regenerateConfirmButton: "↻ Regenerate",
-    cancel: "Cancel",
   },
   quiz: {
     heading: "Quiz",
@@ -74,18 +65,10 @@ const en = {
     editorLabel: "Note for Claude",
     placeholder: 'e.g. "Slide 7 says the weight is 0.3, not 0.5."',
     appliesTo: "Applies to",
-    cancel: "Cancel",
-    save: "Save",
   },
 };
 
 const zh: LearnStrings = {
-  loading: "加载中…",
-  readFailed: (message) => `Claude 没能读取文档：${message}`,
-  retry: "重试",
-  readingDocuments: "正在阅读文档…",
-  readingTime: "（通常需要 20–30 秒）",
-  subtitle: "学习",
   ideasDone: (done, total) => `关键概念 ${done}/${total} 已完成`,
   noLessonYet: "还没有课",
   lessonDone: "本课已完成",
@@ -103,7 +86,6 @@ const zh: LearnStrings = {
   addToLesson: "📘 加入这一课",
   addToLessonTitle: (title) => `把这个回答融入“${title}”并加以标注，重写这一课。测验会重新出题，已作答的答案将清空。`,
   addAsNote: "📌 添加为备注",
-  glossaryHeading: "术语表",
   finishedHeading: "🎉 学习完成",
   finishedText: "所有课和复习课都已完成。它们和参考表都会留在这里，随时可以回看。",
   lessonPageLink: "页面",
@@ -121,7 +103,6 @@ const zh: LearnStrings = {
     regenerateTitle: "按照你给 Claude 的备注，根据文档重写这一课",
     regenerateConfirm: "在新的对话中按你的备注重写这一课？测验答案将清空。",
     regenerateConfirmButton: "↻ 重新生成",
-    cancel: "取消",
   },
   quiz: {
     heading: "测验",
@@ -144,8 +125,6 @@ const zh: LearnStrings = {
     editorLabel: "给 Claude 的备注",
     placeholder: "例如：“第 7 张幻灯片写的权重是 0.3，不是 0.5。”",
     appliesTo: "适用于",
-    cancel: "取消",
-    save: "保存",
   },
 };
 

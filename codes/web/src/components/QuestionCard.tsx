@@ -23,7 +23,7 @@ export function QuestionCard({
   busy: SessionView["busy"];
   send: LiveSession["send"];
 }): ReactElement {
-  const strings = useStrings().grill;
+  const { grill: strings, labels } = useStrings();
   const [answer, setAnswer] = useState("");
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
@@ -46,7 +46,7 @@ export function QuestionCard({
       </p>
       <p className="question-ideas muted">
         {strings.ideasLabel(ideas.length)}
-        <MathText text={ideas.join(strings.ideaSeparator)} glossary={session.glossary} />
+        <MathText text={ideas.join(labels.ideaSeparator)} glossary={session.glossary} />
       </p>
       {question.hints.map((hint, index) => (
         <p key={index} className="question-hint">

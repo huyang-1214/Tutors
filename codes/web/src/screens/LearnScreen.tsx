@@ -58,7 +58,7 @@ export function LearnScreen({
   send: LiveSession["send"];
   ideaId?: string;
 }): ReactElement {
-  const { learn: strings, labels } = useStrings();
+  const { learn: strings, labels, shell } = useStrings();
   const { session } = view;
   const busy = view.busy !== null;
   const active = learn.stage === "active";
@@ -117,7 +117,7 @@ export function LearnScreen({
         mode="learn"
         session={session}
         busy={view.busy}
-        subtitle={lesson?.content.title ?? strings.subtitle}
+        subtitle={lesson?.content.title ?? shell.modeNames.learn}
         send={send}
         startOver={<StartOverButton mode="learn" view={view} send={send} />}
       />
@@ -273,7 +273,7 @@ export function LearnScreen({
             />
           </div>
           <div className="learn-glossary">
-            <h3>{strings.glossaryHeading}</h3>
+            <h3>{shell.glossary.heading}</h3>
             <GlossaryList glossary={session.glossary} editable={{ busy, send }} />
           </div>
         </aside>

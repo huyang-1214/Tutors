@@ -107,7 +107,8 @@ function NoteEditor({
   send: LiveSession["send"];
   onDone: () => void;
 }): ReactElement {
-  const strings = useStrings().learn.notes;
+  const { learn, shell } = useStrings();
+  const strings = learn.notes;
   const [text, setText] = useState(draft.text);
   const [ideaId, setIdeaId] = useState(draft.ideaId ?? "");
   const pinned = ideaId === "" ? {} : { ideaId };
@@ -143,7 +144,7 @@ function NoteEditor({
       </label>
       <div className="question-actions">
         <button type="button" className="link-button" onClick={onDone}>
-          {strings.cancel}
+          {shell.cancel}
         </button>
         <button
           type="button"
@@ -151,7 +152,7 @@ function NoteEditor({
           disabled={busy !== null || text.trim() === ""}
           onClick={() => void save()}
         >
-          {strings.save}
+          {shell.save}
         </button>
       </div>
     </div>

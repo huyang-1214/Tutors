@@ -29,7 +29,7 @@ export function SummaryScreen({
   // Only for the Summary so far: back to the Round.
   onBack?: () => void;
 }): ReactElement {
-  const strings = useStrings().grill;
+  const { grill: strings, shell } = useStrings();
   const finished = grill.stage === "finished";
   const heading = finished ? strings.finished : strings.summarySoFar;
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
@@ -57,7 +57,7 @@ export function SummaryScreen({
                 className="link-button"
                 onClick={() => navigate(copyPagePath(view.session.id, "grill"))}
               >
-                {strings.copyAsNewSession}
+                {shell.copyAsNewSession}
               </button>
               <button type="button" className="link-button" onClick={() => navigate(homePath("grill"))}>
                 {strings.backToGrillHome}
@@ -97,7 +97,7 @@ function SummarySections({
   summary: GrillSummary;
   send: LiveSession["send"];
 }): ReactElement {
-  const { grill: strings, labels } = useStrings();
+  const { grill: strings, labels, shell } = useStrings();
   const { session } = view;
   const glossary = session.glossary;
   const questions = grill.rounds.flatMap((round) =>
@@ -107,7 +107,7 @@ function SummarySections({
   return (
     <>
       <h3>{strings.directionsHeading}</h3>
-      <p>{session.directions.trim() === "" ? strings.noDirections : session.directions}</p>
+      <p>{session.directions.trim() === "" ? shell.noDirections : session.directions}</p>
 
       <h3>{strings.overviewHeading}</h3>
       <p>
@@ -154,7 +154,7 @@ function SummarySections({
         ))
       )}
 
-      <h3>{strings.glossaryHeading}</h3>
+      <h3>{shell.glossary.heading}</h3>
       <GlossaryList glossary={glossary} />
 
       <h3>{strings.historyHeading}</h3>
@@ -197,7 +197,7 @@ function SummarySections({
               🙋 <MathText text={question} glossary={glossary} />
             </p>
             <p>
-              {isHint === true && strings.sideQuestionWasHint}
+              {isHint === true && shell.sideQuestions.hint}
               <MathText text={answer} glossary={glossary} />
             </p>
             {location !== undefined && <SourceLink session={session} location={location} />}

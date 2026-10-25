@@ -1,24 +1,20 @@
 // The text the server writes for the learner: busy messages, the Summary file, and the saved Lesson pages' and
 // reference sheets' fixed headings and footer.
-import type { LocationWords } from "../locations";
+import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation } from "../schemas";
+import { labelStrings } from "./labels";
 
-// The Summary file's own location words, as it has always written them: `page 3`, and a heading without `§`.
-const englishLocationWords: LocationWords = {
-  page: (page) => `page ${page}`,
-  slide: (slide) => `slide ${slide}`,
-  sheet: (sheet) => `sheet ${sheet}`,
-  heading: (heading) => heading,
-  separator: ", ",
-};
-
-const chineseLocationWords: LocationWords = {
-  page: (page) => `第 ${page} 页`,
-  slide: (slide) => `第 ${slide} 张幻灯片`,
-  sheet: (sheet) => `工作表 ${sheet}`,
-  heading: (heading) => heading,
-  separator: "，",
-};
+// A source location as the Summary file gives it, in the shared labels' words but, as it has always written them, with
+// the file's full name and a heading without `§`; English says `page 3`: `water.pdf, page 3`.
+const summaryLocation = {
+  en: locationLabelIn({
+    ...labelStrings.en.locationWords,
+    file: (file) => file,
+    page: (page) => `page ${page}`,
+    heading: (heading) => heading,
+  }),
+  zh: locationLabelIn({ ...labelStrings.zh.locationWords, file: (file) => file, heading: (heading) => heading }),
+} satisfies Record<Language, unknown>;
 
 const en = {
   // What Claude is doing, shown while a command runs.
@@ -51,7 +47,7 @@ const en = {
     question: (text: string): string => `**Question:** ${text}`,
     yourAnswer: (text: string): string => `**Your answer:** ${text}`,
     correction: (text: string): string => `**Correction:** ${text}`,
-    source: (location: SourceLocation): string => `_Source_: ${summaryLocation(englishLocationWords)(location)}`,
+    source: (location: SourceLocation): string => `_Source_: ${summaryLocation.en(location)}`,
     noTerms: "No terms yet.",
     term: (term: string): string => `**${term}**:`,
     noRounds: "No rounds yet.",
@@ -72,8 +68,6 @@ const en = {
     lessonNumber: (number: number): string => `Lesson ${number}`,
     reviewLessonHeading: (number: number, title: string): string => `Review lesson ${number}: ${title}`,
   },
-  // Between the titles of the ideas a Question or a Review lesson's section is on.
-  ideaSeparator: ", ",
 };
 
 const zh: ServerStrings = {
@@ -102,7 +96,7 @@ const zh: ServerStrings = {
     question: (text) => `**问题：** ${text}`,
     yourAnswer: (text) => `**你的回答：** ${text}`,
     correction: (text) => `**纠正：** ${text}`,
-    source: (location) => `_来源_：${summaryLocation(chineseLocationWords)(location)}`,
+    source: (location) => `_来源_：${summaryLocation.zh(location)}`,
     noTerms: "还没有术语。",
     term: (term) => `**${term}**：`,
     noRounds: "还没有轮次。",
@@ -117,20 +111,7 @@ const zh: ServerStrings = {
     lessonNumber: (number) => `第 ${number} 课`,
     reviewLessonHeading: (number, title) => `复习课 ${number}：${title}`,
   },
-  ideaSeparator: "、",
 };
 
 export type ServerStrings = typeof en;
 export const serverStrings: Record<Language, ServerStrings> = { en, zh };
-
-// A source location as the Summary file gives it: the file's full name, then where in it (`water.pdf, page 3`).
-function summaryLocation(words: LocationWords): (location: SourceLocation) => string {
-  return ({ file, page, slide, sheet, heading }) => {
-    const parts = [file];
-    if (page !== undefined) parts.push(words.page(page));
-    if (slide !== undefined) parts.push(words.slide(slide));
-    if (sheet !== undefined) parts.push(words.sheet(sheet));
-    if (heading !== undefined) parts.push(words.heading(heading));
-    return parts.join(words.separator);
-  };
-}

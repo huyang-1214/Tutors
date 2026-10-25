@@ -27,7 +27,8 @@ export function LessonView({
   busy: boolean;
   send: LiveSession["send"];
 }): ReactElement {
-  const strings = useStrings().learn.lesson;
+  const { learn: learnText, labels } = useStrings();
+  const lessonText = learnText.lesson;
   const quizLocked = busy || learn.stage !== "active";
   const { content } = lesson;
   const { glossary } = session;
@@ -39,7 +40,7 @@ export function LessonView({
     <article className="lesson">
       {buildsOn.length > 0 && (
         <p className="muted lesson-builds-on">
-          {strings.buildsOn}
+          {lessonText.buildsOn}
           {buildsOn.map((idea) => (
             // No glossary tooltips: a tooltip can't sit inside a button.
             <button key={idea.id} type="button" className="link-button" onClick={() => onOpenIdea(idea.id)}>
@@ -56,15 +57,15 @@ export function LessonView({
         <section key={index} className="lesson-section">
           <h3>
             <MathText text={section.heading} glossary={glossary} />
-            {section.addedFromQuestion === true && <span className="added-pill">{strings.addedPill}</span>}
+            {section.addedFromQuestion === true && <span className="added-pill">{lessonText.addedPill}</span>}
           </h3>
           {section.ideaIds !== undefined && (
             <p className="muted lesson-connects">
-              {strings.connects}
+              {lessonText.connects}
               <MathText
                 text={section.ideaIds
                   .map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)
-                  .join(", ")}
+                  .join(labels.ideaSeparator)}
               />
             </p>
           )}
@@ -77,7 +78,7 @@ export function LessonView({
         </section>
       ))}
       <section className="lesson-section">
-        <h3>{strings.example}</h3>
+        <h3>{lessonText.example}</h3>
         <MathText text={content.example.text} glossary={glossary} isBlock />
         {content.example.source !== undefined && (
           <div className="lesson-sources">
@@ -86,7 +87,7 @@ export function LessonView({
         )}
       </section>
       <section className="lesson-section">
-        <h3>{strings.recap}</h3>
+        <h3>{lessonText.recap}</h3>
         <ul>
           {content.recap.map((line, index) => (
             <li key={index}>
@@ -97,13 +98,13 @@ export function LessonView({
       </section>
       <Quiz key={lesson.number} lesson={lesson} glossary={glossary} locked={quizLocked} send={send} />
       <footer className="lesson-footer muted">
-        {strings.askOnTheRight} ·{" "}
+        {lessonText.askOnTheRight} ·{" "}
         <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
-          {strings.openAsPage}
+          {lessonText.openAsPage}
         </a>{" "}
         ·{" "}
         <button type="button" className="link-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
-          {strings.grillMeOnThis}
+          {lessonText.grillMeOnThis}
         </button>
         {learn.stage === "active" && <Regenerate lesson={lesson} busy={busy} send={send} />}
       </footer>
@@ -122,7 +123,8 @@ function Regenerate({
   busy: boolean;
   send: LiveSession["send"];
 }): ReactElement {
-  const strings = useStrings().learn.lesson;
+  const { learn: learnText, shell } = useStrings();
+  const lessonText = learnText.lesson;
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
@@ -131,11 +133,11 @@ function Regenerate({
         <button
           type="button"
           className="link-button"
-          title={strings.regenerateTitle}
+          title={lessonText.regenerateTitle}
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
-          {strings.regenerate}
+          {lessonText.regenerate}
         </button>
       </>
     );
@@ -143,7 +145,7 @@ function Regenerate({
   return (
     <span className="lesson-regenerate-confirm">
       {" · "}
-      {strings.regenerateConfirm}{" "}
+      {lessonText.regenerateConfirm}{" "}
       <button
         type="button"
         className="danger-button"
@@ -153,10 +155,10 @@ function Regenerate({
           void send({ type: "regenerateLesson", lessonNumber: lesson.number });
         }}
       >
-        {strings.regenerateConfirmButton}
+        {lessonText.regenerateConfirmButton}
       </button>{" "}
       <button type="button" className="link-button" onClick={() => setConfirming(false)}>
-        {strings.cancel}
+        {shell.cancel}
       </button>
     </span>
   );

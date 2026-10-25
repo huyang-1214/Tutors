@@ -32,8 +32,8 @@ export function renderLearnFiles(session: Session, learn: LearnProgress, languag
 // fixed headings are the Learn screen's, so the page matches the app.
 export function renderLessonPage(session: Session, learn: LearnProgress, lesson: Lesson, language: Language): string {
   const { content } = lesson;
-  const { labels, learn: screen, server } = stringsFor(language);
-  const strings = server.learnPages;
+  const { labels, learn: learnText, server } = stringsFor(language);
+  const pagesText = server.learnPages;
   const { block, inline, plain } = renderers(session);
   const sources = (locations: readonly SourceLocation[]) =>
     locations.length === 0
@@ -51,7 +51,7 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
   const connects = (ideaIds: readonly string[] | undefined) =>
     ideaIds === undefined
       ? ""
-      : `<p class="connects">${escapeHtml(screen.lesson.connects)}${ideaIds.map((ideaId) => plain(session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)).join(server.ideaSeparator)}</p>`;
+      : `<p class="connects">${escapeHtml(learnText.lesson.connects)}${ideaIds.map((ideaId) => plain(session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)).join(labels.ideaSeparator)}</p>`;
   const sheets = writtenReferenceSheets(learn).map(
     ({ path, from }) => `<a href="../${path}">${escapeHtml(labels.referenceSheetTitles[from])}</a>`,
   );
@@ -59,27 +59,27 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
   const body = [
     buildsOn.length === 0
       ? ""
-      : `<p class="builds-on">${escapeHtml(screen.lesson.buildsOn)}${buildsOn.join(" · ")}</p>`,
+      : `<p class="builds-on">${escapeHtml(learnText.lesson.buildsOn)}${buildsOn.join(" · ")}</p>`,
     `<h1>${inline(content.title)}</h1>`,
     `<div class="why">${block(content.whyItMatters)}</div>`,
     ...content.sections.map(
       (section) =>
-        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ` <span class="added">${escapeHtml(screen.lesson.addedPill)}</span>` : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
+        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ` <span class="added">${escapeHtml(learnText.lesson.addedPill)}</span>` : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
     ),
-    `<section><h2>${escapeHtml(screen.lesson.example)}</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
-    `<section><h2>${escapeHtml(screen.lesson.recap)}</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,
-    `<section class="quiz"><h2>${escapeHtml(screen.quiz.heading)}</h2><ol>${lesson.quiz
+    `<section><h2>${escapeHtml(learnText.lesson.example)}</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
+    `<section><h2>${escapeHtml(learnText.lesson.recap)}</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,
+    `<section class="quiz"><h2>${escapeHtml(learnText.quiz.heading)}</h2><ol>${lesson.quiz
       .map(
         (question) =>
-          `<li><p>${inline(question.question)}${question.kind === "multiple" ? escapeHtml(screen.quiz.selectAll) : ""}</p>` +
+          `<li><p>${inline(question.question)}${question.kind === "multiple" ? escapeHtml(learnText.quiz.selectAll) : ""}</p>` +
           `<ul class="choices">${question.choices.map((choice) => `<li>${inline(choice)}</li>`).join("")}</ul>` +
-          `<details><summary>${strings.showAnswer}</summary>` +
+          `<details><summary>${pagesText.showAnswer}</summary>` +
           `<p class="answer">${question.correctIndexes.map((index) => `<strong>${inline(question.choices[index] ?? "")}</strong>`).join("; ")}</p>` +
           `${block(question.explanation)}</details></li>`,
       )
       .join("")}</ol></section>`,
-    sheets.length === 0 ? "" : `<p class="sheets">${strings.reference}${sheets.join(" · ")}</p>`,
-    `<footer>${escapeHtml(session.title)} · ${strings.lessonNumber(lesson.number)} · Learn &amp; Grill</footer>`,
+    sheets.length === 0 ? "" : `<p class="sheets">${pagesText.reference}${sheets.join(" · ")}</p>`,
+    `<footer>${escapeHtml(session.title)} · ${pagesText.lessonNumber(lesson.number)} · Learn &amp; Grill</footer>`,
   ].join("\n");
 
   return page(`${escapeHtml(content.title)} · ${escapeHtml(session.title)}`, "lesson", body, language);

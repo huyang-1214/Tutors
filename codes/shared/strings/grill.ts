@@ -3,8 +3,6 @@ import type { Language } from "../schemas";
 
 const en = {
   // RoundScreen
-  // The top bar's subtitle before the first Round.
-  grillSubtitle: "Grill",
   round: (number: number): string => `Round ${number}`,
   finalRoundTag: "Final round",
   finalRoundRule:
@@ -17,15 +15,12 @@ const en = {
   keyIdeasToggle: (understood: number, total: number): string => `💡 Key ideas ${understood}/${total}`,
   keyIdeasUnderstood: (understood: number, total: number): string => `Key ideas ${understood}/${total} understood`,
   lessonDone: "📘 lesson done",
-  glossaryHeading: "Glossary",
 
   // QuestionCard
   questionNumber: (number: number): string => `Q${number}`,
   // Labels followed at once by Claude's text carry their own space, as Chinese wants none.
   ideasLabel: (count: number): string => (count === 1 ? "Idea: " : "Ideas: "),
   hintLabel: (number: number): string => `💡 Hint ${number}: `,
-  // Between the idea titles of a Question testing several.
-  ideaSeparator: ", ",
   answerPlaceholder: "Your answer, in your own words…",
   answerLabel: (number: number): string => `Your answer to Q${number}`,
   hintButton: (left: number): string => `Hint (${left} left)`,
@@ -45,13 +40,11 @@ const en = {
   // SummaryScreen
   finished: "🎉 Finished",
   newSession: "＋ New session",
-  copyAsNewSession: "⧉ Copy as new session",
   backToGrillHome: "← Back to Grill home",
   backToQuestions: "← Back to questions",
   summaryMissing: "The summary isn't written yet.",
   writeSummaryNow: "Write it now",
   directionsHeading: "Directions",
-  noDirections: "(none)",
   overviewHeading: "Overview",
   keyIdeasHeading: "Key ideas",
   mistakesHeading: "Mistakes and corrections",
@@ -64,12 +57,9 @@ const en = {
     `Round ${round}${final ? " · Final round" : ""} · ${questions} question${questions === 1 ? "" : "s"}`,
   hintsUsed: (count: number): string => ` · ${count} hint${count === 1 ? "" : "s"}`,
   notAnsweredYet: "— not answered yet —",
-  // Before the answer to a Side question about an open Question; Claude's answer follows at once.
-  sideQuestionWasHint: "(A hint, since it's about an open question) ",
 };
 
 const zh: GrillStrings = {
-  grillSubtitle: "考问",
   round: (number) => `第 ${number} 轮`,
   finalRoundTag: "最终轮",
   finalRoundRule: "每道题都把几个关键概念联系起来，难度为考问级。每道题都不用提示并全部答对，才算通过。",
@@ -80,12 +70,10 @@ const zh: GrillStrings = {
   keyIdeasToggle: (understood, total) => `💡 关键概念 ${understood}/${total}`,
   keyIdeasUnderstood: (understood, total) => `已理解 ${understood}/${total} 个关键概念`,
   lessonDone: "📘 课已学完",
-  glossaryHeading: "术语表",
 
   questionNumber: (number) => `第 ${number} 题`,
   ideasLabel: () => "概念：",
   hintLabel: (number) => `💡 提示 ${number}：`,
-  ideaSeparator: "、",
   answerPlaceholder: "用你自己的话回答……",
   answerLabel: (number) => `你对第 ${number} 题的回答`,
   hintButton: (left) => `提示（还剩 ${left} 条）`,
@@ -101,13 +89,11 @@ const zh: GrillStrings = {
 
   finished: "🎉 已完成",
   newSession: "＋ 新建会话",
-  copyAsNewSession: "⧉ 复制为新会话",
   backToGrillHome: "← 返回考问首页",
   backToQuestions: "← 返回题目",
   summaryMissing: "总结还没有写。",
   writeSummaryNow: "现在就写",
   directionsHeading: "学习方向",
-  noDirections: "（无）",
   overviewHeading: "概述",
   keyIdeasHeading: "关键概念",
   mistakesHeading: "错误与纠正",
@@ -118,7 +104,6 @@ const zh: GrillStrings = {
   roundLine: (round, final, questions) => `第 ${round} 轮${final ? " · 最终轮" : ""} · ${questions} 道题`,
   hintsUsed: (count) => ` · ${count} 条提示`,
   notAnsweredYet: "—— 尚未作答 ——",
-  sideQuestionWasHint: "（这是提示，因为问的是一道还没答完的题）",
 };
 
 export type GrillStrings = typeof en;

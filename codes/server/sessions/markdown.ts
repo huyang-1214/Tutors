@@ -4,13 +4,13 @@ import { statusIcons } from "../../shared/levels";
 import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Question, Session } from "../../shared/schemas";
 import { stringsFor, type Strings } from "../../shared/strings";
 
-type SummaryStrings = Strings["server"]["summary"];
+type SummaryText = Strings["server"]["summary"];
 
 // `GLOSSARY.md`: the Session glossary as Claude's /wait-what reads it, so "simpler" uses the learner's vocabulary.
 // Always English: Claude reads it, not the learner.
 export function renderGlossaryFile(glossary: readonly GlossaryTerm[]): string {
-  const strings = stringsFor("en").server.summary;
-  return `# Session glossary\n\n${glossary.length === 0 ? "No terms yet." : glossaryText(glossary, strings)}\n`;
+  const summaryText = stringsFor("en").server.summary;
+  return `# Session glossary\n\n${glossary.length === 0 ? summaryText.noTerms : glossaryText(glossary, summaryText)}\n`;
 }
 
 // `grill/summary.md`: the Summary as the Summary screen shows it, to keep or share outside the app, with its fixed
@@ -21,13 +21,13 @@ export function renderSummaryFile(
   summary: GrillSummary,
   language: Language,
 ): string {
-  const { labels, grill: screen, server } = stringsFor(language);
-  const strings = server.summary;
+  const { labels, shell: shellText, grill: grillText, server } = stringsFor(language);
+  const summaryText = server.summary;
   const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
-  const titlesOf = (question: Question) => question.ideaIds.map(titleOf).join(screen.ideaSeparator);
+  const titlesOf = (question: Question) => question.ideaIds.map(titleOf).join(labels.ideaSeparator);
   // A Give up has no Answer; an open Question none yet.
   const answerText = (question: Question) =>
-    question.answer ?? (question.gaveUp ? screen.gaveUpAnswer : screen.notAnsweredYet);
+    question.answer ?? (question.gaveUp ? grillText.gaveUpAnswer : grillText.notAnsweredYet);
   const questions = grill.rounds.flatMap((round) =>
     round.questions.map((question, index) => ({ round, question, number: index + 1 })),
   );
@@ -36,35 +36,35 @@ export function renderSummaryFile(
   const ideas = session.ideas.map((idea) => {
     const { status, level } = ideaStandingOf(grill, idea.id);
     const takeaway = summary.takeaways.find(({ ideaId }) => ideaId === idea.id)?.takeaway;
-    const standing = `- ${statusIcons[status]} ${strings.ideaStanding(idea.title, labels.statusNames[status], labels.levelNames[level])}`;
-    return takeaway === undefined ? standing : strings.withTakeaway(standing, takeaway);
+    const standing = `- ${statusIcons[status]} ${summaryText.ideaStanding(idea.title, labels.statusNames[status], labels.levelNames[level])}`;
+    return takeaway === undefined ? standing : summaryText.withTakeaway(standing, takeaway);
   });
 
   const mistakeBlocks = mistakes.map(({ round, question, number }) =>
     [
-      `### ${screen.roundAndQuestion(round.number, number)} · ${titlesOf(question)}`,
-      strings.question(question.text),
-      strings.yourAnswer(answerText(question)),
-      ...(question.feedback === undefined ? [] : [strings.correction(question.feedback)]),
+      `### ${grillText.roundAndQuestion(round.number, number)} · ${titlesOf(question)}`,
+      summaryText.question(question.text),
+      summaryText.yourAnswer(answerText(question)),
+      ...(question.feedback === undefined ? [] : [summaryText.correction(question.feedback)]),
       ...(question.quote === undefined
         ? []
-        : [blockQuote(question.quote.text), strings.source(question.quote.location)]),
+        : [blockQuote(question.quote.text), summaryText.source(question.quote.location)]),
     ].join("\n\n"),
   );
 
   const roundBlocks = grill.rounds.map((round) => {
-    const heading = `### ${screen.roundLine(round.number, round.kind === "final", round.questions.length)}`;
+    const heading = `### ${grillText.roundLine(round.number, round.kind === "final", round.questions.length)}`;
     const entries = round.questions.map((question, index) => {
       const verdicts = (question.verdicts ?? []).map(({ ideaId, verdict }) =>
         question.ideaIds.length === 1
           ? labels.verdictNames[verdict]
-          : strings.ideaVerdict(titleOf(ideaId), labels.verdictNames[verdict]),
+          : summaryText.ideaVerdict(titleOf(ideaId), labels.verdictNames[verdict]),
       );
       const hints = question.hints.length;
-      const marks = [...verdicts, ...(hints === 0 ? [] : [strings.hints(hints)])];
+      const marks = [...verdicts, ...(hints === 0 ? [] : [summaryText.hints(hints)])];
       return [
-        strings.questionEntry(index + 1, labels.levelNames[question.level], titlesOf(question), question.text),
-        strings.answer(answerText(question)),
+        summaryText.questionEntry(index + 1, labels.levelNames[question.level], titlesOf(question), question.text),
+        summaryText.answer(answerText(question)),
         ...(marks.length === 0 ? [] : [marks.join(" · ")]),
       ].join("\n\n");
     });
@@ -74,35 +74,35 @@ export function renderSummaryFile(
   const sideQuestions = grill.sideQuestions.map(({ question, answer, location, isHint }) =>
     [
       `**🙋 ${question}**`,
-      `${isHint === true ? screen.sideQuestionWasHint : ""}${answer}`,
-      ...(location === undefined ? [] : [strings.source(location)]),
+      `${isHint === true ? shellText.sideQuestions.hint : ""}${answer}`,
+      ...(location === undefined ? [] : [summaryText.source(location)]),
     ].join("\n\n"),
   );
 
   const sections = [
-    `# ${session.title} · ${grill.stage === "finished" ? screen.finished : screen.summarySoFar}`,
-    `## ${screen.directionsHeading}`,
-    session.directions.trim() === "" ? screen.noDirections : session.directions.trim(),
-    `## ${screen.overviewHeading}`,
+    `# ${session.title} · ${grill.stage === "finished" ? grillText.finished : grillText.summarySoFar}`,
+    `## ${grillText.directionsHeading}`,
+    session.directions.trim() === "" ? shellText.noDirections : session.directions.trim(),
+    `## ${grillText.overviewHeading}`,
     summary.overview,
-    `## ${screen.keyIdeasHeading}`,
+    `## ${grillText.keyIdeasHeading}`,
     ideas.join("\n"),
-    `## ${screen.mistakesHeading}`,
-    ...(mistakeBlocks.length === 0 ? [screen.none] : mistakeBlocks),
-    `## ${screen.glossaryHeading}`,
-    session.glossary.length === 0 ? strings.noTerms : glossaryText(session.glossary, strings),
-    `## ${screen.historyHeading}`,
-    ...(roundBlocks.length === 0 ? [strings.noRounds] : roundBlocks),
-    `## ${screen.sideQuestionsHeading}`,
-    ...(sideQuestions.length === 0 ? [screen.none] : sideQuestions),
+    `## ${grillText.mistakesHeading}`,
+    ...(mistakeBlocks.length === 0 ? [grillText.none] : mistakeBlocks),
+    `## ${shellText.glossary.heading}`,
+    session.glossary.length === 0 ? summaryText.noTerms : glossaryText(session.glossary, summaryText),
+    `## ${grillText.historyHeading}`,
+    ...(roundBlocks.length === 0 ? [summaryText.noRounds] : roundBlocks),
+    `## ${grillText.sideQuestionsHeading}`,
+    ...(sideQuestions.length === 0 ? [grillText.none] : sideQuestions),
   ];
   return `${sections.join("\n\n")}\n`;
 }
 
-function glossaryText(glossary: readonly GlossaryTerm[], strings: SummaryStrings): string {
+function glossaryText(glossary: readonly GlossaryTerm[], summaryText: SummaryText): string {
   return glossary
     .map(({ term, definition, source }) =>
-      [strings.term(term), definition, ...(source === undefined ? [] : [strings.source(source)])].join("\n"),
+      [summaryText.term(term), definition, ...(source === undefined ? [] : [summaryText.source(source)])].join("\n"),
     )
     .join("\n\n");
 }

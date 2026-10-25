@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { Mode } from "../../../shared/schemas";
+import type { Mode, SessionView } from "../../../shared/schemas";
 import { isErrorOf } from "../components/ErrorBanner";
 import { useStrings } from "../language";
 import { homePath, navigate } from "../router";
-import { useSession } from "../useSession";
+import { useSession, type LiveSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
 import { RoundScreen } from "./RoundScreen";
 import { SummaryScreen } from "./SummaryScreen";
@@ -11,7 +11,6 @@ import { SummaryScreen } from "./SummaryScreen";
 // The Grill Session page: starts Grill once if it hasn't started, waits for the Briefing, then shows the Briefing
 // until Grill moves past it, the Round after, and the Summary once Grill has finished.
 export function SessionPage({ sessionId }: { sessionId: string }): ReactElement {
-  const strings = useStrings().shell;
   const { view, loadError, send } = useSession(sessionId, "grill");
   // "📝 Summary so far" shows the Summary in place of the Round until "← Back to questions".
   const [summaryShown, setSummaryShown] = useState(false);
@@ -29,39 +28,8 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
     void send({ type: "start" });
   }, [view, send]);
 
-  if (view === null) {
-    return (
-      <CentredState mode="grill">
-        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? strings.loading}</p>
-      </CentredState>
-    );
-  }
-
-  if (view.grill === null) {
-    const failed = isErrorOf("grill", view.error) ? view.error : null;
-    return (
-      <CentredState mode="grill">
-        {failed !== null ? (
-          <>
-            <p className="problem">{strings.readingFailed(failed.message)}</p>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={view.busy !== null}
-              onClick={() => void send(failed.command)}
-            >
-              {strings.retry}
-            </button>
-          </>
-        ) : (
-          <p className="muted">
-            ⏳ {view.busy?.message ?? strings.readingDocuments}
-            {strings.readingTakes}
-          </p>
-        )}
-        {loadError !== null && <p className="problem">{loadError}</p>}
-      </CentredState>
-    );
+  if (view === null || view.grill === null) {
+    return <StartingState mode="grill" view={view} loadError={loadError} send={send} />;
   }
 
   return (
@@ -86,8 +54,51 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
   );
 }
 
-// A Session page's state before its Mode's screens: loading, the Briefing being written, or its failure.
-export function CentredState({ mode, children }: { mode: Mode; children: ReactNode }): ReactElement {
+// A Session page's state before its Mode's screens: loading, the Briefing being written, or its failure, with Retry.
+export function StartingState({
+  mode,
+  view,
+  loadError,
+  send,
+}: {
+  mode: Mode;
+  view: SessionView | null;
+} & Pick<LiveSession, "loadError" | "send">): ReactElement {
+  const strings = useStrings().shell;
+  if (view === null) {
+    return (
+      <CentredState mode={mode}>
+        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? strings.loading}</p>
+      </CentredState>
+    );
+  }
+  const failed = isErrorOf(mode, view.error) ? view.error : null;
+  return (
+    <CentredState mode={mode}>
+      {failed !== null ? (
+        <>
+          <p className="problem">{strings.readingFailed(failed.message)}</p>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={view.busy !== null}
+            onClick={() => void send(failed.command)}
+          >
+            {strings.retry}
+          </button>
+        </>
+      ) : (
+        <p className="muted">
+          ⏳ {view.busy?.message ?? strings.readingDocuments}
+          {strings.readingTakes}
+        </p>
+      )}
+      {loadError !== null && <p className="problem">{loadError}</p>}
+    </CentredState>
+  );
+}
+
+function CentredState({ mode, children }: { mode: Mode; children: ReactNode }): ReactElement {
   const strings = useStrings().shell;
   return (
     <div className="centred-state">

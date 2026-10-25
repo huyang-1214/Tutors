@@ -82,6 +82,7 @@ const en = {
   },
 
   glossary: {
+    heading: "Glossary",
     empty: "No terms yet. Claude adds them as jargon comes up.",
     edit: "Edit this term",
     delete: "Delete this term",
@@ -168,6 +169,7 @@ const zh: ShellStrings = {
   },
 
   glossary: {
+    heading: "术语表",
     empty: "还没有术语。遇到专业词汇时，Claude 会添加进来。",
     edit: "编辑这个术语",
     delete: "删除这个术语",

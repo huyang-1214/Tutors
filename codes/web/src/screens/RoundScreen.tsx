@@ -29,7 +29,7 @@ export function RoundScreen({
   onSummary: () => void;
 }): ReactElement {
   const { session } = view;
-  const { grill: strings, labels } = useStrings();
+  const { grill: strings, labels, shell } = useStrings();
   const [panelShown, setPanelShown] = useState(true);
   const round = grill.rounds.at(-1);
   // A new Round opens at its first Question, not where the last one was scrolled to.
@@ -47,7 +47,7 @@ export function RoundScreen({
         mode="grill"
         session={session}
         busy={view.busy}
-        subtitle={round === undefined ? strings.grillSubtitle : strings.round(round.number)}
+        subtitle={round === undefined ? shell.modeNames.grill : strings.round(round.number)}
         send={send}
         startOver={<StartOverButton view={view} send={send} />}
       >
@@ -127,7 +127,7 @@ export function RoundScreen({
                 );
               })}
             </ul>
-            <h3>{strings.glossaryHeading}</h3>
+            <h3>{shell.glossary.heading}</h3>
             <GlossaryList glossary={session.glossary} editable={{ busy: view.busy !== null, send }} />
           </aside>
         )}

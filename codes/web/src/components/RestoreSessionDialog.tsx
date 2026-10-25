@@ -17,7 +17,7 @@ export function RestoreSessionDialog({
   sessionsRoot: string;
   onClose: () => void;
 }): ReactElement {
-  const { home } = useStrings();
+  const { home, shell } = useStrings();
   const strings = home.restore;
   // Null while loading, or "failed" when the list couldn't be loaded.
   const [removed, setRemoved] = useState<SessionListItem[] | "failed" | null>(null);
@@ -50,7 +50,7 @@ export function RestoreSessionDialog({
 
   return (
     <Dialog title={strings.title} onCancel={onClose}>
-      <button type="button" className="link-button dialog-close" title={strings.close} onClick={onClose}>
+      <button type="button" className="link-button dialog-close" title={shell.close} onClick={onClose}>
         ✕
       </button>
       <p>
@@ -58,7 +58,7 @@ export function RestoreSessionDialog({
         <code>{sessionsRoot}</code>
         {strings.foldersAfter}
       </p>
-      {removed === null && <p className="muted">{strings.loading}</p>}
+      {removed === null && <p className="muted">{shell.loading}</p>}
       {removed === "failed" && <p className="problem">{strings.listFailed}</p>}
       {Array.isArray(removed) && removed.length === 0 && <p className="muted">{strings.none}</p>}
       {Array.isArray(removed) && removed.length > 0 && (

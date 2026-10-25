@@ -30,7 +30,7 @@ export function BriefingScreen({
   send: LiveSession["send"];
   firstIdeaId?: string;
 }): ReactElement {
-  const strings = useStrings().briefing;
+  const { briefing: strings, shell } = useStrings();
   const { session } = view;
   const busy = view.busy !== null;
   const editable = isBriefingEditable(view.grill, view.learn);
@@ -179,7 +179,7 @@ export function BriefingScreen({
           </PressButton>
         )}
 
-        <h3>{strings.glossary}</h3>
+        <h3>{shell.glossary.heading}</h3>
         <GlossaryList glossary={session.glossary} />
 
         <footer className="briefing-footer">

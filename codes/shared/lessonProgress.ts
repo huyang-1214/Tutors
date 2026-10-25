@@ -15,10 +15,11 @@ export function isLessonDone(lesson: Lesson): boolean {
 }
 
 // Learn's printable reference sheets, by their path in `learn/`. Each exists once a Lesson of its kind does: "Key ideas
-// at a glance" from idea Lessons, "How it all fits together" from Review lessons.
-export const referenceSheets = [
-  { path: "reference/key-ideas.html", title: "Key ideas at a glance", from: "idea" },
-  { path: "reference/how-it-all-fits.html", title: "How it all fits together", from: "review" },
+// at a glance" from idea Lessons, "How it all fits together" from Review lessons (their titles are
+// `strings.labels.referenceSheetTitles`).
+const referenceSheets = [
+  { path: "reference/key-ideas.html", from: "idea" },
+  { path: "reference/how-it-all-fits.html", from: "review" },
 ] as const;
 
 export type ReferenceSheet = (typeof referenceSheets)[number];

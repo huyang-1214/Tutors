@@ -128,7 +128,7 @@ export function SessionsFolderBar({
             {strings.addAndOpen}
           </button>
           <button type="button" disabled={working} onClick={closeForm}>
-            {strings.cancel}
+            {shell.cancel}
           </button>
         </form>
       )}
