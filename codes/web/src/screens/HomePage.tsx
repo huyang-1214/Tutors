@@ -10,7 +10,7 @@ import { SessionsFolderBar } from "../components/SessionsFolderBar";
 export function HomePage(): ReactElement {
   const [home, setHome] = useState<HomeData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Bumped after a Sessions folder change, to load the home of the folder now open.
+  // Bumped after a Sessions folder change, to load the home of the folder now open, and after a Delete.
   const [loads, setLoads] = useState(0);
   const reload = useCallback(() => setLoads((count) => count + 1), []);
 
@@ -40,7 +40,7 @@ export function HomePage(): ReactElement {
       {home !== null && (
         <>
           <NewSessionForm home={home} />
-          <HomeLists home={home} />
+          <HomeLists home={home} onChanged={reload} />
         </>
       )}
     </div>

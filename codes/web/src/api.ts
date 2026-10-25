@@ -5,13 +5,16 @@ import {
   documentChecksSchema,
   homeDataSchema,
   pickedFolderSchema,
+  removedSessionsSchema,
   sessionsFoldersSchema,
   sessionViewSchema,
   type DocumentCheck,
   type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
+  type RestoreRequest,
   type SessionCommand,
+  type SessionListItem,
   type SessionsFolderChange,
   type SessionsFolders,
   type SessionView,
@@ -63,6 +66,25 @@ export async function checkDocuments(files: DocumentCheckRequest["files"]): Prom
     body: JSON.stringify({ files } satisfies DocumentCheckRequest),
   });
   return checked.files;
+}
+
+// Deletes a Session: hidden from the lists (restorable), or with `deleteFolder` its folder and Claude conversation too.
+export async function deleteSession(sessionId: string, deleteFolder: boolean): Promise<void> {
+  const response = await fetch(`${sessionPath(sessionId)}?deleteFolder=${deleteFolder}`, { method: "DELETE" });
+  if (!response.ok) throw await failure(response);
+}
+
+export async function fetchRemovedSessions(): Promise<SessionListItem[]> {
+  return (await request("/api/removed-sessions", removedSessionsSchema)).sessions;
+}
+
+// Brings a removed Session back, or copies a Session folder in from elsewhere; returns the restored Session's view.
+export function restoreSession(restore: RestoreRequest): Promise<SessionView> {
+  return request("/api/restore", sessionViewSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(restore),
+  });
 }
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {

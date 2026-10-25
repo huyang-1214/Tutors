@@ -1,7 +1,13 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
-// cancels its own Mode's) and publishes every new view.
-import { grillCommandSchema, type SessionCommand, type SessionView } from "../../shared/schemas";
+// cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
+import {
+  grillCommandSchema,
+  type Session,
+  type SessionCommand,
+  type SessionEvent,
+  type SessionView,
+} from "../../shared/schemas";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
@@ -18,7 +24,8 @@ export type CommandHandler<C extends SessionCommand = SessionCommand> = (
   context: CommandContext,
 ) => Promise<void>;
 
-export type ViewListener = (view: SessionView) => void;
+// Gets every new view, or `removed` once the Session is deleted, after which nothing more comes.
+export type SessionListener = (event: SessionEvent) => void;
 
 export type SessionService = {
   view(sessionId: string): Promise<SessionView>;
@@ -28,10 +35,12 @@ export type SessionService = {
   // runs and a running one's Claude call is aborted. A cancelled command is never an error.
   cancel(sessionId: string, which?: (command: SessionCommand) => boolean): void;
   // Sends the current view at once, then every new one, in order. Returns the unsubscribe function.
-  subscribe(sessionId: string, listener: ViewListener): () => void;
+  subscribe(sessionId: string, listener: SessionListener): () => void;
   whenIdle(sessionId: string): Promise<void>;
   // True while any Session has a command queued or running, which a Sessions folder switch must wait for.
   hasQueuedCommands(): boolean;
+  // Deletes the Session once every command of its is cancelled and has stopped, then tells its subscribers.
+  remove(sessionId: string, options: { deleteFolder: boolean }): Promise<void>;
 };
 
 // A command queued or running, with what cancels it.
@@ -43,8 +52,10 @@ type SessionState = {
   publishing: Promise<void>;
   busy: SessionView["busy"];
   error: SessionView["error"];
-  listeners: Set<ViewListener>;
+  listeners: Set<SessionListener>;
   pending: Set<PendingCommand>;
+  // Set while the Session is being deleted: a command sent meanwhile is cancelled at once.
+  removal: Promise<void> | null;
 };
 
 const isGrillCommand = (command: SessionCommand): boolean => grillCommandSchema.safeParse(command).success;
@@ -68,25 +79,33 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
         error: null,
         listeners: new Set(),
         pending: new Set(),
+        removal: null,
       };
       states.set(key, state);
     }
     return state;
   };
 
+  // A removed Session is unknown to the app until it is restored: nothing shows it or writes into it.
+  const readLive = async (sessionId: string): Promise<Session> => {
+    const session = await store.read(sessionId);
+    if (session.removedAt !== undefined) throw new SessionNotFoundError();
+    return session;
+  };
+
   const view = async (sessionId: string): Promise<SessionView> => {
-    const [session, grill] = await Promise.all([store.read(sessionId), store.readGrill(sessionId)]);
+    const [session, grill] = await Promise.all([readLive(sessionId), store.readGrill(sessionId)]);
     const { busy, error } = stateOf(sessionId);
     return { session, grill, busy, error };
   };
 
-  const sendView = (sessionId: string, listeners: Iterable<ViewListener>): void => {
+  const sendView = (sessionId: string, listeners: Iterable<SessionListener>): void => {
     const state = stateOf(sessionId);
     state.publishing = state.publishing
       .then(() => view(sessionId))
       .then(
         (current) => {
-          for (const listener of listeners) listener(current);
+          for (const listener of listeners) listener({ type: "view", view: current });
         },
         (error: unknown) => console.error(error),
       );
@@ -102,6 +121,16 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     }
   };
 
+  const whenIdle = async (sessionId: string): Promise<void> => {
+    const state = stateOf(sessionId);
+    let queue: Promise<void>;
+    do {
+      queue = state.queue;
+      await queue;
+    } while (queue !== state.queue);
+    await state.publishing;
+  };
+
   const execute = async (sessionId: string, pending: PendingCommand): Promise<void> => {
     const state = stateOf(sessionId);
     const { command } = pending;
@@ -114,6 +143,7 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     const previousError = state.error;
     state.error = null;
     try {
+      await readLive(sessionId);
       await handle(sessionId, command, {
         setBusy(message) {
           state.busy = { command, message };
@@ -148,10 +178,13 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
       const cancels = commandsCancelledBy(command);
       if (cancels !== null) cancel(sessionId, cancels);
       const pending: PendingCommand = { command, controller: new AbortController() };
+      if (state.removal !== null) pending.controller.abort();
       state.pending.add(pending);
       const done = state.queue.then(() => execute(sessionId, pending));
       state.queue = done.catch(() => {});
       await done;
+      // A command cancelled by a Delete is answered once the Session is gone: as not found.
+      await state.removal?.catch(() => {});
       return view(sessionId);
     },
 
@@ -166,14 +199,26 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
       return () => state.listeners.delete(listener);
     },
 
-    async whenIdle(sessionId) {
+    whenIdle,
+
+    async remove(sessionId, options) {
       const state = stateOf(sessionId);
-      let queue: Promise<void>;
-      do {
-        queue = state.queue;
-        await queue;
-      } while (queue !== state.queue);
-      await state.publishing;
+      const removal = (async () => {
+        // Nothing the Session's commands still had to do may write into it once it is removed.
+        cancel(sessionId);
+        await whenIdle(sessionId);
+        await store.remove(sessionId, options);
+      })();
+      state.removal = removal;
+      try {
+        await removal;
+      } finally {
+        state.removal = null;
+      }
+      for (const listener of state.listeners) listener({ type: "removed" });
+      state.listeners.clear();
+      // A deleted folder's name is free again: a new Session given it starts with no old error.
+      if (options.deleteFolder) states.delete(sessionId.toLowerCase());
     },
   };
 }

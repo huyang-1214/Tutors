@@ -120,6 +120,47 @@ export function sendCommand(app: TestApp, sessionId: string, command: unknown): 
   });
 }
 
+// Reads server-sent events one at a time from a streamed response.
+export function readEvents(response: Response): {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- events are checked field by field
+  next(): Promise<any>;
+  // Whether the server has ended the stream with no event left unread.
+  ended(): Promise<boolean>;
+  close(): Promise<void>;
+} {
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let done = false;
+  // Reads until a whole event is buffered or the stream ends.
+  const fill = async (): Promise<void> => {
+    while (!buffer.includes("\n\n") && !done) {
+      const chunk = await reader.read();
+      done = chunk.done;
+      buffer += chunk.value ?? "";
+    }
+  };
+  return {
+    async next() {
+      await fill();
+      if (!buffer.includes("\n\n")) throw new Error("The events stream ended.");
+      const end = buffer.indexOf("\n\n");
+      const event = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = event
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => line.slice("data: ".length))
+        .join("\n");
+      return JSON.parse(data);
+    },
+    async ended() {
+      await fill();
+      return done && buffer.trim() === "";
+    },
+    close: () => reader.cancel(),
+  };
+}
+
 // A reply the test releases when it chooses, to look at the Session while Claude is still working. `reached` resolves
 // once Claude has been asked.
 export function gatedReply(reply: unknown): {

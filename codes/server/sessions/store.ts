@@ -1,8 +1,8 @@
 // SessionStore: the only module touching Session folders. Every record read or written is checked against the
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { isConverted } from "../../shared/fileTypes";
 import type { z } from "zod";
 import {
@@ -13,13 +13,15 @@ import {
   type GrillProgress,
   type Mode,
   type Model,
+  type RestoreRequest,
   type Session,
   type SessionDocument,
   type SessionListItem,
 } from "../../shared/schemas";
 import { sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
-import { DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import { DocumentNotFoundError, InvalidFolderError, SessionNameError, SessionNotFoundError } from "../errors";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
+import { isFullPath } from "../settings/sessionsFolders";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -36,7 +38,14 @@ export type SessionStore = {
   existingFolderNames(): Promise<string[]>;
   // The Sessions not removed, most recently changed first, and every folder that can't be opened as a Session.
   list(): Promise<{ sessions: SessionListItem[]; damagedFolders: DamagedFolder[] }>;
+  // The Sessions deleted with their folder kept, most recently removed first.
+  listRemoved(): Promise<SessionListItem[]>;
   create(input: NewSession): Promise<Session>;
+  // Deletes a Session: hidden from the lists (restorable), or with `deleteFolder` its folder and Claude's
+  // transcripts for it gone for good.
+  remove(sessionId: string, options: { deleteFolder: boolean }): Promise<void>;
+  // Brings a removed Session back, or copies a Session folder in from elsewhere. Returns its id.
+  restore(request: RestoreRequest): Promise<string>;
   read(sessionId: string): Promise<Session>;
   // Saves the Session record (stamping updatedAt) and renders its glossary file and Summary file.
   write(session: Session): Promise<Session>;
@@ -121,24 +130,12 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
   const listFolder = async (folder: string): Promise<SessionListItem | { problem: string }> => {
     if (sessionNameFormatProblem(folder) !== null) return { problem: "the folder name can't be a Session's name." };
-    let recordText: string | null;
-    let grillText: string | null;
-    try {
-      recordText = await readIfThere(join(sessionFolder(folder), recordFile));
-      grillText = await readIfThere(join(sessionFolder(folder), grillFile));
-    } catch (error) {
-      return { problem: `its files can't be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).` };
-    }
-    if (recordText === null) return { problem: `${recordFile} is missing.` };
-    const record = listedRecord(sessionSchema, recordText, recordFile);
-    if ("problem" in record) return record;
-    const session = record.data;
+    const records = await readRecords(sessionFolder(folder));
+    if ("problem" in records) return records;
+    const { session, grill } = records;
     if (session.id.toLowerCase() !== folder.toLowerCase()) {
       return { problem: `${recordFile} belongs to “${session.id}”, not to this folder.` };
     }
-    const progress = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
-    if (progress !== null && "problem" in progress) return progress;
-    const grill = progress?.data ?? null;
     return {
       id: folder,
       title: session.title,
@@ -153,6 +150,55 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         grill !== null ? ["grill"] : session.startedWith !== undefined ? [session.startedWith] : ["grill", "learn"],
       ...(session.removedAt === undefined ? {} : { removedAt: session.removedAt }),
     };
+  };
+
+  // Copies a whole Session folder from elsewhere (a backup, say) into the Sessions folder, under the folder's own
+  // name, which becomes its id. Claude's transcripts are kept by folder path, so each Mode's stored conversation id
+  // is dropped and its next call starts a fresh conversation. Returns the new id.
+  const copyIn = async (externalFolder: string): Promise<string> => {
+    const typed = externalFolder.trim();
+    if (!isFullPath(typed))
+      throw new InvalidFolderError("Give the folder's full path, e.g. D:\\backup\\Media granularity");
+    const source = resolve(typed);
+    const found = await stat(source).catch(() => null);
+    if (found === null || !found.isDirectory()) throw new InvalidFolderError(`There's no folder at “${source}”.`);
+    const name = basename(source);
+    const formatProblem = sessionNameFormatProblem(name);
+    if (formatProblem !== null) {
+      throw new SessionNameError(`The folder name “${name}” can't be a Session's name. ${formatProblem}`);
+    }
+    const nameProblem = sessionNameProblem(name, await existingFolderNames());
+    if (nameProblem !== null) throw new SessionNameError(nameProblem);
+    const unrestorable = (problem: string): InvalidFolderError =>
+      new InvalidFolderError(`That folder isn't a Session that can be restored: ${problem}`);
+    const records = await readRecords(source);
+    if ("problem" in records) throw unrestorable(records.problem);
+    const missing = await missingDocumentFile(source, records.session);
+    if (missing !== null) throw unrestorable(`${missing} is missing.`);
+
+    const folder = sessionFolder(name);
+    await mkdir(sessionsFolder, { recursive: true });
+    try {
+      await mkdir(folder);
+    } catch (error) {
+      // Another request took the name since the check above.
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      throw new SessionNameError(sessionNameProblem(name, await existingFolderNames()) ?? "That name is taken.");
+    }
+    try {
+      await cp(source, folder, { recursive: true });
+      const { removedAt: _removedAt, ...session } = { ...records.session, id: name };
+      await writeRecord(folder, session);
+      if (records.grill !== null) {
+        const { sdkSessionId: _sdkSessionId, ...grill } = records.grill;
+        await writeJsonAtomically(join(folder, grillFile), grillProgressSchema.parse(grill));
+        await writeSummaryFile(folder, session, grill);
+      }
+    } catch (error) {
+      await rm(folder, { recursive: true, force: true });
+      throw error;
+    }
+    return name;
   };
 
   return {
@@ -173,6 +219,40 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       damagedFolders.sort((a, b) => a.folder.localeCompare(b.folder));
       return { sessions, damagedFolders };
     },
+
+    async listRemoved() {
+      const removed: (SessionListItem & { removedAt: string })[] = [];
+      for (const folder of await existingFolderNames()) {
+        const listed = await listFolder(folder);
+        if (!("problem" in listed) && listed.removedAt !== undefined)
+          removed.push({ ...listed, removedAt: listed.removedAt });
+      }
+      return removed.sort((a, b) => b.removedAt.localeCompare(a.removedAt));
+    },
+
+    async remove(sessionId, { deleteFolder }) {
+      const session = await read(sessionId);
+      const folder = sessionFolder(sessionId);
+      if (!deleteFolder) {
+        // Only hidden: the record keeps everything, and updatedAt still says when the Session last changed.
+        await writeRecord(folder, { ...session, removedAt: new Date().toISOString() });
+        return;
+      }
+      // Found before the folder goes, while its path is still the Session's.
+      const transcripts = await transcriptsFolder(claudeConfigDir, folder);
+      // Retried for a moment: the Claude process of a call just cancelled may still hold a file open.
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      if (transcripts !== null)
+        await rm(transcripts, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    },
+
+    async restore(request) {
+      if ("externalFolder" in request) return copyIn(request.externalFolder);
+      const { removedAt: _removedAt, ...session } = await read(request.sessionId);
+      await writeRecord(sessionFolder(request.sessionId), session);
+      return session.id;
+    },
+
     sessionFolder,
 
     async write(session) {
@@ -295,6 +375,40 @@ async function transcriptsFolder(claudeConfigDir: string, workingDirectory: stri
   }
   const found = entries.find((entry) => entry.toLowerCase() === name);
   return found === undefined ? null : join(projects, found);
+}
+
+// A Session folder's records, anywhere on disk, or the first thing that keeps them from being used.
+async function readRecords(
+  folder: string,
+): Promise<{ session: Session; grill: GrillProgress | null } | { problem: string }> {
+  let recordText: string | null;
+  let grillText: string | null;
+  try {
+    recordText = await readIfThere(join(folder, recordFile));
+    grillText = await readIfThere(join(folder, grillFile));
+  } catch (error) {
+    return { problem: `its files can't be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).` };
+  }
+  if (recordText === null) return { problem: `${recordFile} is missing.` };
+  const record = listedRecord(sessionSchema, recordText, recordFile);
+  if ("problem" in record) return record;
+  const progress = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
+  if (progress !== null && "problem" in progress) return progress;
+  return { session: record.data, grill: progress?.data ?? null };
+}
+
+// The first of a Session record's Document files that is missing from its folder, or lies outside it.
+async function missingDocumentFile(folder: string, session: Session): Promise<string | null> {
+  const paths = session.files.flatMap(({ path, extractedPath, pdfExportPath }) =>
+    [path, extractedPath, pdfExportPath].filter((candidate) => candidate !== undefined),
+  );
+  for (const path of paths) {
+    const resolved = resolve(folder, path);
+    if (!resolved.startsWith(folder + sep)) return path;
+    const found = await stat(resolved).catch(() => null);
+    if (found === null || !found.isFile()) return path;
+  }
+  return null;
 }
 
 // A damaged record is the server's problem, not a bad request.

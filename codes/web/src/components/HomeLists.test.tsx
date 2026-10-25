@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
 import { HomeLists } from "./HomeLists";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });
 
@@ -62,11 +63,11 @@ describe("the home lists", () => {
     expect(screen.getByRole("heading", { name: "Recent sessions" })).toBeTruthy();
     const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood",
-      "Tides · 2026-10-23 · In progress · Grill: Briefing",
-      "Clouds · 2026-10-22 · Reading · Reading documents",
-      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood",
-      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood",
+      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood · 🗑 delete",
+      "Tides · 2026-10-23 · In progress · Grill: Briefing · 🗑 delete",
+      "Clouds · 2026-10-22 · Reading · Reading documents · 🗑 delete",
+      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood · 🗑 delete",
+      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood · 🗑 delete",
     ]);
   });
 
@@ -106,5 +107,43 @@ describe("the home lists", () => {
     render(<HomeLists home={homeWith([item("Lessons", { stage: "reading", modes: ["learn"] })])} />);
 
     expect(screen.getByText("No sessions yet.")).toBeTruthy();
+  });
+
+  it("deletes a Session from its row through the Delete dialog, then reloads the home", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(<HomeLists home={homeWith(playing)} onChanged={onChanged} />);
+
+    const tides = screen.getAllByRole("listitem").find((row) => row.textContent?.startsWith("Tides")) as HTMLElement;
+    await user.click(within(tides).getByRole("button", { name: "🗑 delete" }));
+    expect(screen.getByRole("dialog", { name: "Delete “Tides”?" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove from list" }));
+
+    expect(calls).toEqual(["/api/sessions/Tides?deleteFolder=false"]);
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the Restore dialog from beside Recent sessions, even with no Sessions", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ sessions: [] }))),
+    );
+    const user = userEvent.setup();
+    render(<HomeLists home={homeWith([])} />);
+
+    await user.click(screen.getByRole("button", { name: "↺ Restore" }));
+
+    expect(screen.getByRole("dialog", { name: "↺ Restore a session" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "✕" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

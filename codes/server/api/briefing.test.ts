@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, gatedReply, postSession, readEvents, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -300,29 +300,3 @@ describe("a new Session", () => {
     expect(readFileSync(file, "utf8")).toBe("# Session glossary\n\nNo terms yet.\n");
   });
 });
-
-// Reads server-sent events one at a time from a streamed response.
-function readEvents(response: Response) {
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  return {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- events are checked field by field
-    async next(): Promise<any> {
-      while (!buffer.includes("\n\n")) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error("The events stream ended.");
-        buffer += value;
-      }
-      const end = buffer.indexOf("\n\n");
-      const event = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      const data = event
-        .split("\n")
-        .filter((line) => line.startsWith("data: "))
-        .map((line) => line.slice("data: ".length))
-        .join("\n");
-      return JSON.parse(data);
-    },
-    close: () => reader.cancel(),
-  };
-}

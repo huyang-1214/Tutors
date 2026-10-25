@@ -207,7 +207,7 @@ function errorCode(error: unknown): string {
 }
 
 // A drive path such as D:\Study, a network path such as \\server\share, or, off Windows, a path from the root.
-function isFullPath(path: string): boolean {
+export function isFullPath(path: string): boolean {
   if (process.platform !== "win32") return isAbsolute(path);
   return /^[a-zA-Z]:[\\/]/.test(path) || /^[\\/]{2}[^\\/]/.test(path);
 }

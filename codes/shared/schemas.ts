@@ -291,6 +291,17 @@ export type DocumentCheck = z.infer<typeof documentCheckSchema>;
 export const documentChecksSchema = z.object({ files: z.array(documentCheckSchema) });
 export type DocumentChecks = z.infer<typeof documentChecksSchema>;
 
+// What the Restore dialog lists: the Sessions deleted with their folder kept, most recently removed first.
+export const removedSessionsSchema = z.object({ sessions: z.array(sessionListItemSchema) });
+export type RemovedSessions = z.infer<typeof removedSessionsSchema>;
+
+// Restores a removed Session, or copies a Session folder in from elsewhere (a backup, say).
+export const restoreRequestSchema = z.union([
+  z.object({ sessionId: z.string() }).strict(),
+  z.object({ externalFolder: z.string() }).strict(),
+]);
+export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
+
 // The fields of the new-Session form, sent as multipart alongside the dropped files.
 export const newSessionFieldsSchema = z.object({
   name: z.string(),

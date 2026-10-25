@@ -923,3 +923,72 @@ button {
 .app.dark .danger-button {
   color: #15181e;
 }
+
+/* Delete and Restore: the "↺ Restore" link beside Recent sessions, the Delete choices and the Restore dialog. */
+.recent-sessions-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.dialog {
+  position: relative;
+}
+
+.dialog-close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  font-size: 1.1rem;
+}
+
+.dialog code {
+  overflow-wrap: anywhere;
+}
+
+.delete-choices {
+  display: grid;
+  gap: 10px;
+}
+
+.delete-choices label {
+  display: block;
+  padding-left: 1.6em;
+  text-indent: -1.6em;
+  cursor: pointer;
+}
+
+.delete-choices input {
+  width: 1.2em;
+  margin: 0 0.4em 0 0;
+  text-indent: 0;
+}
+
+.removed-sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.removed-sessions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.restore-from-folder {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.restore-folder-row {
+  display: flex;
+  gap: 8px;
+}
+
+.restore-folder-row .text-input {
+  flex: 1;
+}

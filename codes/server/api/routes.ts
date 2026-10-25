@@ -1,20 +1,23 @@
 // The HTTP API: thin. Parses requests with zod, calls a module, maps errors to status codes.
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import {
   documentCheckRequestSchema,
   documentViewSchema,
   newSessionFieldsSchema,
+  restoreRequestSchema,
   sessionCommandSchema,
   type DocumentChecks,
   type HomeData,
+  type RemovedSessions,
   type SessionEvent,
   type SessionsFolders,
 } from "../../shared/schemas";
 import {
   DocumentError,
   DocumentNotFoundError,
+  InvalidFolderError,
   RuleError,
   SessionNameError,
   SessionNotFoundError,
@@ -66,7 +69,12 @@ export function createRoutes(
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
     // Learn's start arrives with the Learn spec.
-    if (fields.startWith === "grill") service.run(session.id, { type: "start" }).catch(console.error);
+    // A Session deleted while its Briefing is written is no failure.
+    if (fields.startWith === "grill") {
+      service.run(session.id, { type: "start" }).catch((error: unknown) => {
+        if (!(error instanceof SessionNotFoundError)) console.error(error);
+      });
+    }
     return c.json(await service.view(session.id), 201);
   });
 
@@ -80,15 +88,35 @@ export function createRoutes(
 
   api.get("/api/sessions/:id/events", async (c) => {
     const sessionId = c.req.param("id");
-    await store.read(sessionId);
+    await service.view(sessionId);
     return streamSSE(c, async (stream) => {
-      const closed = new Promise<void>((resolve) => stream.onAbort(resolve));
-      const unsubscribe = service.subscribe(sessionId, (view) => {
-        void stream.writeSSE({ data: JSON.stringify({ type: "view", view } satisfies SessionEvent) });
+      let unsubscribe = (): void => {};
+      // Open until the client goes away, or until the Session is removed, which is the stream's last event.
+      await new Promise<void>((resolve) => {
+        stream.onAbort(resolve);
+        unsubscribe = service.subscribe(sessionId, (event) => {
+          const written = stream.writeSSE({ data: JSON.stringify(event satisfies SessionEvent) });
+          if (event.type === "removed") void written.then(resolve);
+        });
       });
-      await closed;
       unsubscribe();
     });
+  });
+
+  api.delete("/api/sessions/:id", async (c) => {
+    const deleteFolder = z.enum(["true", "false"]).parse(c.req.query("deleteFolder") ?? "false") === "true";
+    await service.remove(c.req.param("id"), { deleteFolder });
+    return c.body(null, 204);
+  });
+
+  // Outside /api/sessions/, so no Session name collides with them.
+  api.get("/api/removed-sessions", async (c) =>
+    c.json({ sessions: await store.listRemoved() } satisfies RemovedSessions),
+  );
+
+  api.post("/api/restore", async (c) => {
+    const request = restoreRequestSchema.parse(await c.req.json().catch(() => null));
+    return c.json(await service.view(await store.restore(request)));
   });
 
   api.get("/api/sessions/:id/documents/:fileName", async (c) => {
@@ -114,7 +142,12 @@ export function answerError(error: Error, c: Context): Response {
   if (error instanceof SessionNotFoundError || error instanceof DocumentNotFoundError) {
     return c.json({ error: error.message }, 404);
   }
-  if (error instanceof SessionNameError || error instanceof DocumentError || error instanceof SessionsFolderError) {
+  if (
+    error instanceof SessionNameError ||
+    error instanceof DocumentError ||
+    error instanceof SessionsFolderError ||
+    error instanceof InvalidFolderError
+  ) {
     return c.json({ error: error.message }, 400);
   }
   if (error instanceof RuleError) return c.json({ error: error.message }, 409);

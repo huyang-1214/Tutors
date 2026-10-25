@@ -1,9 +1,16 @@
-// The Grill home's lists: "▶ Continue" for each Session in progress, then Recent sessions and damaged folders.
-import type { ReactElement } from "react";
+// The Grill home's lists: "▶ Continue" for each Session in progress, then Recent sessions and damaged folders, with
+// Delete on each row and Restore beside the heading.
+import { useState, type ReactElement } from "react";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
+import { localDate } from "../localDate";
 import { navigate, sessionPagePath } from "../router";
+import { DeleteSessionDialog } from "./DeleteSessionDialog";
+import { RestoreSessionDialog } from "./RestoreSessionDialog";
 
-export function HomeLists({ home }: { home: HomeData }): ReactElement {
+// `onChanged` reloads the home once a Session is deleted.
+export function HomeLists({ home, onChanged = () => {} }: { home: HomeData; onChanged?: () => void }): ReactElement {
+  const [deleting, setDeleting] = useState<SessionListItem | null>(null);
+  const [restoring, setRestoring] = useState(false);
   // Only Sessions with Grill among their Modes belong on the Grill home.
   const sessions = home.sessions.filter(({ modes }) => modes.includes("grill"));
   const inProgress = sessions.filter(({ stage }) => stage !== "finished");
@@ -25,7 +32,12 @@ export function HomeLists({ home }: { home: HomeData }): ReactElement {
         </section>
       )}
       <section className="recent-sessions">
-        <h2>Recent sessions</h2>
+        <div className="recent-sessions-heading">
+          <h2>Recent sessions</h2>
+          <button type="button" className="link-button" onClick={() => setRestoring(true)}>
+            ↺ Restore
+          </button>
+        </div>
         {sessions.length === 0 && home.damagedFolders.length === 0 && <p className="muted">No sessions yet.</p>}
         <ul>
           {sessions.map((item) => (
@@ -35,7 +47,10 @@ export function HomeLists({ home }: { home: HomeData }): ReactElement {
               </button>
               <span className="muted"> · {localDate(item.updatedAt)} · </span>
               <span className="tag">{stageChip(item)}</span>
-              <span className="muted"> · {progressText(item)}</span>
+              <span className="muted"> · {progressText(item)} · </span>
+              <button type="button" className="link-button" onClick={() => setDeleting(item)}>
+                🗑 delete
+              </button>
             </li>
           ))}
           {home.damagedFolders.map(({ folder, problem }) => (
@@ -45,6 +60,18 @@ export function HomeLists({ home }: { home: HomeData }): ReactElement {
           ))}
         </ul>
       </section>
+      {deleting !== null && (
+        <DeleteSessionDialog
+          session={deleting}
+          sessionsRoot={home.sessionsRoot}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            onChanged();
+          }}
+        />
+      )}
+      {restoring && <RestoreSessionDialog sessionsRoot={home.sessionsRoot} onClose={() => setRestoring(false)} />}
     </>
   );
 }
@@ -59,11 +86,4 @@ function progressText(item: SessionListItem): string {
   if (item.stage === "reading") return "Reading documents";
   if (item.stage === "briefing") return "Grill: Briefing";
   return `Grill Round ${item.roundCount} · ${item.understoodCount}/${item.ideaCount} understood`;
-}
-
-// YYYY-MM-DD in the learner's own time zone.
-function localDate(iso: string): string {
-  const date = new Date(iso);
-  const pad = (n: number): string => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
