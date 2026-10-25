@@ -222,7 +222,7 @@ describe("while Claude is busy", () => {
     },
   );
 
-  it("leaves only buttons that send no command, selecting written Lessons and the model select usable on Learn", () => {
+  it("leaves only buttons that send no command, selecting written Lessons, Start over and the model select usable on Learn", () => {
     const lesson: Lesson = {
       number: 1,
       kind: "idea",
@@ -276,6 +276,7 @@ describe("while Claude is busy", () => {
         "← Learn",
         "✏ Rename",
         "🔥 Grill",
+        "↺ Start over",
         "⧉ Copy as new session",
         "🌙",
         "📄 Evaporation⬜",

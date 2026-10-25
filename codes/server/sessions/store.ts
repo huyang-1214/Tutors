@@ -85,6 +85,8 @@ export type SessionStore = {
   readLearn(sessionId: string): Promise<LearnProgress | null>;
   // Saves Learn progress and renders Learn's saved pages from it (as does `write`, for the glossary they show).
   writeLearn(sessionId: string, learn: LearnProgress): Promise<void>;
+  // Deletes the whole `learn/` folder: Learn's progress, its Lessons' pages and the reference sheets.
+  deleteLearnFolder(sessionId: string): Promise<void>;
   // A saved Learn page or its stylesheet, by its path in `learn/`; anything else there is not found.
   readLearnFile(sessionId: string, path: string): Promise<ServedFile>;
   // A file in `docs/` (a Document copy, its text or its PDF), by its path there, as saved pages link to them. Only
@@ -384,6 +386,11 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const parsed = learnProgressSchema.parse(learn);
       await writeJsonAtomically(path, parsed);
       await writeLearnFiles(folder, session, parsed);
+    },
+
+    async deleteLearnFolder(sessionId) {
+      await read(sessionId);
+      await removeWithRetries(join(sessionFolder(sessionId), learnFolder));
     },
 
     async readLearnFile(sessionId, path) {

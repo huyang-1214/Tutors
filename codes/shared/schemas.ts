@@ -301,6 +301,8 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("learnCompact") }),
   // Empties Learn's Side question panel; Claude's memory of the answers stays.
   z.object({ type: z.literal("learnClearSideQuestions") }),
+  // Back to the saved Briefing, cancelling Learn's other commands and deleting its Lessons, files and conversation.
+  z.object({ type: z.literal("learnStartOver") }),
 ]);
 export type LearnCommand = z.infer<typeof learnCommandSchema>;
 

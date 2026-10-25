@@ -99,7 +99,7 @@ export function BriefingScreen({
         busy={view.busy}
         subtitle="Briefing"
         send={send}
-        startOver={mode === "grill" ? <StartOverButton view={view} send={send} /> : undefined}
+        startOver={<StartOverButton mode={mode} view={view} send={send} />}
       />
       <div className="briefing">
         <ErrorBanner mode={mode} view={view} send={send} />

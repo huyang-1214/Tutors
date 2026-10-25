@@ -18,6 +18,7 @@ import { LessonView } from "../components/LessonView";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
+import { StartOverButton } from "../components/StartOverDialog";
 import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 
@@ -106,6 +107,7 @@ export function LearnScreen({
         busy={view.busy}
         subtitle={lesson?.content.title ?? "Learn"}
         send={send}
+        startOver={<StartOverButton mode="learn" view={view} send={send} />}
       />
       <div className="learn-screen">
         <aside className="learn-ideas">

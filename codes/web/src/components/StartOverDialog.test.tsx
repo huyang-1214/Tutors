@@ -124,3 +124,45 @@ describe("the Start over dialog", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("Learn's Start over", () => {
+  const learnView = (learn: SessionView["learn"]): SessionView => ({ ...viewWith(inRound), learn });
+  const active: NonNullable<SessionView["learn"]> = {
+    stage: "active",
+    sdkSessionId: "c2",
+    lessons: [],
+    sideQuestions: [],
+  };
+
+  it("isn't shown while Learn is at its Briefing with nothing asked, whatever Grill has", () => {
+    render(<StartOverButton mode="learn" view={learnView({ ...active, stage: "briefing" })} send={async () => null} />);
+
+    expect(screen.queryByRole("button", { name: "↺ Start over" })).toBeNull();
+  });
+
+  it("says what Learn's Start over keeps and deletes, and sends learnStartOver", async () => {
+    const sent: SessionCommand[] = [];
+    render(
+      <StartOverButton
+        mode="learn"
+        view={learnView(active)}
+        send={async (command) => {
+          sent.push(command);
+          return null;
+        }}
+      />,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "↺ Start over" }));
+    const dialog = screen.getByRole("dialog", { name: "↺ Start Learn over?" });
+    expect([...dialog.querySelectorAll("p")].map(({ textContent }) => textContent)).toEqual([
+      "Kept: documents, directions, key ideas, glossary and your notes for Claude, and everything in Grill.",
+      "Deleted: every lesson and its file, your quiz answers, the reference sheets, the Side questions and Learn's Claude conversation.",
+      "Same session and folder; you go back to the Briefing without a new Claude call. To keep this progress, use ⧉ Copy as new session instead.",
+    ]);
+    await user.click(within(dialog).getByRole("button", { name: "↺ Start over" }));
+
+    expect(sent).toEqual([{ type: "learnStartOver" }]);
+  });
+});

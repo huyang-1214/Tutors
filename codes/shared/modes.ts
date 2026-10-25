@@ -38,5 +38,6 @@ export function isBriefingEditable(grill: GrillProgress | null, learn: LearnProg
 // The commands a command cancels as it is queued: a Start over cancels its own Mode's, so no old result lands after it.
 export function commandsCancelledBy(command: SessionCommand): ((queued: SessionCommand) => boolean) | null {
   if (command.type === "startOver") return (queued) => modeOfCommand(queued) === "grill";
+  if (command.type === "learnStartOver") return (queued) => modeOfCommand(queued) === "learn";
   return null;
 }

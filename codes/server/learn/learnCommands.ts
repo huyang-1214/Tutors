@@ -179,6 +179,18 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         return;
       }
 
+      // Back to the saved Briefing with no Claude call: the service has cancelled Learn's other commands already.
+      // Grill, the Key ideas, the glossary and the Notes stay as they are.
+      case "learnStartOver": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        // Deleted first, so a Start over that fails is retried whole and never leaves a transcript behind.
+        if (learn.sdkSessionId !== undefined) await store.deleteTranscript(sessionId, learn.sdkSessionId);
+        await store.deleteLearnFolder(sessionId);
+        await store.writeLearn(sessionId, { stage: "briefing", lessons: [], sideQuestions: [] });
+        return;
+      }
+
       // Only the panel empties: Claude's conversation still holds the answers until a Compact.
       case "learnClearSideQuestions": {
         const learn = await store.readLearn(sessionId);
