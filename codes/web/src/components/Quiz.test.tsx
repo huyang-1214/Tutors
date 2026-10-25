@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Lesson, SessionCommand, SessionView } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { Quiz } from "./Quiz";
 
 afterEach(cleanup);
@@ -123,6 +124,33 @@ describe("the Quiz", () => {
     await user.click(within(question(0)).getByRole("button", { name: "Check" }));
 
     expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 2, questionIndex: 0, chosenIndexes: [1] }]);
+  });
+
+  it("is in Chinese with 中文 selected, a right and a wrong answer checked", () => {
+    render(
+      <LanguageProvider initial="zh">
+        <Quiz lesson={answered([[0], [0, 2]])} glossary={[]} locked={false} send={async () => null} />
+      </LanguageProvider>,
+    );
+    const question = (index: number) =>
+      screen.getAllByRole("listitem").filter((item) => item.matches(".quiz-question"))[index]!;
+
+    expect(screen.getByRole("heading", { name: "测验" })).toBeTruthy();
+    expect(within(question(0)).getByText("✗ 不太对")).toBeTruthy();
+    expect(within(question(1)).getByText("✓ 正确")).toBeTruthy();
+    expect(question(1).querySelector("p")?.textContent).toBe("Which are true?（多选，选出所有正确项）");
+    expect(within(question(0)).getByRole("button", { name: "重做" })).toBeTruthy();
+    expect(screen.getByText("✓ 本课已完成。你的答案作为练习保留，不会改变考问中的状态。")).toBeTruthy();
+  });
+
+  it("asks to check in Chinese before an answer is checked", () => {
+    render(
+      <LanguageProvider initial="zh">
+        <Quiz lesson={lesson} glossary={[]} locked={false} send={async () => null} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getAllByRole("button", { name: "核对" })).toHaveLength(2);
   });
 
   it("can't be answered or redone while locked", () => {

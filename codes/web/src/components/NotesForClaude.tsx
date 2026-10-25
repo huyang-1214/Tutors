@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { maxNoteLength, type KeyIdea, type Note, type Session, type SessionView } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
@@ -24,19 +25,18 @@ export function NotesForClaude({
   onDraft: (draft: NoteDraft | null) => void;
   firstIdeaId?: string;
 }): ReactElement {
+  const strings = useStrings().learn.notes;
   const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
   const remove = (note: Note) => void send({ type: "deleteNote", noteId: note.id });
   return (
     <section className="notes-for-claude">
       <div className="side-questions-header">
-        <h3>Notes for Claude</h3>
+        <h3>{strings.heading}</h3>
         <button type="button" className="link-button" disabled={draft !== null} onClick={() => onDraft({ text: "" })}>
-          ＋ Add
+          {strings.add}
         </button>
       </div>
-      <p className="muted">
-        Corrections Claude follows in every lesson and answer from now on. ↻ Regenerate a lesson to apply them to it.
-      </p>
+      <p className="muted">{strings.help}</p>
       {draft !== null && (
         <NoteEditor
           key={draft.noteId ?? "new"}
@@ -48,7 +48,7 @@ export function NotesForClaude({
         />
       )}
       {session.notes.length === 0 && draft === null ? (
-        <p className="muted">No notes yet.</p>
+        <p className="muted">{strings.none}</p>
       ) : (
         <ul className="notes">
           {session.notes.map((note) => (
@@ -57,17 +57,18 @@ export function NotesForClaude({
               <div className="note-footer muted">
                 <span>
                   {note.ideaId === undefined ? (
-                    "All lessons"
+                    strings.allLessons
                   ) : (
                     <>
-                      Only: <MathText text={titleOf(note.ideaId)} />
+                      {strings.only}
+                      <MathText text={titleOf(note.ideaId)} />
                     </>
                   )}
                 </span>
                 <button
                   type="button"
                   className="link-button"
-                  title="Edit this note"
+                  title={strings.edit}
                   disabled={busy !== null}
                   onClick={() => onDraft({ noteId: note.id, text: note.text, ideaId: note.ideaId })}
                 >
@@ -76,7 +77,7 @@ export function NotesForClaude({
                 <button
                   type="button"
                   className="link-button"
-                  title="Delete this note"
+                  title={strings.delete}
                   disabled={busy !== null}
                   onClick={() => remove(note)}
                 >
@@ -106,6 +107,7 @@ function NoteEditor({
   send: LiveSession["send"];
   onDone: () => void;
 }): ReactElement {
+  const strings = useStrings().learn.notes;
   const [text, setText] = useState(draft.text);
   const [ideaId, setIdeaId] = useState(draft.ideaId ?? "");
   const pinned = ideaId === "" ? {} : { ideaId };
@@ -122,26 +124,26 @@ function NoteEditor({
         className="text-input"
         rows={4}
         maxLength={maxNoteLength}
-        aria-label="Note for Claude"
-        placeholder='e.g. "Slide 7 says the weight is 0.3, not 0.5."'
+        aria-label={strings.editorLabel}
+        placeholder={strings.placeholder}
         autoFocus
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
       <label>
-        Applies to{" "}
+        {strings.appliesTo}{" "}
         <select className="text-input" value={ideaId} onChange={(event) => setIdeaId(event.target.value)}>
-          <option value="">All lessons</option>
+          <option value="">{strings.allLessons}</option>
           {ideas.map((idea) => (
             <option key={idea.id} value={idea.id}>
-              Only: {idea.title}
+              {strings.only + idea.title}
             </option>
           ))}
         </select>
       </label>
       <div className="question-actions">
         <button type="button" className="link-button" onClick={onDone}>
-          Cancel
+          {strings.cancel}
         </button>
         <button
           type="button"
@@ -149,7 +151,7 @@ function NoteEditor({
           disabled={busy !== null || text.trim() === ""}
           onClick={() => void save()}
         >
-          Save
+          {strings.save}
         </button>
       </div>
     </div>

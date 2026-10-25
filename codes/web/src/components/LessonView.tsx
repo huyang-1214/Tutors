@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { ideaLessonOf } from "../../../shared/lessonProgress";
 import type { LearnProgress, Lesson, Session } from "../../../shared/schemas";
 import { learnFilePath } from "../api";
+import { useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 import { Quiz } from "./Quiz";
@@ -26,6 +27,7 @@ export function LessonView({
   busy: boolean;
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().learn.lesson;
   const quizLocked = busy || learn.stage !== "active";
   const { content } = lesson;
   const { glossary } = session;
@@ -37,7 +39,7 @@ export function LessonView({
     <article className="lesson">
       {buildsOn.length > 0 && (
         <p className="muted lesson-builds-on">
-          Builds on:{" "}
+          {strings.buildsOn}
           {buildsOn.map((idea) => (
             // No glossary tooltips: a tooltip can't sit inside a button.
             <button key={idea.id} type="button" className="link-button" onClick={() => onOpenIdea(idea.id)}>
@@ -54,11 +56,11 @@ export function LessonView({
         <section key={index} className="lesson-section">
           <h3>
             <MathText text={section.heading} glossary={glossary} />
-            {section.addedFromQuestion === true && <span className="added-pill">✚ added from your question</span>}
+            {section.addedFromQuestion === true && <span className="added-pill">{strings.addedPill}</span>}
           </h3>
           {section.ideaIds !== undefined && (
             <p className="muted lesson-connects">
-              Connects:{" "}
+              {strings.connects}
               <MathText
                 text={section.ideaIds
                   .map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)
@@ -75,7 +77,7 @@ export function LessonView({
         </section>
       ))}
       <section className="lesson-section">
-        <h3>Example</h3>
+        <h3>{strings.example}</h3>
         <MathText text={content.example.text} glossary={glossary} isBlock />
         {content.example.source !== undefined && (
           <div className="lesson-sources">
@@ -84,7 +86,7 @@ export function LessonView({
         )}
       </section>
       <section className="lesson-section">
-        <h3>Recap</h3>
+        <h3>{strings.recap}</h3>
         <ul>
           {content.recap.map((line, index) => (
             <li key={index}>
@@ -95,13 +97,13 @@ export function LessonView({
       </section>
       <Quiz key={lesson.number} lesson={lesson} glossary={glossary} locked={quizLocked} send={send} />
       <footer className="lesson-footer muted">
-        Anything unclear? Ask Claude on the right. ·{" "}
+        {strings.askOnTheRight} ·{" "}
         <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
-          Open as a page
+          {strings.openAsPage}
         </a>{" "}
         ·{" "}
         <button type="button" className="link-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
-          🔥 Grill me on this
+          {strings.grillMeOnThis}
         </button>
         {learn.stage === "active" && <Regenerate lesson={lesson} busy={busy} send={send} />}
       </footer>
@@ -120,6 +122,7 @@ function Regenerate({
   busy: boolean;
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().learn.lesson;
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
@@ -128,18 +131,19 @@ function Regenerate({
         <button
           type="button"
           className="link-button"
-          title="Write this lesson again from the documents, following your Notes for Claude"
+          title={strings.regenerateTitle}
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
-          ↻ Regenerate lesson
+          {strings.regenerate}
         </button>
       </>
     );
   }
   return (
     <span className="lesson-regenerate-confirm">
-      {" · "}Write this lesson again in a fresh conversation, with your notes? Its quiz answers reset.{" "}
+      {" · "}
+      {strings.regenerateConfirm}{" "}
       <button
         type="button"
         className="danger-button"
@@ -149,10 +153,10 @@ function Regenerate({
           void send({ type: "regenerateLesson", lessonNumber: lesson.number });
         }}
       >
-        ↻ Regenerate
+        {strings.regenerateConfirmButton}
       </button>{" "}
       <button type="button" className="link-button" onClick={() => setConfirming(false)}>
-        Cancel
+        {strings.cancel}
       </button>
     </span>
   );
