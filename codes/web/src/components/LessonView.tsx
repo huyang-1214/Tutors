@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { ideaLessonOf } from "../../../shared/lessonProgress";
 import type { LearnProgress, Lesson, Session } from "../../../shared/schemas";
 import { learnFilePath } from "../api";
@@ -9,23 +9,24 @@ import { MathText } from "./MathText";
 import { SourceLink } from "./SourceViewer";
 
 // A Lesson in the page (not an iframe): the Lessons it builds on, why it matters, its sections with their sources,
-// an example, a recap, and its Quiz. `onOpenIdea` opens another idea's Lesson. The Quiz is locked (`quizLocked`)
-// while Claude is busy or Learn isn't going.
+// an example, a recap, and its Quiz. `onOpenIdea` opens another idea's Lesson. The Quiz is locked while Claude is
+// busy or Learn isn't going.
 export function LessonView({
   session,
   learn,
   lesson,
   onOpenIdea,
-  quizLocked,
+  busy,
   send,
 }: {
   session: Session;
   learn: LearnProgress;
   lesson: Lesson;
   onOpenIdea: (ideaId: string) => void;
-  quizLocked: boolean;
+  busy: boolean;
   send: LiveSession["send"];
 }): ReactElement {
+  const quizLocked = busy || learn.stage !== "active";
   const { content } = lesson;
   const { glossary } = session;
   const buildsOn = content.buildsOnIdeaIds.flatMap((ideaId) => {
@@ -101,7 +102,57 @@ export function LessonView({
         <button type="button" className="link-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
           🔥 Grill me on this
         </button>
+        {learn.stage === "active" && <Regenerate lesson={lesson} busy={busy} send={send} />}
       </footer>
     </article>
+  );
+}
+
+// "↻ Regenerate lesson", while Learn is going, with an inline confirm: the Lesson is written again in a fresh
+// conversation, and its Quiz answers reset.
+function Regenerate({
+  lesson,
+  busy,
+  send,
+}: {
+  lesson: Lesson;
+  busy: boolean;
+  send: LiveSession["send"];
+}): ReactElement {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <>
+        {" · "}
+        <button
+          type="button"
+          className="link-button"
+          title="Write this lesson again from the documents, following your Notes for Claude"
+          disabled={busy}
+          onClick={() => setConfirming(true)}
+        >
+          ↻ Regenerate lesson
+        </button>
+      </>
+    );
+  }
+  return (
+    <span className="lesson-regenerate-confirm">
+      {" · "}Write this lesson again in a fresh conversation, with your notes? Its quiz answers reset.{" "}
+      <button
+        type="button"
+        className="danger-button"
+        disabled={busy}
+        onClick={() => {
+          setConfirming(false);
+          void send({ type: "regenerateLesson", lessonNumber: lesson.number });
+        }}
+      >
+        ↻ Regenerate
+      </button>{" "}
+      <button type="button" className="link-button" onClick={() => setConfirming(false)}>
+        Cancel
+      </button>
+    </span>
   );
 }

@@ -24,7 +24,12 @@ import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 
 // The commands that have Claude write a Lesson, which the centre waits on.
-const writingCommands: readonly SessionCommand["type"][] = ["learnAcceptBriefing", "openLesson", "openReviewLesson"];
+const writingCommands: readonly SessionCommand["type"][] = [
+  "learnAcceptBriefing",
+  "openLesson",
+  "openReviewLesson",
+  "regenerateLesson",
+];
 
 // What the centre shows: a Key idea's Lesson (or that it has none yet), or a Review lesson by its number.
 type Selection = { ideaId: string } | { lessonNumber: number } | null;
@@ -201,7 +206,7 @@ export function LearnScreen({
               learn={learn}
               lesson={lesson}
               onOpenIdea={(openedIdea) => setSelected({ ideaId: openedIdea })}
-              quizLocked={busy || !active}
+              busy={busy}
               send={send}
             />
           ) : selectedIdea !== undefined ? (

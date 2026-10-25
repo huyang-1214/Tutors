@@ -291,7 +291,7 @@ describe("while Claude is busy", () => {
         "Next lesson →",
         "Retry",
         "Redo",
-        "Check",
+        "Check",        "↻ Regenerate lesson",
         "🧹 Clear",
         "🗜 Compact",
         "Ask",

@@ -1,12 +1,20 @@
 // Learn's command handlers. Each reads the records, checks what Learn allows, says what Claude is doing, calls the
 // Learn Tutor and saves the result.
-import type { KeyIdea, LearnCommand, LearnProgress, LearnSimplifyTarget, Session } from "../../shared/schemas";
+import { planReviewLessons } from "../../shared/lessonProgress";
+import type { KeyIdea, LearnCommand, LearnProgress, LearnSimplifyTarget, Lesson, Session } from "../../shared/schemas";
 import type { LearnTutor } from "../claude/learnTutor";
 import { LearnRuleError, RetryWithCommandError } from "../errors";
 import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyLearnEvent, ideaToTeach, newLesson, nextLessonNumber, reviewGroupToWrite } from "./rules";
+import {
+  applyLearnEvent,
+  ideaToTeach,
+  lessonToRewrite,
+  newLesson,
+  nextLessonNumber,
+  reviewGroupToWrite,
+} from "./rules";
 
 export function createLearnCommands(store: SessionStore, tutor: LearnTutor): CommandHandler<LearnCommand> {
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
@@ -119,6 +127,51 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
         await store.write({ ...session, glossary: written.glossary });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        return;
+      }
+
+      // The last version had mistakes: Claude writes it afresh in a new conversation (no memory of the old one), with
+      // the Notes. Learn carries on in that conversation, and the old one's transcript goes.
+      case "regenerateLesson": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        const old = lessonToRewrite(learn, command.lessonNumber);
+        const session = await store.read(sessionId);
+        const call = {
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          // A fresh conversation: `/teach ` and the Session's context come first.
+          sdkSessionId: undefined,
+          lessonNumber: old.number,
+          regenerate: true,
+        };
+        context.setBusy("Writing your lesson again…");
+        const written =
+          old.kind === "idea"
+            ? await tutor.writeLesson({
+                ...call,
+                idea: ideaOf(session, old.ideaIds[0] ?? ""),
+                // Left out: this Lesson is the one written again.
+                lessonsDone: learn.lessons.filter(({ number }) => number !== old.number),
+                grill: await store.readGrill(sessionId),
+              })
+            : await tutor.writeReviewLesson({
+                ...call,
+                ideas: old.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
+                ...reviewPlace(learn, session.ideas, old),
+              });
+        const progress = applyLearnEvent(learn, session.ideas, {
+          type: "lessonRewritten",
+          lessonNumber: old.number,
+          content: written.content,
+          quiz: written.quiz,
+        });
+        await store.write({ ...session, glossary: written.glossary });
+        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        if (learn.sdkSessionId !== undefined && learn.sdkSessionId !== written.sdkSessionId) {
+          await store.deleteTranscript(sessionId, learn.sdkSessionId);
+        }
         return;
       }
 
@@ -238,6 +291,19 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
       }
     }
   };
+}
+
+// A Review lesson's place among the planned ones ("review lesson k of n").
+function reviewPlace(learn: LearnProgress, ideas: readonly KeyIdea[], review: Lesson): { number: number; of: number } {
+  const plan = planReviewLessons(ideas);
+  const index = plan.findIndex((group) => group.join(" ") === review.ideaIds.join(" "));
+  return { number: index + 1, of: plan.length };
+}
+
+function ideaOf(session: Session, ideaId: string): KeyIdea {
+  const idea = session.ideas.find(({ id }) => id === ideaId);
+  if (idea === undefined) throw new LearnRuleError(`There is no key idea ${ideaId}.`);
+  return idea;
 }
 
 // The text "Say that again, simpler" restates, or a rule error before any Claude call.

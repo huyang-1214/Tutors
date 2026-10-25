@@ -14,6 +14,8 @@ export type LearnEvent =
   // The learner started learning from the Briefing: the Key ideas lock.
   | { type: "briefingAccepted" }
   | { type: "lessonWritten"; lesson: Lesson }
+  // A Lesson written again (Regenerate, Add to this lesson): it takes the old one's place, its Quiz unanswered.
+  | { type: "lessonRewritten"; lessonNumber: number; content: LessonContent; quiz: readonly QuizQuestion[] }
   // The learner checked a Quiz question: the latest answer replaces any earlier one.
   | { type: "quizAnswered"; lessonNumber: number; questionIndex: number; chosenIndexes: number[] };
 
@@ -26,6 +28,13 @@ export function applyLearnEvent(learn: LearnProgress, ideas: readonly KeyIdea[],
     case "lessonWritten":
       if (learn.stage !== "active") throw new LearnRuleError("Start learning from the Briefing first.");
       return { ...learn, lessons: [...learn.lessons, event.lesson] };
+    case "lessonRewritten": {
+      if (learn.stage !== "active") throw new LearnRuleError("Lessons can be written again only while Learn is going.");
+      const old = lessonToRewrite(learn, event.lessonNumber);
+      // Same number and page, so links to it and its Quiz's shuffle stay the same.
+      const lesson: Lesson = { ...old, content: event.content, quiz: shuffleQuiz(event.quiz, old.number) };
+      return { ...learn, lessons: learn.lessons.map((each) => (each.number === old.number ? lesson : each)) };
+    }
     case "quizAnswered": {
       // A finished Learn keeps its answers as they are.
       if (learn.stage !== "active") throw new LearnRuleError("The quizzes can be answered only while Learn is going.");
@@ -76,6 +85,14 @@ export function ideaToTeach(
   const next = ideasInLearningOrder(ideas, grill).find(({ id }) => ideaLessonOf(learn, id) === undefined);
   if (next === undefined) throw new LearnRuleError("Every key idea has a lesson.");
   return next;
+}
+
+// The Lesson to write again, or a rule error: only while Learn is going, and only a Lesson it has.
+export function lessonToRewrite(learn: LearnProgress, lessonNumber: number): Lesson {
+  if (learn.stage !== "active") throw new LearnRuleError("Lessons can be written again only while Learn is going.");
+  const lesson = learn.lessons.find(({ number }) => number === lessonNumber);
+  if (lesson === undefined) throw new LearnRuleError(`There is no lesson ${lessonNumber}.`);
+  return lesson;
 }
 
 // The group of ideas the next Review lesson connects, or a rule error while one may not be written.

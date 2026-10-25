@@ -48,11 +48,19 @@ export type LearnTutor = ModeSteps & {
       lessonNumber: number;
       lessonsDone: readonly Lesson[];
       grill: GrillProgress | null;
+      // Written again from the documents: the last version had mistakes.
+      regenerate?: boolean;
     },
   ): Promise<LessonWritten>;
   // A Review lesson connecting a group of ideas the learner has had Lessons on: Review lesson `number` of `of`.
   writeReviewLesson(
-    call: ConversationCall & { ideas: readonly KeyIdea[]; lessonNumber: number; number: number; of: number },
+    call: ConversationCall & {
+      ideas: readonly KeyIdea[];
+      lessonNumber: number;
+      number: number;
+      of: number;
+      regenerate?: boolean;
+    },
   ): Promise<LessonWritten>;
   // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
   // `ideaIds` are the open Lesson's: the Notes pinned to them apply, with the unpinned ones.
@@ -67,7 +75,17 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
   return {
     ...createModeSteps(runner, setup),
 
-    async writeLesson({ session, sessionFolder, sdkSessionId, signal, idea, lessonNumber, lessonsDone, grill }) {
+    async writeLesson({
+      session,
+      sessionFolder,
+      sdkSessionId,
+      signal,
+      idea,
+      lessonNumber,
+      lessonsDone,
+      grill,
+      regenerate = false,
+    }) {
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "lesson",
@@ -85,6 +103,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
           grillStatusesLine(session.ideas, grill),
           `Teach ${idea.id}: ${idea.title}. ${idea.description}`,
           `Its source locations: ${JSON.stringify(idea.sources)}.`,
+          ...regenerateLines(regenerate),
           ...notesLines(session, [idea.id]),
           glossaryLine(session),
           "Return the lesson JSON.",
@@ -109,7 +128,17 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
       };
     },
 
-    async writeReviewLesson({ session, sessionFolder, sdkSessionId, signal, ideas, lessonNumber, number, of }) {
+    async writeReviewLesson({
+      session,
+      sessionFolder,
+      sdkSessionId,
+      signal,
+      ideas,
+      lessonNumber,
+      number,
+      of,
+      regenerate = false,
+    }) {
       const ideaIds = ideas.map(({ id }) => id);
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "reviewLesson",
@@ -127,6 +156,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
           "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
           "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
           'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+          ...regenerateLines(regenerate),
           ...notesLines(session, ideaIds),
           glossaryLine(session),
           "Return the review lesson JSON.",
@@ -179,6 +209,15 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
       };
     },
   };
+}
+
+// Asked for on Regenerate (guide §3.6), which also runs in a fresh conversation.
+function regenerateLines(regenerate: boolean): string[] {
+  return regenerate
+    ? [
+        "The learner asked for this lesson to be written again: the last version had mistakes. Write it afresh from the documents, checking every claim against the page it cites.",
+      ]
+    : [];
 }
 
 // The learning records teach reads: where Grill found each idea, or that it hasn't questioned the learner yet.
