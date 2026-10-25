@@ -1,4 +1,4 @@
-// The outer Hono app: the Sessions folders routes, the open Sessions folder's own app (every other API request is
+// The outer Hono app: the Settings and Sessions folders routes, the open Sessions folder's own app (every other API request is
 // forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -6,6 +6,7 @@ import { modeOfCommand } from "../shared/modes";
 import { grillCommandSchema, learnCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
+import { createSettingsRoutes } from "./api/settingsRoutes";
 import { createLearnTutor } from "./claude/learnTutor";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
@@ -17,12 +18,13 @@ import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
 import { createSessionStore, type SessionStore } from "./sessions/store";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
+import { createSettingsStore } from "./settings/settingsStore";
 
 export type AppFolders = {
   // The default Sessions folder, listed alone until the learner adds another.
   sessionsFolder: string;
   cacheDir: string;
-  // Holds the Sessions folders list.
+  // Holds the Settings, such as the Language, and the Sessions folders list; only the Settings store touches it.
   settingsFile: string;
   // Holds Claude's conversation transcripts under projects/.
   claudeConfigDir: string;
@@ -47,9 +49,10 @@ type OpenSessionsFolder = { store: SessionStore; service: SessionService; app: H
 export function createApp(deps: AppDeps): App {
   // The conversion cache belongs to the app, not to a Sessions folder, so it outlives a switch.
   const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
+  const settings = createSettingsStore(deps.folders.settingsFile);
   let open: OpenSessionsFolder | undefined;
   const control = createSessionsFolderControl({
-    settingsFile: deps.folders.settingsFile,
+    settings,
     defaultFolder: deps.folders.sessionsFolder,
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
@@ -63,6 +66,7 @@ export function createApp(deps: AppDeps): App {
   };
 
   const hono = new Hono();
+  hono.route("/", createSettingsRoutes(settings));
   hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker));
   hono.all("/api/*", (c) => opened().app.fetch(c.req.raw, c.env));
   if (deps.webRoot !== undefined) {

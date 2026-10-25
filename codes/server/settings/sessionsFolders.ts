@@ -1,21 +1,14 @@
 // The Sessions folders list: the folders saved in the settings file, the open one, the checks on adding, selecting
 // and removing one, and the folder fixed by the environment.
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { z } from "zod";
 import type { SessionsFolderChange, SessionsFolders } from "../../shared/schemas";
 import { SessionsFolderError } from "../errors";
-import { errnoCode, isFullPath, lookUpFolder, writeJsonAtomically } from "../files";
+import { errnoCode, isFullPath, lookUpFolder } from "../files";
 import { encodedCommand, PowerShellError, runPowerShell } from "../powerShell";
-
-// settings.json: other keys are kept as they are, so a newer app's settings survive this one saving.
-const settingsSchema = z.looseObject({
-  sessionsFolders: z.array(z.string()).optional(),
-  currentSessionsFolder: z.string().optional(),
-});
-type Settings = z.infer<typeof settingsSchema>;
+import type { SettingsFile, SettingsStore } from "./settingsStore";
 
 // The Sessions folder the environment fixes, and the reason the bar shows for it.
 export type SessionsFolderLock = { folder: string; reason: string };
@@ -27,49 +20,13 @@ export function sessionsFolderLock(env: Record<string, string | undefined>): Ses
   return { folder: resolve(folder), reason: "set by the SESSIONS_DIR environment variable" };
 }
 
-// The saved list and open folder, the default folder alone when nothing usable is saved. Also returns the whole
-// settings object, so a save keeps its other keys. Read once at startup, before the app serves anything.
-export function readSavedSessionsFolders(
-  settingsFile: string,
-  defaultFolder: string,
-): { folders: string[]; currentFolder: string; settings: Settings } {
-  const settings = readSettings(settingsFile);
+// The saved list and open folder, the default folder alone when nothing usable is saved.
+function savedSessionsFolders(settings: SettingsFile, defaultFolder: string): SessionsFolders {
   const saved = settings.sessionsFolders ?? [];
   const folders = saved.length > 0 ? saved : [defaultFolder];
   const current = settings.currentSessionsFolder;
   const listed = current === undefined ? undefined : folders.find((folder) => sameFolder(folder, current));
-  return { folders, currentFolder: listed ?? folders[0]!, settings };
-}
-
-// The settings object, or an empty one when the file is missing or isn't a JSON object. A known setting that doesn't
-// fit is dropped alone, so the defaults stand in for it and every other key is kept.
-function readSettings(settingsFile: string): Settings {
-  let text: string;
-  try {
-    text = readFileSync(settingsFile, "utf8");
-  } catch (error) {
-    if (errnoCode(error) === "ENOENT") return {};
-    throw error;
-  }
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch (error) {
-    console.error(`${settingsFile} isn't JSON, so the default Sessions folder opens:`, error);
-    return {};
-  }
-  if (typeof json !== "object" || json === null || Array.isArray(json)) {
-    console.error(`${settingsFile} isn't a JSON object, so the default Sessions folder opens.`);
-    return {};
-  }
-  const settings: Record<string, unknown> = { ...json };
-  for (const [key, schema] of Object.entries(settingsSchema.shape)) {
-    if (!schema.safeParse(settings[key]).success) {
-      console.error(`${settingsFile} has an unusable ${key}, so its default is used.`);
-      delete settings[key];
-    }
-  }
-  return settingsSchema.parse(settings);
+  return { folders, currentFolder: listed ?? folders[0]! };
 }
 
 // Windows compares folder paths without case.
@@ -86,7 +43,8 @@ export type SessionsFolderControl = {
 };
 
 export type SessionsFolderControlDeps = {
-  settingsFile: string;
+  // Saves the list beside the other settings.
+  settings: SettingsStore;
   defaultFolder: string;
   lock?: SessionsFolderLock | undefined;
   // True while Claude is working on a Session of the open folder.
@@ -110,9 +68,7 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
     };
   }
 
-  const saved = readSavedSessionsFolders(deps.settingsFile, deps.defaultFolder);
-  const settings = saved.settings;
-  let state: SessionsFolders = { folders: saved.folders, currentFolder: saved.currentFolder };
+  let state = savedSessionsFolders(deps.settings.read(), deps.defaultFolder);
   deps.open(state.currentFolder);
   const list = (): SessionsFolders => ({ folders: [...state.folders], currentFolder: state.currentFolder });
 
@@ -162,11 +118,7 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
     const next = await plan(change);
     // A command may have been queued while the folder was checked.
     refuseIfBusy();
-    await saveSettings(deps.settingsFile, {
-      ...settings,
-      sessionsFolders: next.folders,
-      currentSessionsFolder: next.currentFolder,
-    });
+    await deps.settings.save({ sessionsFolders: next.folders, currentSessionsFolder: next.currentFolder });
     const opening = !sameFolder(next.currentFolder, state.currentFolder);
     state = next;
     if (opening) deps.open(state.currentFolder);
@@ -270,9 +222,4 @@ export function createWindowsFolderPicker(): FolderPicker {
       return folder === "" ? null : folder;
     },
   };
-}
-
-// Writes the settings file whole, through a temp file, so a crash never leaves half a file.
-export function saveSettings(settingsFile: string, settings: Settings): Promise<void> {
-  return writeJsonAtomically(settingsFile, settings);
 }
