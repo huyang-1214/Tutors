@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import type { HomeData, SessionListItem } from "../../../shared/schemas";
+import { HomeLists } from "./HomeLists";
+
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/");
+});
+
+function item(id: string, fields: Partial<SessionListItem>): SessionListItem {
+  return {
+    id,
+    title: id,
+    createdAt: "2026-10-20T12:00:00.000Z",
+    updatedAt: "2026-10-24T12:00:00.000Z",
+    stage: "active",
+    roundCount: 0,
+    understoodCount: 0,
+    ideaCount: 0,
+    modes: ["grill"],
+    ...fields,
+  };
+}
+
+function homeWith(sessions: SessionListItem[], damagedFolders: HomeData["damagedFolders"] = []): HomeData {
+  return { sessions, damagedFolders, takenNames: [], sessionsRoot: "C:\\Study\\sessions" };
+}
+
+const playing = [
+  item("Water cycle", { stage: "active", roundCount: 2, understoodCount: 1, ideaCount: 5 }),
+  item("Tides", { stage: "briefing", ideaCount: 6, updatedAt: "2026-10-23T12:00:00.000Z" }),
+  item("Clouds", { stage: "reading", updatedAt: "2026-10-22T12:00:00.000Z" }),
+  item("Rivers", { stage: "final", roundCount: 4, understoodCount: 3, ideaCount: 3 }),
+  item("Ice", { stage: "finished", roundCount: 5, understoodCount: 4, ideaCount: 4 }),
+];
+
+describe("the home lists", () => {
+  it("offers to continue every Session in progress, with its progress", () => {
+    render(<HomeLists home={homeWith(playing)} />);
+
+    const continues = screen.getAllByRole("button", { name: /^▶ Continue/ });
+    expect(continues.map((button) => button.textContent)).toEqual([
+      "▶ Continue Water cycle · Grill Round 2 · 1/5 understood",
+      "▶ Continue Tides · Grill: Briefing",
+      "▶ Continue Clouds · Reading documents",
+      "▶ Continue Rivers · Grill Round 4 · 3/3 understood",
+    ]);
+  });
+
+  it("lists every Session under Recent sessions with its date, stage chip and progress", () => {
+    render(<HomeLists home={homeWith(playing)} />);
+
+    expect(screen.getByRole("heading", { name: "Recent sessions" })).toBeTruthy();
+    const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood",
+      "Tides · 2026-10-23 · In progress · Grill: Briefing",
+      "Clouds · 2026-10-22 · Reading · Reading documents",
+      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood",
+      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood",
+    ]);
+  });
+
+  it("opens a Session from its Continue item or its title", async () => {
+    const user = userEvent.setup();
+    render(<HomeLists home={homeWith(playing)} />);
+
+    await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
+    expect(location.pathname).toBe("/sessions/Tides");
+
+    await user.click(screen.getByRole("button", { name: "Ice" }));
+    expect(location.pathname).toBe("/sessions/Ice");
+  });
+
+  it("says there are no sessions yet, and offers nothing to continue", () => {
+    render(<HomeLists home={homeWith([])} />);
+
+    expect(screen.getByText("No sessions yet.")).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /^▶ Continue/ })).toEqual([]);
+  });
+
+  it("shows each damaged folder with its problem", () => {
+    render(
+      <HomeLists
+        home={homeWith(
+          [item("Ice", { stage: "finished", roundCount: 5, understoodCount: 4, ideaCount: 4 })],
+          [{ folder: "Broken", problem: "session.json is missing." }],
+        )}
+      />,
+    );
+
+    expect(screen.getByText(/damaged:/).textContent).toBe("⚠ Broken damaged: session.json is missing.");
+    expect(screen.queryByText("No sessions yet.")).toBeNull();
+  });
+
+  it("lists only Sessions begun in Grill", () => {
+    render(<HomeLists home={homeWith([item("Lessons", { stage: "reading", modes: ["learn"] })])} />);
+
+    expect(screen.getByText("No sessions yet.")).toBeTruthy();
+  });
+});

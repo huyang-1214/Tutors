@@ -31,7 +31,9 @@ export type GrillEvent =
   // The learner said "I don't know" to an open Question, and Claude explained the answer.
   | { type: "gaveUp"; questionId: string; explanation: string; quote: NonNullable<Question["quote"]> }
   // Claude said a closed Question's feedback again, in simpler words.
-  | { type: "feedbackSimplified"; questionId: string; simpler: string };
+  | { type: "feedbackSimplified"; questionId: string; simpler: string }
+  // The learner started Grill over: back to the saved Briefing, every idea unseen at Warm-up.
+  | { type: "startedOver" };
 
 const maxQuestions = 5;
 // A Final round Question connects at most this many ideas.
@@ -151,6 +153,11 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
       const question = questionToSimplify(progress, event.questionId);
       return { ...progress, rounds: withQuestion(progress, { ...question, simplerFeedback: event.simpler }) };
     }
+
+    // Nothing is kept: no Rounds, Side questions, Summary or Claude conversation. At the Briefing every idea counts as
+    // unseen at Level 1, so no standings are recorded.
+    case "startedOver":
+      return { stage: "briefing", ideaProgress: [], rounds: [], sideQuestions: [] };
   }
 }
 

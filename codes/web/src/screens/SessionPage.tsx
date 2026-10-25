@@ -11,6 +11,9 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
   const { view, loadError, send } = useSession(sessionId);
   // "📝 Summary so far" shows the Summary in place of the Round until "← Back to questions".
   const [summaryShown, setSummaryShown] = useState(false);
+  // Start over from the Summary so far goes back to the Briefing, and Round 1 must show after it, not the Summary.
+  const atBriefing = view?.grill?.stage === "briefing";
+  if (atBriefing && summaryShown) setSummaryShown(false);
 
   // Creating a Session already starts Grill; this covers a start lost to a restart of the app.
   const startSent = useRef(false);

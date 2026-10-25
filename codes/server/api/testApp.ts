@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
-import { createScriptedRunner, type ClaudeScript, type ScriptedRunner } from "../claude/scriptedRunner";
+import {
+  createScriptedRunner,
+  type ClaudeScript,
+  type CompactScript,
+  type ScriptedRunner,
+} from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
@@ -18,6 +23,8 @@ export type TestApp = {
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
+  // Replaces what /compact does (by default it keeps the conversation id) for the rest of the test.
+  setCompact(compact: CompactScript): void;
   // Resolves once every command queued for the Session has finished.
   whenIdle(sessionId: string): Promise<void>;
   // A new app on the same folders, as after closing and reopening the app.
@@ -38,7 +45,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   for (const folder of [folders.sessionsFolder, folders.cacheDir, folders.claudeConfigDir]) mkdirSync(folder);
 
   const replies = new Map<ClaudeStep, ClaudeScript>();
-  const runner = createScriptedRunner((request) => (replies.get(request.step) ?? fakeClaudeScript)(request));
+  let compact: CompactScript = () => {};
+  const runner = createScriptedRunner(
+    (request) => (replies.get(request.step) ?? fakeClaudeScript)(request),
+    (request) => compact(request),
+  );
   const exporter = createFakeOfficePdfExporter();
   const build = (): App => createApp({ folders, runner, exporter, webRoot: options.webRoot });
   let app = build();
@@ -50,6 +61,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     folders,
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);
+    },
+    setCompact(script) {
+      compact = script;
     },
     whenIdle: (sessionId) => app.service.whenIdle(sessionId),
     restart() {

@@ -38,9 +38,12 @@ import { callStep, mergeGlossary } from "./stepCaller";
 export type TutorCall = {
   session: Session;
   sessionFolder: string;
+  // Aborts the call when its command is cancelled.
+  signal?: AbortSignal;
 };
 
-// Every step after the Briefing continues Grill's Claude conversation.
+// Every step after the Briefing continues Grill's Claude conversation; with none (after Start over), it starts a
+// fresh one, told the Session's Directions, Documents and Key ideas first.
 export type ConversationCall = TutorCall & { sdkSessionId?: string };
 
 export type Briefed = {
@@ -128,12 +131,14 @@ export type GrillTutor = {
   simplify(call: ConversationCall & { text: string }): Promise<Simplified>;
   // The Summary of Grill's progress: written once Grill has finished, or as the Summary so far.
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
+  // Runs /compact on Grill's conversation and returns the conversation id to keep.
+  compact(call: TutorCall & { sdkSessionId: string }): Promise<{ sdkSessionId: string }>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
   return {
     // The Briefing starts Grill's Claude conversation.
-    async brief({ session, sessionFolder }) {
+    async brief({ session, sessionFolder, signal }) {
       const fileNames = session.files.map(({ name }) => name);
       const { reply, sdkSessionId } = await callStep(runner, {
         step: "brief",
@@ -155,6 +160,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sessionFolder,
         model: session.model,
         instructions: grillInstructions,
+        signal,
       });
       return {
         summary: reply.summary,
@@ -164,7 +170,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       };
     },
 
-    async findSources({ session, sessionFolder, sdkSessionId, ideas }) {
+    async findSources({ session, sessionFolder, sdkSessionId, signal, ideas }) {
       const ideaIds = ideas.map(({ id }) => id);
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "findSources",
@@ -183,11 +189,13 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return { sources: reply.ideas, sdkSessionId: conversation };
     },
 
-    async buildRound({ session, sessionFolder, sdkSessionId, plan, earlierRounds }) {
+    async buildRound({ session, sessionFolder, sdkSessionId, signal, plan, earlierRounds }) {
       const slots = plan.slots.map((slot, index) => ({
         number: index + 1,
         level: slot.level,
@@ -227,6 +235,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return {
         questions: [...reply.questions].sort((a, b) => a.number - b.number).map(({ text }) => text),
@@ -235,7 +245,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       };
     },
 
-    async grade({ session, sessionFolder, sdkSessionId, question, answer }) {
+    async grade({ session, sessionFolder, sdkSessionId, signal, question, answer }) {
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "grade",
@@ -268,6 +278,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return {
         verdicts: reply.verdicts,
@@ -278,7 +290,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       };
     },
 
-    async hint({ session, sessionFolder, sdkSessionId, question }) {
+    async hint({ session, sessionFolder, sdkSessionId, signal, question }) {
       const hintNumber = question.hints.length + 1;
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "hint",
@@ -297,6 +309,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return {
         hint: reply.hint,
@@ -305,7 +319,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       };
     },
 
-    async explain({ session, sessionFolder, sdkSessionId, question }) {
+    async explain({ session, sessionFolder, sdkSessionId, signal, question }) {
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "explain",
@@ -328,6 +342,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return {
         explanation: reply.explanation,
@@ -337,7 +353,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       };
     },
 
-    async answerSideQuestion({ session, sessionFolder, sdkSessionId, question, openQuestions }) {
+    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question, openQuestions }) {
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "sideQuestion",
         context: {
@@ -360,6 +376,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       const { newGlossaryTerms, ...sideAnswer } = reply;
       return {
@@ -370,7 +388,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
     },
 
     // wait-what runs only when the prompt starts with its command, so nothing may come before it.
-    async simplify({ session, sessionFolder, sdkSessionId, text }) {
+    async simplify({ session, sessionFolder, sdkSessionId, signal, text }) {
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "simplify",
         context: { text },
@@ -382,11 +400,13 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return { simpler: reply.simpler, sdkSessionId: conversation };
     },
 
-    async summarize({ session, sessionFolder, sdkSessionId, grill }) {
+    async summarize({ session, sessionFolder, sdkSessionId, signal, grill }) {
       const finished = grill.stage === "finished";
       const ideas = session.ideas.map((idea) => ({ idea, status: ideaStandingOf(grill, idea.id).status }));
       const ideaIds = session.ideas.map(({ id }) => id);
@@ -409,6 +429,8 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        signal,
+        freshContext: freshContext(session),
       });
       return {
         summary: {
@@ -418,7 +440,31 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sdkSessionId: conversation,
       };
     },
+
+    // Not a step: no prompt of its own, no reply schema and no retry.
+    async compact({ session, sessionFolder, sdkSessionId, signal }) {
+      return runner.compact({
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+        signal,
+      });
+    },
   };
+}
+
+// What a fresh Claude conversation is told of the Session before its first step (guide §3.3).
+function freshContext(session: Session): string {
+  return [
+    "This conversation continues an existing session.",
+    directionsLine(session),
+    "Documents:",
+    ...session.files.map(documentLine),
+    "Key ideas:",
+    ...session.ideas.map(ideaLine),
+  ].join("\n");
 }
 
 function questionLine(question: Question): string {
@@ -430,9 +476,10 @@ function directionsLine(session: Session): string {
   return `Directions from the learner: ${directions === "" ? "(none given: cover the documents' main ideas)" : directions}`;
 }
 
-// Where Claude reads a Document (guide §3.3): its extracted text, and its PDF export when it has one, or else the copy
-// itself (PDF, TXT, MD). The fresh-conversation prefix lists Documents the same way.
-export function documentLine(document: SessionDocument): string {
+// Where Claude reads a Document (guide §3.3), in the Briefing and the fresh-conversation prefix alike: its extracted
+// text, and its PDF export when it has one, which Claude opens only for what text can't carry. A Document that is
+// itself its text or its PDF (PDF, TXT, MD) has its one path.
+function documentLine(document: SessionDocument): string {
   if (document.extractedPath === undefined) return `- ${document.name}: ${document.path}`;
   const pdf =
     document.pdfExportPath === undefined

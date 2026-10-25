@@ -16,6 +16,7 @@ import { LevelTag, VerdictBadge } from "../components/levels";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
+import { StartOverButton } from "../components/StartOverDialog";
 import { navigate } from "../router";
 
 // Grill's Summary: "🎉 Finished" once Grill has finished, else the Summary so far, with a way back to the Questions.
@@ -28,17 +29,18 @@ export function SummaryScreen({
 }: {
   view: SessionView;
   grill: GrillProgress;
-  send: (command: SessionCommand) => unknown;
+  send: (command: SessionCommand) => Promise<SessionView | null>;
   // Only for the Summary so far: back to the Round.
   onBack?: () => void;
 }): ReactElement {
-  const { session } = view;
   const finished = grill.stage === "finished";
   const heading = finished ? "🎉 Finished" : "📝 Summary so far";
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
-      <SessionTopBar session={session} subtitle={heading} />
+      <SessionTopBar session={view.session} busy={view.busy} subtitle={heading} send={send}>
+        <StartOverButton view={view} send={send} />
+      </SessionTopBar>
       <div className="summary">
         <ErrorBanner view={view} send={send} />
         <h2>{heading}</h2>

@@ -10,6 +10,7 @@ import { MathText } from "../components/MathText";
 import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
+import { StartOverButton } from "../components/StartOverDialog";
 
 // The latest Round's Questions in the centre; every Key idea's Status and Level on the right, which can be hidden.
 export function RoundScreen({
@@ -38,7 +39,12 @@ export function RoundScreen({
   const finalNext = understood === session.ideas.length;
   return (
     <>
-      <SessionTopBar session={session} subtitle={round === undefined ? "Grill" : `Round ${round.number}`}>
+      <SessionTopBar
+        session={session}
+        busy={view.busy}
+        subtitle={round === undefined ? "Grill" : `Round ${round.number}`}
+        send={send}
+      >
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
           💡 Key ideas {understoodOfAll} {panelShown ? "▾" : "▸"}
         </button>
@@ -51,6 +57,7 @@ export function RoundScreen({
         >
           📝 Summary so far
         </button>
+        <StartOverButton view={view} send={send} />
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
         <section ref={centre} className="round-centre">

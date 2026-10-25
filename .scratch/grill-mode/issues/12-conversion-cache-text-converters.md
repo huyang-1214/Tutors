@@ -38,7 +38,7 @@
   - **API**:
     - `POST /api/documents/check` takes `{files: [{name, sha256}]}` and answers `{files: DocumentCheck[]}` in the same order. Its schemas are `documentCheckRequestSchema` and `documentChecksSchema` in `shared/schemas.ts`.
     - `?as=original` of a converted type is now `application/octet-stream` with `content-disposition: attachment; filename*=UTF-8''<RFC 5987-encoded name>`. `?as=text` serves `extractedPath`. A converted type never falls back to its original bytes for `text`.
-  - **Claude**: the brief prompt lists Documents with `documentLine` (exported from `tutor.ts`). PDF/TXT/MD keep `- <name>: <path>`, which is my choice, since the guide gives a line only for converted files. A converted Document reads `- <name>: text <extractedPath>`, plus `; PDF <pdfExportPath> (open it only for pages with equations, charts or images)` once it has a PDF export. Ticket 16's fresh-conversation prefix should reuse `documentLine`.
+  - **Claude**: the brief prompt and ticket 16's fresh-conversation prefix both list Documents with the one `documentLine` in `tutor.ts`. The merge with 16 kept a single helper. PDF/TXT/MD keep `- <name>: <path>`, which is my choice, since the guide gives a line only for converted files. A converted Document reads `- <name>: text <extractedPath>`, plus `; PDF <pdfExportPath> (open it only for pages with equations, charts or images)` once it has a PDF export. 16's own helper had dropped `text ` when there was no PDF.
   - **For ticket 13**:
     - `IngestOptions.exporter` is already passed in (from `app.ts`) but unused.
     - Add `export.pdf` to the cache entry before `meta.json`, hold its bytes in `PreparedDocument` like `text`, and write `docs/extracted/<name>.pdf` + `pdfExportPath` in `writeInto`.

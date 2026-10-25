@@ -1,0 +1,31 @@
+// The Claude model picker, on the new-Session form and in the Session top bar.
+import type { ReactElement } from "react";
+import { modelSchema, type Model } from "../../../shared/schemas";
+
+const modelLabels: Record<Model, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5" };
+
+export function ModelSelect({
+  value,
+  disabled = false,
+  onChange,
+}: {
+  value: Model;
+  disabled?: boolean;
+  onChange: (model: Model) => void;
+}): ReactElement {
+  return (
+    <select
+      className="model-select"
+      aria-label="Model"
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(modelSchema.parse(event.target.value))}
+    >
+      {modelSchema.options.map((model) => (
+        <option key={model} value={model}>
+          {modelLabels[model]}
+        </option>
+      ))}
+    </select>
+  );
+}

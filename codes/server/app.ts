@@ -32,7 +32,7 @@ export type App = { hono: Hono; service: SessionService };
 
 export function createApp(deps: AppDeps): App {
   const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
-  const store = createSessionStore(deps.folders.sessionsFolder, ingest);
+  const store = createSessionStore(deps.folders.sessionsFolder, deps.folders.claudeConfigDir, ingest);
   const shared = createSharedCommands(store);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner));
   const service = createSessionService(store, (sessionId, command, context) => {

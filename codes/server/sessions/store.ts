@@ -8,12 +8,14 @@ import type { z } from "zod";
 import {
   grillProgressSchema,
   sessionSchema,
+  type DamagedFolder,
   type DocumentView,
   type GrillProgress,
   type Mode,
   type Model,
   type Session,
   type SessionDocument,
+  type SessionListItem,
 } from "../../shared/schemas";
 import { sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
 import { DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
@@ -32,6 +34,8 @@ export type SessionStore = {
   readonly sessionsFolder: string;
   // Every folder in the Sessions folder: no new Session may take one of these names.
   existingFolderNames(): Promise<string[]>;
+  // The Sessions not removed, most recently changed first, and every folder that can't be opened as a Session.
+  list(): Promise<{ sessions: SessionListItem[]; damagedFolders: DamagedFolder[] }>;
   create(input: NewSession): Promise<Session>;
   read(sessionId: string): Promise<Session>;
   // Saves the Session record (stamping updatedAt) and renders its glossary file and Summary file.
@@ -46,6 +50,9 @@ export type SessionStore = {
   // request. Only PDF or plain text are viewed; any other original is a download, so no Document ever runs as a
   // web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
+  // Deletes the transcript of one of the Session's Claude conversations: `<id>.jsonl` and the `<id>/` folder beside
+  // it, in Claude's projects folder for the Session folder. Every other conversation's stays.
+  deleteTranscript(sessionId: string, sdkSessionId: string): Promise<void>;
 };
 
 export type DocumentContent =
@@ -57,8 +64,9 @@ const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
 
-// Ingest checks, converts and writes a new Session's Documents.
-export function createSessionStore(sessionsFolder: string, ingest: Ingest): SessionStore {
+// `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
+// checks, converts and writes a new Session's Documents.
+export function createSessionStore(sessionsFolder: string, claudeConfigDir: string, ingest: Ingest): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
   const sessionFolder = (sessionId: string): string => {
     if (sessionNameFormatProblem(sessionId) !== null) throw new SessionNotFoundError();
@@ -110,10 +118,61 @@ export function createSessionStore(sessionsFolder: string, ingest: Ingest): Sess
     else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
   };
 
+  // A folder as the home lists it: the Session's list item, or what keeps it from opening.
+  const listFolder = async (folder: string): Promise<SessionListItem | { problem: string }> => {
+    if (sessionNameFormatProblem(folder) !== null) return { problem: "the folder name can't be a Session's name." };
+    let recordText: string | null;
+    let grillText: string | null;
+    try {
+      recordText = await readIfThere(join(sessionFolder(folder), recordFile));
+      grillText = await readIfThere(join(sessionFolder(folder), grillFile));
+    } catch (error) {
+      return { problem: `its files can't be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).` };
+    }
+    if (recordText === null) return { problem: `${recordFile} is missing.` };
+    const record = listedRecord(sessionSchema, recordText, recordFile);
+    if ("problem" in record) return record;
+    const session = record.data;
+    if (session.id.toLowerCase() !== folder.toLowerCase()) {
+      return { problem: `${recordFile} belongs to “${session.id}”, not to this folder.` };
+    }
+    const progress = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
+    if (progress !== null && "problem" in progress) return progress;
+    const grill = progress?.data ?? null;
+    return {
+      id: folder,
+      title: session.title,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      stage: grill?.stage ?? (session.briefing === undefined ? "reading" : "briefing"),
+      roundCount: grill?.rounds.length ?? 0,
+      understoodCount: grill?.ideaProgress.filter(({ status }) => status === "understood").length ?? 0,
+      ideaCount: session.ideas.length,
+      // Learn's own progress arrives with the Learn spec; until then only Grill can have started.
+      modes:
+        grill !== null ? ["grill"] : session.startedWith !== undefined ? [session.startedWith] : ["grill", "learn"],
+      ...(session.removedAt === undefined ? {} : { removedAt: session.removedAt }),
+    };
+  };
+
   return {
     sessionsFolder,
     existingFolderNames,
     read,
+
+    async list() {
+      const sessions: SessionListItem[] = [];
+      const damagedFolders: DamagedFolder[] = [];
+      for (const folder of await existingFolderNames()) {
+        const listed = await listFolder(folder);
+        if ("problem" in listed) damagedFolders.push({ folder, problem: listed.problem });
+        else if (listed.removedAt === undefined) sessions.push(listed);
+      }
+      // Saved in the same millisecond, the newer Session comes first.
+      sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
+      damagedFolders.sort((a, b) => a.folder.localeCompare(b.folder));
+      return { sessions, damagedFolders };
+    },
     sessionFolder,
 
     async write(session) {
@@ -157,6 +216,17 @@ export function createSessionStore(sessionsFolder: string, ingest: Ingest): Sess
         return { bytes, contentType: "application/octet-stream", downloadName: document.name };
       }
       return { bytes, contentType: "text/plain; charset=utf-8" };
+    },
+
+    async deleteTranscript(sessionId, sdkSessionId) {
+      // The id comes from a record on disk: one that isn't a plain name could reach outside the projects folder.
+      if (!/^[A-Za-z0-9_-]+$/.test(sdkSessionId)) return;
+      const folder = await transcriptsFolder(claudeConfigDir, sessionFolder(sessionId));
+      if (folder === null) return;
+      for (const path of [join(folder, `${sdkSessionId}.jsonl`), join(folder, sdkSessionId)]) {
+        // Retried for a moment: the Claude process of a call just cancelled may still hold the file open.
+        await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
     },
 
     async create(input) {
@@ -210,17 +280,61 @@ function viewPath(document: SessionDocument, view: DocumentView): string | undef
   return document.pdfExportPath ?? (document.type === "pdf" ? document.path : undefined);
 }
 
+// Claude keeps a working directory's transcripts in `<config>/projects/<the path with every character other than a
+// letter or digit made "-">`. Its case can differ from the path's (a lowercase drive letter, say), so the folder is
+// matched case-insensitively. Null when Claude has none for it.
+async function transcriptsFolder(claudeConfigDir: string, workingDirectory: string): Promise<string | null> {
+  const projects = join(claudeConfigDir, "projects");
+  const name = workingDirectory.replace(/[^a-zA-Z0-9]/g, "-").toLowerCase();
+  let entries: string[];
+  try {
+    entries = await readdir(projects);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const found = entries.find((entry) => entry.toLowerCase() === name);
+  return found === undefined ? null : join(projects, found);
+}
+
 // A damaged record is the server's problem, not a bad request.
 function parseRecord<T>(schema: z.ZodType<T>, text: string, what: string): T {
+  const parsed = checkRecord(schema, text);
+  if (parsed.notJson) throw new Error(`${what} is damaged: it isn't JSON.`);
+  if (!parsed.result.success) throw new Error(`${what} is damaged: ${parsed.result.error.message}`);
+  return parsed.result.data;
+}
+
+type CheckedRecord<T> = { notJson: true } | { notJson: false; result: z.ZodSafeParseResult<T> };
+
+function checkRecord<T>(schema: z.ZodType<T>, text: string): CheckedRecord<T> {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`${what} is damaged: it isn't JSON.`);
+    return { notJson: true };
   }
-  const parsed = schema.safeParse(json);
-  if (!parsed.success) throw new Error(`${what} is damaged: ${parsed.error.message}`);
-  return parsed.data;
+  return { notJson: false, result: schema.safeParse(json) };
+}
+
+// What the home says about a record file that can't be used: `<file> isn't JSON.`, or the first thing wrong in it.
+function listedRecord<T>(schema: z.ZodType<T>, text: string, file: string): { data: T } | { problem: string } {
+  const parsed = checkRecord(schema, text);
+  if (parsed.notJson) return { problem: `${file} isn't JSON.` };
+  if (parsed.result.success) return { data: parsed.result.data };
+  const [issue] = parsed.result.error.issues;
+  const where = issue === undefined || issue.path.length === 0 ? "" : `${issue.path.join(".")}: `;
+  return { problem: `${file} doesn't fit the Session's records (${where}${issue?.message ?? "unknown problem"}).` };
+}
+
+// A record file's text, or null when the file isn't there.
+async function readIfThere(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 function writeJsonAtomically(path: string, value: unknown): Promise<void> {
