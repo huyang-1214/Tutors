@@ -2,6 +2,7 @@
 // locations, run the step's checks, and retry once with the rejection appended before giving up.
 import type { z } from "zod";
 import type { GlossaryTerm } from "../../shared/schemas";
+import { instructionsIn } from "./instructions";
 import type { ClaudeRequest, ClaudeRunner, ClaudeStep, EffortLevel, RequestBase, StepContext } from "./runner";
 
 export class ClaudeReplyError extends Error {}
@@ -13,6 +14,7 @@ export const claudeEffort: EffortLevel = "high";
 // A check returns the problem with a reply, or null when it's fine.
 export type ReplyCheck<R> = (reply: R) => string | null;
 
+// `instructions` is the Mode's instruction file alone: the step caller adds the Language instruction.
 export type StepCall<S extends ClaudeStep, R> = Omit<RequestBase, "effort"> & {
   step: S;
   context: StepContext<S>;
@@ -36,7 +38,9 @@ export async function callStep<S extends ClaudeStep, R>(
   runner: ClaudeRunner,
   call: StepCall<S, R>,
 ): Promise<{ reply: R; sdkSessionId: string }> {
-  const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...request } = call;
+  const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...step } = call;
+  // The retry keeps the Language the call started with.
+  const request = { ...step, instructions: instructionsIn(call.language, call.instructions) };
   let prompt = call.prompt;
   if (call.sdkSessionId === undefined) {
     prompt = `${newConversationCommand ?? ""}${prompt}`;

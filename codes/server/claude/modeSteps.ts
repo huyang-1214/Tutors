@@ -1,7 +1,8 @@
 // The steps both Modes take the same way, each in the Mode's own Claude conversation with its own instructions: the
 // Briefing (written by whichever Mode starts first), looking up the Key ideas the learner added, "Say that again,
 // simpler" and Compact.
-import type { GlossaryTerm, KeyIdea, Mode, Session, SourceLocation } from "../../shared/schemas";
+import type { GlossaryTerm, KeyIdea, Language, Mode, Session, SourceLocation } from "../../shared/schemas";
+import { instructionsIn } from "./instructions";
 import { directionsLine, documentLine, freshContext, ideaLine } from "./promptLines";
 import {
   briefReplySchema,
@@ -56,9 +57,11 @@ export type ModeSteps = {
 // How a Mode talks to Claude: its instruction file, and the command its new conversations start with, if any.
 export type ModeSetup = { mode: Mode; instructions: string; newConversationCommand?: string };
 
+// `language` is read as each call is made, so a switch changes the next call and never a running one.
 export function createModeSteps(
   runner: ClaudeRunner,
   { mode, instructions, newConversationCommand }: ModeSetup,
+  language: () => Language,
 ): ModeSteps {
   return {
     // The Briefing starts the Mode's Claude conversation.
@@ -83,6 +86,7 @@ export function createModeSteps(
         mode,
         sessionFolder,
         model: session.model,
+        language: language(),
         instructions,
         signal,
         newConversationCommand,
@@ -112,6 +116,7 @@ export function createModeSteps(
         mode,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions,
         signal,
@@ -133,6 +138,7 @@ export function createModeSteps(
         mode,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions,
         signal,
@@ -143,12 +149,14 @@ export function createModeSteps(
 
     // Not a step: no prompt of its own, no reply schema and no retry.
     async compact({ session, sessionFolder, sdkSessionId, signal }) {
+      const current = language();
       return runner.compact({
         mode,
         sessionFolder,
         model: session.model,
+        language: current,
         sdkSessionId,
-        instructions,
+        instructions: instructionsIn(current, instructions),
         effort: claudeEffort,
         signal,
       });

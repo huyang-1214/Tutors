@@ -2,7 +2,7 @@
 // schemas and checks, and everything the step caller does.
 import { countedVerdict, ideaStandingOf, maxHints } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
-import type { GlossaryTerm, GrillProgress, GrillSummary, Level, Question, Round } from "../../shared/schemas";
+import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Level, Question, Round } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
@@ -86,9 +86,10 @@ export type GrillTutor = ModeSteps & {
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
 };
 
-export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
+// `language` is read as each call is made.
+export function createGrillTutor(runner: ClaudeRunner, language: () => Language): GrillTutor {
   return {
-    ...createModeSteps(runner, { mode: "grill", instructions: grillInstructions }),
+    ...createModeSteps(runner, { mode: "grill", instructions: grillInstructions }, language),
 
     async buildRound({ session, sessionFolder, sdkSessionId, signal, plan, earlierRounds }) {
       const slots = plan.slots.map((slot, index) => ({
@@ -128,6 +129,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,
@@ -171,6 +173,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,
@@ -202,6 +205,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,
@@ -235,6 +239,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,
@@ -269,6 +274,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,
@@ -303,6 +309,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         mode: "grill",
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         instructions: grillInstructions,
         signal,

@@ -35,6 +35,7 @@ describe("test harness", () => {
       mode: "grill",
       sessionFolder: harness.folders.sessionsFolder,
       model: "claude-opus-5-5",
+      language: "en",
       instructions: "",
       effort: "high",
     } satisfies ClaudeRequest;

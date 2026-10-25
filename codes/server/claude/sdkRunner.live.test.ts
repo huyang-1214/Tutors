@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { learnInstructions } from "./instructions";
-import { lessonReplySchema } from "./replySchemas";
-import type { ClaudeRequest } from "./runner";
+import { briefReplySchema, lessonReplySchema } from "./replySchemas";
+import type { ClaudeRequest, ClaudeRunner } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
+import { createGrillTutor } from "./tutor";
 
 const sessionFolder = mkdtempSync(join(tmpdir(), "grill-live-"));
 afterAll(() => rmSync(sessionFolder, { recursive: true, force: true }));
@@ -29,6 +30,7 @@ describe("SDK ClaudeRunner (live)", () => {
       mode: "grill",
       sessionFolder,
       model: "claude-sonnet-5-5",
+      language: "en",
       instructions: "You read documents in docs/ and reply with the JSON each message asks for.",
       // Resuming is what this checks; low effort keeps it quick.
       effort: "low",
@@ -97,6 +99,7 @@ describe("SDK ClaudeRunner (live)", () => {
       mode: "learn",
       sessionFolder: learnFolder,
       model: "claude-sonnet-5-5",
+      language: "en",
       instructions: learnInstructions,
       // Whether /teach and the schema hold is what this checks, not lesson depth.
       effort: "low",
@@ -109,6 +112,48 @@ describe("SDK ClaudeRunner (live)", () => {
       expect(item.correctIndexes.every((index) => index < item.choices.length)).toBe(true);
     }
     expect(lesson.sections.flatMap(({ sources }) => sources.map(({ file }) => file))).toContain("water-cycle.pdf");
+  });
+
+  // Ticket language-02: the Language instruction on the real system prompt, through the Grill Tutor's Briefing.
+  it("writes a Briefing in Simplified Chinese with 中文 selected, still to the reply schema", async () => {
+    const chineseFolder = join(sessionFolder, "chinese-session");
+    mkdirSync(join(chineseFolder, "docs"), { recursive: true });
+    writeOnePagePdf(join(chineseFolder, "docs", "water-cycle.pdf"), [
+      "The Water Cycle",
+      "Evaporation: the sun heats water in oceans and lakes, turning it into vapour that rises.",
+      "Condensation: as the vapour rises it cools and forms tiny droplets, which gather as clouds.",
+    ]);
+    const sdk = createSdkRunner();
+    const outputs: unknown[] = [];
+    const runner: ClaudeRunner = {
+      async run(request) {
+        const reply = await sdk.run(request);
+        outputs.push(reply.output);
+        return reply;
+      },
+      compact: (request) => sdk.compact(request),
+    };
+    const now = new Date().toISOString();
+
+    const briefed = await createGrillTutor(runner, () => "zh").brief({
+      session: {
+        id: "chinese-session",
+        title: "Water cycle",
+        createdAt: now,
+        updatedAt: now,
+        model: "claude-sonnet-5-5",
+        directions: "",
+        files: [{ name: "water-cycle.pdf", type: "pdf", path: "docs/water-cycle.pdf", sha256: "0".repeat(64) }],
+        ideas: [],
+        glossary: [],
+        notes: [],
+      },
+      sessionFolder: chineseFolder,
+    });
+
+    expect(briefed.summary).toMatch(/\p{Script=Han}/u);
+    expect(outputs.length).toBeGreaterThan(0);
+    for (const output of outputs) expect(briefReplySchema.safeParse(output).success).toBe(true);
   });
 });
 

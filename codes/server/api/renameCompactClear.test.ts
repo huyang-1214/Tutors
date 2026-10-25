@@ -93,6 +93,7 @@ describe("compacting Grill's Claude conversation", () => {
         mode: "grill",
         sessionFolder: join(harness.folders.sessionsFolder, "Water cycle"),
         model: "claude-opus-5-5",
+        language: "en",
         sdkSessionId: "scripted-conversation-1",
         instructions: expect.stringMatching(/^# Learn & Grill\n\nYou are the examiner/),
         effort: "high",

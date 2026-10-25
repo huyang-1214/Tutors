@@ -5,6 +5,7 @@ import type {
   GlossaryTerm,
   GrillProgress,
   KeyIdea,
+  Language,
   Lesson,
   LessonContent,
   QuizQuestion,
@@ -78,9 +79,10 @@ export type LearnTutor = ModeSteps & {
 
 const setup = { mode: "learn", instructions: learnInstructions, newConversationCommand: "/teach " } as const;
 
-export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
+// `language` is read as each call is made.
+export function createLearnTutor(runner: ClaudeRunner, language: () => Language): LearnTutor {
   return {
-    ...createModeSteps(runner, setup),
+    ...createModeSteps(runner, setup, language),
 
     async writeLesson({
       session,
@@ -122,6 +124,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
         ...setup,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         signal,
         freshContext: freshContext(session),
@@ -175,6 +178,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
         ...setup,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         signal,
         freshContext: freshContext(session),
@@ -217,6 +221,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
         ...setup,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         signal,
         freshContext: freshContext(session),
@@ -276,6 +281,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
         ...setup,
         sessionFolder,
         model: session.model,
+        language: language(),
         sdkSessionId,
         signal,
         freshContext: freshContext(session),

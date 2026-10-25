@@ -3,7 +3,13 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { modeOfCommand } from "../shared/modes";
-import { grillCommandSchema, learnCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
+import {
+  grillCommandSchema,
+  learnCommandSchema,
+  sharedCommandSchema,
+  type Language,
+  type SessionsFolders,
+} from "../shared/schemas";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import { createSettingsRoutes } from "./api/settingsRoutes";
@@ -57,7 +63,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, ingest, () => control.list());
+      open = openSessionsFolder(folder, deps, ingest, () => control.list(), settings.language);
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -91,11 +97,13 @@ function openSessionsFolder(
   deps: AppDeps,
   ingest: Ingest,
   sessionsFolders: () => SessionsFolders,
+  // The Language Setting, read when each Claude call is made.
+  language: () => Language,
 ): OpenSessionsFolder {
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest);
   const shared = createSharedCommands(store);
-  const grill = createGrillCommands(store, createGrillTutor(deps.runner));
-  const learn = createLearnCommands(store, createLearnTutor(deps.runner));
+  const grill = createGrillCommands(store, createGrillTutor(deps.runner, language));
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language));
   const service = createSessionService(store, (sessionId, command, context) => {
     switch (modeOfCommand(command)) {
       case "shared":

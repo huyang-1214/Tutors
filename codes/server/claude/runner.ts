@@ -7,6 +7,7 @@ import {
   levelSchema,
   roundKindSchema,
   sourceLocationSchema,
+  type Language,
   type Mode,
   type Model,
 } from "../../shared/schemas";
@@ -97,9 +98,11 @@ export type RequestBase = {
   // The Session folder: Claude's working directory, which also keys its conversation transcripts.
   sessionFolder: string;
   model: Model;
+  // The Language Claude writes in, read when the call was made.
+  language: Language;
   // The Mode's Claude conversation to resume; absent for its first call.
   sdkSessionId?: string;
-  // The Mode's instruction file, appended to the system prompt.
+  // The Mode's instruction file, plus the Language instruction for 中文: appended to the system prompt.
   instructions: string;
   // How hard Claude thinks. Always set, so the learner's own Claude Code effort setting never applies.
   effort: EffortLevel;
