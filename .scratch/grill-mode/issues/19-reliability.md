@@ -6,10 +6,30 @@
 
 **Status:** ready-for-agent
 
-- [ ] Errors are stored on the view as the failed command and message, never thrown to the client; the error banner shows the message and "Retry" (disabled while busy), which re-sends the stored command
-- [ ] Bad JSON once → still works; twice → "Claude's <step> reply was invalid twice: …" with Retry; no retry after abort
-- [ ] A handler can redirect Retry (`RetryWithCommandError`); the Summary-after-grade case is covered
-- [ ] Every step's hard checks from the guide are enforced and tested through the API seam
-- [ ] Cancelled calls (Start over, Delete) leave no error on the view
-- [ ] Network failures in the browser set a load error without replacing a loaded view; EventSource reconnects on its own
-- [ ] Every command button except the guide's exceptions is disabled while busy
+- [x] Errors are stored on the view as the failed command and message, never thrown to the client; the error banner shows the message and "Retry" (disabled while busy), which re-sends the stored command
+- [x] Bad JSON once → still works; twice → "Claude's <step> reply was invalid twice: …" with Retry; no retry after abort
+- [x] A handler can redirect Retry (`RetryWithCommandError`); the Summary-after-grade case is covered
+- [x] Every step's hard checks from the guide are enforced and tested through the API seam
+- [x] Cancelled calls (Start over, Delete) leave no error on the view
+- [x] Network failures in the browser set a load error without replacing a loaded view; EventSource reconnects on its own
+- [x] Every command button except the guide's exceptions is disabled while busy
+
+## Comments
+
+- 2026-10-25: Done. Most of this ticket was already built by earlier tickets; this one audited each checkbox, filled the test gaps and changed one behaviour. Notes for later tickets:
+  - **Behaviour changed: a shared command keeps the error shown.** Until now `SessionService.execute` cleared `view.error` before every command, so switching the model while a Retry banner showed (the likeliest thing to do before retrying) wiped the banner and its Retry (the quirk tickets 15 and 20 left for this ticket). The guide says only that errors are stored with their command and that the page shows Retry (02 §2.3, 04 ErrorBanner); story 112 wants recovery "with one click". My rule (`keepsShownError` in `service.ts`): a shared command (`sharedCommandSchema`: `updateBriefing`, `setModel`, `renameSession`, `editGlossaryTerm`, `deleteGlossaryTerm`, none of which calls Claude) leaves the shown error in place; a Mode command replaces it (cleared as it starts, then its own failure, if any). So Start over, Compact, Clear Side questions and every Claude step clear it, as before. A shared command that fails with a non-rule error still shows its own error. **For the Learn spec**: Learn's commands are Mode commands, so they clear the error too; a shared Notes command keeps it.
+  - **Already in place, with its test** (checkbox by checkbox):
+    - Errors on the view: `service.ts` `execute`; rule errors (409) and not-found (404) are the deliberate exceptions, as ticket 05 noted. `ErrorBanner` and SessionPage's "Claude couldn't read the documents" Retry re-send `view.error.command`. Retry flows are tested through the API in `briefing`, `round1`, `answer`, `sideQuestions`, `simplify`, `renameCompactClear` and `finalRounds`.
+    - Retry once / invalid twice: `callStep`. Tests are in the same files. `callStep` checks `signal.throwIfAborted()` after each run, and the scripted runner rejects as soon as its call is aborted (ticket 16).
+    - `RetryWithCommandError`: `finalRounds.test.ts` ("keeps the finishing Verdicts when the Summary fails, and Retry writes the Summary only").
+    - Hard checks: brief (schema: 5 to 12 ideas, at least one source each; soft check on unknown Documents) in `briefing.test.ts`; findSources (exactly the asked ids) in `round1.test.ts`; buildRound (numbers 1..slots) in `round1.test.ts`; grade (verdict ids, quote when short of correct) in `answer.test.ts`; summarize (one takeaway per idea) in `finalRounds.test.ts`. hint, explain, sideQuestion and simplify have nothing beyond their schemas (guide 03 §3.6).
+    - Cancelled ≠ error: ticket 16's rule (the aborted signal, not the error type). `deleteRestore.test.ts` ("cancels the grade in flight first, without an error…") proves it: with the `!signal.aborted` guard removed, that test fails. After Start over it can't be seen through the API, because Start over replaces any shown error itself (see above), and views are built when published, so no event carries the brief error either.
+    - Network failures: `useSession` sets `loadError` ("The server didn't respond.", or the API's message) without replacing a loaded view, and relies on EventSource's own reconnect. Checked by reading only: a hook test would need stubbed `fetch` and `EventSource`, a seam outside the spec's agreed list.
+    - Busy: every command button checks `view.busy !== null`. Exceptions: "↺ Start over" (ticket 16 counts it as a Cancel button), the model select, Cancel buttons, and buttons that send no command (← Grill, ✏ Rename (its Save is disabled), 💡 Key ideas, ⧉ Copy as new session, the theme toggle, source links, the Finished screen's navigation). "Write it now" on the Summary only shows when nothing is busy.
+  - **Tests added**:
+    - `server/api/reliability.test.ts` (16): the error kept through each shared command (model, rename, glossary edit and delete, a Briefing edit after a failed acceptBriefing) and replaced by a working Claude call and by Start over; a Retry after a model switch grades with Sonnet; hint and explain each rejected once, then invalid twice with Retry (nothing saved before, the Question still open); brief replies with 13 ideas or an idea without sources asked for again; a cancelled grade never retried, after Start over and after Delete. Only the shared-command tests were red first. The rest passed at once (audit tests for behaviour that already existed).
+    - `web/src/screens/busyRule.test.tsx` (jsdom, 4): renders the Briefing, a Round with an open Question, a Round with every Question closed, and the Summary while Claude is busy with an error shown. It pins the exact enabled and disabled buttons and checks that the model select stays enabled. A jsdom test is needed here because the rule can only be seen in the rendered page. It stubs `Element.prototype.scrollTo`, which jsdom lacks (RoundScreen scrolls to the top of a new Round).
+  - **Left as it is**:
+    - `stepCaller`'s `throwIfAborted` (no retry for a runner that ignores the signal) isn't exercised by any test, because the scripted runner already rejects when aborted.
+    - `useSession`'s first GET and the event stream race. A GET answered after a newer SSE view would put the older view back, until the next event. This is unlikely, since the stream's first view is the same one, and it is untested.
+  - **Not checked by running the app**: parallel implementers share the dev ports, so neither `npm run dev:fake` nor the live tests were run. Only the tests above cover this ticket. The merger should click through once: with a step failing twice (fake Claude needs a reply edited to fail), switch the model, and check the banner is still there and Retry works; then stop the server while a page is open and send a command (expect "The server didn't respond." with the page kept), and restart it (the page catches up through the event stream).
