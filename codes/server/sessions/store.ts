@@ -46,6 +46,9 @@ export type SessionStore = {
   // A Document as the source viewer opens it, found by its name in the Session record, never by a path from a
   // request. Only PDF or plain text, so no Document ever runs as a web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
+  // Deletes the transcript of one of the Session's Claude conversations: `<id>.jsonl` and the `<id>/` folder beside
+  // it, in Claude's projects folder for the Session folder. Every other conversation's stays.
+  deleteTranscript(sessionId: string, sdkSessionId: string): Promise<void>;
 };
 
 export type DocumentContent = {
@@ -58,7 +61,8 @@ const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
 
-export function createSessionStore(sessionsFolder: string): SessionStore {
+// `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts.
+export function createSessionStore(sessionsFolder: string, claudeConfigDir: string): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
   const sessionFolder = (sessionId: string): string => {
     if (sessionNameFormatProblem(sessionId) !== null) throw new SessionNotFoundError();
@@ -153,6 +157,17 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       return { bytes: await readFile(path), contentType: isPdf ? "application/pdf" : "text/plain; charset=utf-8" };
     },
 
+    async deleteTranscript(sessionId, sdkSessionId) {
+      // The id comes from a record on disk: one that isn't a plain name could reach outside the projects folder.
+      if (!/^[A-Za-z0-9_-]+$/.test(sdkSessionId)) return;
+      const folder = await transcriptsFolder(claudeConfigDir, sessionFolder(sessionId));
+      if (folder === null) return;
+      for (const path of [join(folder, `${sdkSessionId}.jsonl`), join(folder, sdkSessionId)]) {
+        // Retried for a moment: the Claude process of a call just cancelled may still hold the file open.
+        await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
+    },
+
     async create(input) {
       // Everything is checked before anything is written, so a rejected Session leaves no trace.
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
@@ -241,6 +256,23 @@ function unusedName(name: string, usedNames: ReadonlySet<string>): string {
     const candidate = copy === 1 ? name : `${stem} (${copy})${extension}`;
     if (!usedNames.has(candidate.toLowerCase())) return candidate;
   }
+}
+
+// Claude keeps a working directory's transcripts in `<config>/projects/<the path with every character other than a
+// letter or digit made "-">`. Its case can differ from the path's (a lowercase drive letter, say), so the folder is
+// matched case-insensitively. Null when Claude has none for it.
+async function transcriptsFolder(claudeConfigDir: string, workingDirectory: string): Promise<string | null> {
+  const projects = join(claudeConfigDir, "projects");
+  const name = workingDirectory.replace(/[^a-zA-Z0-9]/g, "-").toLowerCase();
+  let entries: string[];
+  try {
+    entries = await readdir(projects);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const found = entries.find((entry) => entry.toLowerCase() === name);
+  return found === undefined ? null : join(projects, found);
 }
 
 // A damaged record is the server's problem, not a bad request.

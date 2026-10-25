@@ -187,6 +187,7 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("writeSummary") }),
   z.object({ type: z.literal("sideQuestion"), question: z.string() }),
   z.object({ type: z.literal("simplify"), target: simplifyTargetSchema }),
+  z.object({ type: z.literal("startOver") }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

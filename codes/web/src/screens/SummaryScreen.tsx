@@ -16,6 +16,7 @@ import { LevelTag, VerdictBadge } from "../components/levels";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
+import { StartOverButton } from "../components/StartOverDialog";
 import { navigate } from "../router";
 
 // Grill's Summary: "🎉 Finished" once Grill has finished, else the Summary so far, with a way back to the Questions.
@@ -38,7 +39,9 @@ export function SummaryScreen({
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
-      <SessionTopBar session={session} subtitle={heading} />
+      <SessionTopBar session={session} subtitle={heading}>
+        <StartOverButton view={view} send={send} />
+      </SessionTopBar>
       <div className="summary">
         <ErrorBanner view={view} send={send} />
         <h2>{heading}</h2>

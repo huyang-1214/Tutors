@@ -2,8 +2,8 @@ import type { ReactElement, ReactNode } from "react";
 import type { Session } from "../../../shared/schemas";
 import { navigate } from "../router";
 
-// The bar on every Session screen, with the screen's own buttons on the right. Rename, Start over, Copy and the model
-// switch arrive with their tickets.
+// The bar on every Session screen, with the screen's own buttons and ↺ Start over on the right. Rename, Copy and the
+// model switch arrive with their tickets.
 export function SessionTopBar({
   session,
   subtitle,

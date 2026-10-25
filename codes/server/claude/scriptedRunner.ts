@@ -31,7 +31,11 @@ export function createScriptedRunner(script: ClaudeScript): ScriptedRunner {
       stepContextSchemas[request.step].parse(request.context);
       requests.push(request);
       const sdkSessionId = request.sdkSessionId ?? `scripted-conversation-${++conversationCount}`;
-      return { output: await script(request), sdkSessionId };
+      const output = await unlessAborted(
+        Promise.resolve().then(() => script(request)),
+        request.signal,
+      );
+      return { output, sdkSessionId };
     },
     compactRequests,
     async compact(request) {
@@ -39,4 +43,15 @@ export function createScriptedRunner(script: ClaudeScript): ScriptedRunner {
       return { sdkSessionId: request.sdkSessionId };
     },
   };
+}
+
+// As the SDK does, a cancelled call fails at once with the signal's reason, even while the script is still "working".
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return work;
+  return new Promise<T>((resolve, reject) => {
+    const abort = (): void => reject(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
 }

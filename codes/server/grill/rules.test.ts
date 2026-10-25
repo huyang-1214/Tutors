@@ -551,3 +551,60 @@ describe("illegal events", () => {
     expect(() => applyGrillEvent(progress, ideas, { type: "roundBuilt", questions })).toThrow(GrillRuleError);
   });
 });
+
+const sideQuestion = { question: "Why?", answer: "Because.", isHint: false };
+
+describe("starting over", () => {
+  it.each<[string, GrillProgress]>([
+    ["the Briefing with Side questions asked", { ...atBriefing, sideQuestions: [sideQuestion] }],
+    ["a Round with a Question open and hinted", { ...askingAt(2, ["Look up."]), sideQuestions: [sideQuestion] }],
+    [
+      "a normal Round after others",
+      activeWith([
+        ["understood", 4],
+        ["missed", 1],
+        ["partial", 2],
+      ]),
+    ],
+    ["a Final round", inFinalRound(3)],
+    [
+      "a finished Grill with its Summary",
+      {
+        ...allUnderstood(3),
+        stage: "finished",
+        summary: { overview: "All done.", takeaways: [{ ideaId: "i1", takeaway: "Remember i1." }] },
+      },
+    ],
+  ])("from %s goes back to a clean Briefing, keeping nothing else", (_case, progress) => {
+    expect(applyGrillEvent(progress, ideas, { type: "startedOver" })).toEqual({
+      stage: "briefing",
+      ideaProgress: [],
+      rounds: [],
+      sideQuestions: [],
+    });
+  });
+
+  it("puts every idea back to unseen at Warm-up, so Round 1 is planned afresh", () => {
+    const progress = applyGrillEvent(
+      activeWith([
+        ["understood", 4],
+        ["missed", 1],
+        ["partial", 3],
+      ]),
+      ideas,
+      {
+        type: "startedOver",
+      },
+    );
+
+    expect(planNextRound(progress, ideas)).toEqual({
+      number: 1,
+      kind: "normal",
+      slots: [
+        { ideaIds: ["i1"], level: 1 },
+        { ideaIds: ["i2"], level: 1 },
+        { ideaIds: ["i3"], level: 1 },
+      ],
+    });
+  });
+});
