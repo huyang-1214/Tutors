@@ -6,7 +6,13 @@ import { NewSessionForm } from "./NewSessionForm";
 
 afterEach(cleanup);
 
-const home = { sessions: [], damagedFolders: [], takenNames: ["Water cycle"], sessionsRoot: "C:\\Study\\sessions" };
+const home = {
+  sessions: [],
+  damagedFolders: [],
+  takenNames: ["Water cycle"],
+  sessionsRoot: "C:\\Study\\sessions",
+  sessionsFolders: { folders: ["C:\\Study\\sessions"], currentFolder: "C:\\Study\\sessions" },
+};
 const today = new Date(2026, 9, 24);
 
 function renderForm() {
@@ -161,6 +167,86 @@ describe("converted documents on the new-Session form", () => {
 
     expect(await screen.findByText("Word isn't installed")).toBeTruthy();
     expect(start.disabled).toBe(true);
+  });
+
+  describe("copying a Session", () => {
+    const prefill = {
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "Focus on rain.",
+      model: "claude-sonnet-5-5" as const,
+      files: [
+        { name: "water-cycle.docx", sha256: xyz },
+        { name: "notes.md", sha256: abc },
+      ],
+    };
+    const posted: FormData[] = [];
+
+    function renderCopy() {
+      posted.length = 0;
+      const fetchCheck = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((path, init) => {
+        if (path === "/api/sessions") {
+          posted.push(init?.body as FormData);
+          return new Promise(() => {});
+        }
+        return fetchCheck(path, init);
+      });
+      const user = userEvent.setup({ applyAccept: false });
+      render(<NewSessionForm home={home} today={today} prefill={prefill} />);
+      const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
+      return { user, drop };
+    }
+
+    it("is filled with the original's name, Directions, model and Documents, under the copy banner", async () => {
+      renderCopy();
+      await waitFor(() => expect(asked).toHaveLength(1));
+      answer([{ name: "water-cycle.docx", conversion: "cached" }]);
+
+      expect(screen.getByText(/^⧉ Copying/).textContent).toBe(
+        "⧉ Copying Water cycle. The original session is untouched; change anything before Start.",
+      );
+      expect((screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value).toBe(
+        "Water cycle copy",
+      );
+      expect((screen.getByLabelText(/^Directions/) as HTMLTextAreaElement).value).toBe("Focus on rain.");
+      expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("claude-sonnet-5-5");
+      expect(asked).toEqual([{ files: [{ name: "water-cycle.docx", sha256: xyz }] }]);
+      expect(await screen.findByText("✓ already converted")).toBeTruthy();
+      expect(screen.getByText("📄 notes.md")).toBeTruthy();
+    });
+
+    it("sends the kept Documents by name, the dropped files, and the original's id", async () => {
+      const { user, drop } = renderCopy();
+      await waitFor(() => expect(asked).toHaveLength(1));
+      answer([{ name: "water-cycle.docx", conversion: "cached" }]);
+      await screen.findByText("✓ already converted");
+
+      await user.click(screen.getAllByRole("button", { name: "remove" })[1]!);
+      await drop(new File(["ice"], "ice.txt"));
+      await user.click(screen.getByRole("button", { name: "Start →" }));
+
+      expect(posted).toHaveLength(1);
+      const form = posted[0]!;
+      expect(form.getAll("keptFileNames")).toEqual(["water-cycle.docx"]);
+      expect(form.getAll("files").map((file) => (file as File).name)).toEqual(["ice.txt"]);
+      expect(Object.fromEntries([...form].filter(([key]) => key !== "files" && key !== "keptFileNames"))).toEqual({
+        name: "Water cycle copy",
+        directions: "Focus on rain.",
+        model: "claude-sonnet-5-5",
+        startWith: "grill",
+        copiedFrom: "Water cycle",
+      });
+    });
+
+    it("leaves out a dropped file with the same content as a kept Document", async () => {
+      const { drop } = renderCopy();
+
+      await drop(new File(["abc"], "rain.md"));
+
+      expect(await screen.findByText("rain.md has the same content as notes.md, so it was left out.")).toBeTruthy();
+      expect(screen.queryByText("📄 rain.md")).toBeNull();
+    });
   });
 
   it.each([

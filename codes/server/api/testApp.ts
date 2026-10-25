@@ -1,5 +1,6 @@
-// The in-process API test harness: the app on temp folders, with the scripted ClaudeRunner and the fake Office
-// exporter. Claude and Office sit outside the app, so they survive restart() like the folders do.
+// The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
+// the fake Office exporter and the fake folder picker. Those sit outside the app, so they survive restart() like the
+// folders do.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ import {
   type ScriptedRunner,
 } from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
+import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
 
@@ -20,6 +22,8 @@ export type TestApp = {
   request(path: string, init?: RequestInit): Promise<Response>;
   runner: ScriptedRunner;
   exporter: FakeOfficePdfExporter;
+  // Stands in for the Windows folder picker: set `next` to what the learner chooses.
+  folderPicker: FakeFolderPicker;
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
@@ -32,7 +36,8 @@ export type TestApp = {
   cleanup(): Promise<void>;
 };
 
-export type TestAppOptions = { webRoot?: string };
+// `env` stands in for the environment the app starts in, such as SESSIONS_DIR.
+export type TestAppOptions = { webRoot?: string; env?: Record<string, string | undefined> };
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const root = mkdtempSync(join(tmpdir(), "grill-test-"));
@@ -51,13 +56,23 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     (request) => compact(request),
   );
   const exporter = createFakeOfficePdfExporter();
-  const build = (): App => createApp({ folders, runner, exporter, webRoot: options.webRoot });
+  const folderPicker = createFakeFolderPicker();
+  const build = (): App =>
+    createApp({
+      folders,
+      runner,
+      exporter,
+      folderPicker,
+      sessionsFolderLock: sessionsFolderLock(options.env ?? {}),
+      webRoot: options.webRoot,
+    });
   let app = build();
 
   return {
     request: async (path, init) => app.hono.request(path, init),
     runner,
     exporter,
+    folderPicker,
     folders,
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);
@@ -76,19 +91,30 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 }
 
 export type DroppedFile = { name: string; content: string | Uint8Array<ArrayBuffer> };
-export type NewSessionForm = { name: string; directions?: string; model?: string; files: DroppedFile[] };
+export type NewSessionForm = {
+  name: string;
+  directions?: string;
+  model?: string;
+  files: DroppedFile[];
+  // A Copy: the original Session, and the names of its Documents the copy keeps.
+  copiedFrom?: string;
+  keptFileNames?: string[];
+};
 
-// Posts the new-Session form as the web app does: multipart, with the dropped files under "files".
+// Posts the new-Session form as the web app does: multipart, with the dropped files under "files" and a Copy's kept
+// Documents under "keptFileNames".
 export function postSession(
   app: TestApp,
-  { name, directions = "", model = "claude-opus-5-5", files }: NewSessionForm,
+  { name, directions = "", model = "claude-opus-5-5", files, copiedFrom, keptFileNames = [] }: NewSessionForm,
 ): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", new File([file.content], file.name));
+  for (const keptName of keptFileNames) form.append("keptFileNames", keptName);
   form.append("name", name);
   form.append("directions", directions);
   form.append("model", model);
   form.append("startWith", "grill");
+  if (copiedFrom !== undefined) form.append("copiedFrom", copiedFrom);
   return app.request("/api/sessions", { method: "POST", body: form });
 }
 

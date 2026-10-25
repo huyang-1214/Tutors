@@ -1,5 +1,6 @@
 // Wires the real adapters, starts the server on this machine only and opens the browser.
 // Flags: --dev (Vite serves the web app and opens the browser), --fake-claude (canned replies, no tokens).
+// SESSIONS_DIR fixes the Sessions folder; otherwise settings.json at the repo root lists them.
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
@@ -10,6 +11,7 @@ import { fakeClaudeScript } from "./claude/fakeClaudeScript";
 import { createScriptedRunner } from "./claude/scriptedRunner";
 import { createSdkRunner } from "./claude/sdkRunner";
 import { createPowerShellOfficePdfExporter } from "./ingest/officePdfExporter";
+import { createWindowsFolderPicker, sessionsFolderLock } from "./settings/sessionsFolders";
 
 const flags = new Set(process.argv.slice(2));
 const dev = flags.has("--dev");
@@ -28,6 +30,8 @@ const app = createApp({
   folders,
   runner: fakeClaude ? createScriptedRunner(fakeClaudeScript) : createSdkRunner(),
   exporter: createPowerShellOfficePdfExporter(join(codesDir, "scripts", "export-pdf.ps1")),
+  folderPicker: createWindowsFolderPicker(),
+  sessionsFolderLock: sessionsFolderLock(process.env),
   webRoot: dev ? undefined : join(codesDir, "dist", "web"),
 });
 

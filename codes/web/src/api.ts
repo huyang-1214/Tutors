@@ -2,14 +2,20 @@
 import type { z } from "zod";
 import {
   apiErrorSchema,
+  copyPrefillSchema,
   documentChecksSchema,
   homeDataSchema,
+  pickedFolderSchema,
+  sessionsFoldersSchema,
   sessionViewSchema,
+  type CopyPrefill,
   type DocumentCheck,
   type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
   type SessionCommand,
+  type SessionsFolderChange,
+  type SessionsFolders,
   type SessionView,
 } from "../../shared/schemas";
 
@@ -32,6 +38,20 @@ export function fetchHomeData(): Promise<HomeData> {
   return request("/api/sessions", homeDataSchema);
 }
 
+// Adds, opens or forgets a Sessions folder; a refusal throws ApiError with the server's message.
+export function changeSessionsFolders(change: SessionsFolderChange): Promise<SessionsFolders> {
+  return request("/api/sessions-folders", sessionsFoldersSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+// Opens the Windows folder picker on the server's desktop: the chosen folder, or null when cancelled.
+export async function browseForFolder(): Promise<string | null> {
+  return (await request("/api/sessions-folders/browse", pickedFolderSchema, { method: "POST" })).folder;
+}
+
 // Multipart: the dropped files under "files", plus the form's fields.
 export function createSession(form: FormData): Promise<SessionView> {
   return request("/api/sessions", sessionViewSchema, { method: "POST", body: form });
@@ -45,6 +65,11 @@ export async function checkDocuments(files: DocumentCheckRequest["files"]): Prom
     body: JSON.stringify({ files } satisfies DocumentCheckRequest),
   });
   return checked.files;
+}
+
+// What the new-Session form is filled with to copy this Session.
+export function fetchCopyPrefill(sessionId: string): Promise<CopyPrefill> {
+  return request(`${sessionPath(sessionId)}/copy-prefill`, copyPrefillSchema);
 }
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {

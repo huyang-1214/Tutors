@@ -812,6 +812,46 @@ button {
   border-bottom: 1px solid var(--line);
 }
 
+/* Sessions folder bar (home, above the hero) */
+.folder-bar {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+.folder-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.folder-bar select {
+  max-width: 100%;
+}
+
+.folder-bar code {
+  color: var(--text);
+}
+
+.folder-bar .folder-input {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.folder-bar-row button:not(.link-button, .primary-button) {
+  padding: 6px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.folder-bar-row button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 /* Rename, Clear and Compact */
 .rename-form {
   display: flex;
@@ -882,4 +922,14 @@ button {
 
 .app.dark .danger-button {
   color: #15181e;
+}
+
+/* Copy as new session: the banner over the prefilled form. */
+.copy-banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
 }

@@ -30,6 +30,8 @@ export type SessionService = {
   // Sends the current view at once, then every new one, in order. Returns the unsubscribe function.
   subscribe(sessionId: string, listener: ViewListener): () => void;
   whenIdle(sessionId: string): Promise<void>;
+  // True while any Session has a command queued or running, which a Sessions folder switch must wait for.
+  hasQueuedCommands(): boolean;
 };
 
 // A command queued or running, with what cancels it.
@@ -154,6 +156,8 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     },
 
     cancel,
+
+    hasQueuedCommands: () => [...states.values()].some(({ pending }) => pending.size > 0),
 
     subscribe(sessionId, listener) {
       const state = stateOf(sessionId);

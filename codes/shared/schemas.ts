@@ -241,6 +241,25 @@ export type SessionListItem = z.infer<typeof sessionListItemSchema>;
 export const damagedFolderSchema = z.object({ folder: z.string(), problem: z.string() });
 export type DamagedFolder = z.infer<typeof damagedFolderSchema>;
 
+// The Sessions folders this app knows, the open one, and why it can't be changed when the environment fixes it.
+export const sessionsFoldersSchema = z.object({
+  folders: z.array(z.string()),
+  currentFolder: z.string(),
+  lockedReason: z.string().optional(),
+});
+export type SessionsFolders = z.infer<typeof sessionsFoldersSchema>;
+
+// A change to the Sessions folders list from the home's SessionsFolderBar.
+export const sessionsFolderChangeSchema = z.object({
+  type: z.enum(["select", "add", "remove"]),
+  folder: z.string(),
+});
+export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
+
+// What the Windows folder picker returned: the chosen folder, or null when the learner cancelled.
+export const pickedFolderSchema = z.object({ folder: z.string().nullable() });
+export type PickedFolder = z.infer<typeof pickedFolderSchema>;
+
 // What the Grill home loads.
 export const homeDataSchema = z.object({
   // Sessions not removed, most recently changed first.
@@ -248,7 +267,9 @@ export const homeDataSchema = z.object({
   damagedFolders: z.array(damagedFolderSchema),
   // Every folder name in the open Sessions folder, removed Sessions included: no new Session may take one.
   takenNames: z.array(z.string()),
+  // The open Sessions folder.
   sessionsRoot: z.string(),
+  sessionsFolders: sessionsFoldersSchema,
 });
 export type HomeData = z.infer<typeof homeDataSchema>;
 
@@ -270,10 +291,23 @@ export type DocumentCheck = z.infer<typeof documentCheckSchema>;
 export const documentChecksSchema = z.object({ files: z.array(documentCheckSchema) });
 export type DocumentChecks = z.infer<typeof documentChecksSchema>;
 
-// The fields of the new-Session form, sent as multipart alongside the dropped files.
+// The fields of the new-Session form, sent as multipart alongside the dropped files. A Copy also names the original
+// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps.
 export const newSessionFieldsSchema = z.object({
   name: z.string(),
   directions: z.string(),
   model: modelSchema,
   startWith: modeSchema,
+  copiedFrom: z.string().optional(),
 });
+
+// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model and Documents (by
+// name and content hash, so the form can check them like dropped files), and a free name for the copy.
+export const copyPrefillSchema = z.object({
+  copiedFrom: z.string(),
+  suggestedName: z.string(),
+  directions: z.string(),
+  model: modelSchema,
+  files: z.array(z.object({ name: z.string(), sha256: z.string() })),
+});
+export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

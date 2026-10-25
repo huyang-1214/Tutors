@@ -45,7 +45,23 @@ export function suggestSessionName(today: Date, firstFileName: string, takenName
     .map((part) => String(part).padStart(2, "0"))
     .join("-");
   const stem = firstFileName.replace(/\.[^.]*$/, "").replace(disallowedCharacter, " ");
-  const base = `${date} ${stem}`.replace(/\s+/g, " ");
+  return freeName(`${date} ${stem}`, takenNames);
+}
+
+// `<original> copy`, made to pass the rules, with " (2)", " (3)"… if it's taken. `original` is the title shown, which
+// can hold characters a folder name can't.
+export function suggestCopyName(original: string, takenNames: readonly string[]): string {
+  // A long title is cut, not " copy": room is left for " copy (2)".
+  const stem = original
+    .replace(disallowedCharacter, " ")
+    .trim()
+    .slice(0, maxSessionNameLength - " copy (2)".length);
+  return freeName(`${stem.replace(/[ .]+$/, "")} copy`, takenNames);
+}
+
+// The first of `base`, `base (2)`, `base (3)`… that passes every rule, each cut to the length limit.
+function freeName(rawBase: string, takenNames: readonly string[]): string {
+  const base = rawBase.replace(/\s+/g, " ");
   for (let copy = 1; ; copy++) {
     const suffix = copy === 1 ? "" : ` (${copy})`;
     const name = base.slice(0, maxSessionNameLength - suffix.length).replace(/[ .]+$/, "") + suffix;

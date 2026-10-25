@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Mode } from "../../shared/schemas";
 
-export type Route = { page: "home" } | { page: "session"; sessionId: string };
+// The home's `copyFrom` names the Session its form copies ("Copy as new session").
+export type Route = { page: "home"; copyFrom?: string } | { page: "session"; sessionId: string };
 
 export function navigate(path: string): void {
   if (path === location.pathname + location.search) return;
@@ -15,14 +16,19 @@ export function sessionPagePath(sessionId: string): string {
   return `/sessions/${encodeURIComponent(sessionId)}`;
 }
 
+// The Grill home with its form copying this Session.
+export function copyPagePath(sessionId: string): string {
+  return `/?copyFrom=${encodeURIComponent(sessionId)}`;
+}
+
 export function useRoute(): Route {
-  const [pathname, setPathname] = useState(() => location.pathname);
+  const [url, setUrl] = useState(() => ({ pathname: location.pathname, search: location.search }));
   useEffect(() => {
-    const update = (): void => setPathname(location.pathname);
+    const update = (): void => setUrl({ pathname: location.pathname, search: location.search });
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
-  return parseRoute(pathname);
+  return parseRoute(url.pathname, url.search);
 }
 
 const lastSessions = new Map<Mode, string>();
@@ -53,7 +59,7 @@ function routeMode(_route: Route): Mode {
   return "grill";
 }
 
-function parseRoute(pathname: string): Route {
+function parseRoute(pathname: string, search: string): Route {
   const sessionId = /^\/sessions\/([^/]+)\/?$/.exec(pathname)?.[1];
   if (sessionId !== undefined) {
     try {
@@ -62,5 +68,6 @@ function parseRoute(pathname: string): Route {
       // A malformed id falls through to the home page.
     }
   }
-  return { page: "home" };
+  const copyFrom = new URLSearchParams(search).get("copyFrom");
+  return copyFrom === null || copyFrom === "" ? { page: "home" } : { page: "home", copyFrom };
 }

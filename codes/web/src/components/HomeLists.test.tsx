@@ -26,7 +26,13 @@ function item(id: string, fields: Partial<SessionListItem>): SessionListItem {
 }
 
 function homeWith(sessions: SessionListItem[], damagedFolders: HomeData["damagedFolders"] = []): HomeData {
-  return { sessions, damagedFolders, takenNames: [], sessionsRoot: "C:\\Study\\sessions" };
+  return {
+    sessions,
+    damagedFolders,
+    takenNames: [],
+    sessionsRoot: "C:\\Study\\sessions",
+    sessionsFolders: { folders: ["C:\\Study\\sessions"], currentFolder: "C:\\Study\\sessions" },
+  };
 }
 
 const playing = [
@@ -56,12 +62,21 @@ describe("the home lists", () => {
     expect(screen.getByRole("heading", { name: "Recent sessions" })).toBeTruthy();
     const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood",
-      "Tides · 2026-10-23 · In progress · Grill: Briefing",
-      "Clouds · 2026-10-22 · Reading · Reading documents",
-      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood",
-      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood",
+      "Water cycle · 2026-10-24 · In progress · Grill Round 2 · 1/5 understood · ⧉ copy",
+      "Tides · 2026-10-23 · In progress · Grill: Briefing · ⧉ copy",
+      "Clouds · 2026-10-22 · Reading · Reading documents · ⧉ copy",
+      "Rivers · 2026-10-24 · In progress · Grill Round 4 · 3/3 understood · ⧉ copy",
+      "Ice · 2026-10-24 · Finished · Grill Round 5 · 4/4 understood · ⧉ copy",
     ]);
+  });
+
+  it("opens the Copy form for a Session from its “⧉ copy”", async () => {
+    const user = userEvent.setup();
+    render(<HomeLists home={homeWith([item("Water cycle · v2", { stage: "finished" })])} />);
+
+    await user.click(screen.getByRole("button", { name: "⧉ copy" }));
+
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle%20%C2%B7%20v2");
   });
 
   it("opens a Session from its Continue item or its title", async () => {

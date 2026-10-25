@@ -18,7 +18,7 @@ import {
   type SessionListItem,
 } from "../../shared/schemas";
 import { sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
-import { DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
@@ -28,6 +28,8 @@ export type NewSession = {
   model: Model;
   startedWith: Mode;
   documents: DroppedDocument[];
+  // A Copy: the original Session's id and the names of its Documents to keep, copied from its folder.
+  copy?: { from: string; keptFileNames: string[] };
 };
 
 export type SessionStore = {
@@ -116,6 +118,22 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     const path = join(folder, summaryFile);
     if (grill?.summary === undefined) await rm(path, { force: true });
     else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
+  };
+
+  // The bytes of the original's Documents a Copy keeps, found by name in its record and read from its folder, under
+  // the names they have there. The original is only read.
+  const keptDocuments = async (original: Session, fileNames: string[]): Promise<DroppedDocument[]> => {
+    const folder = sessionFolder(original.id);
+    return Promise.all(
+      fileNames.map(async (fileName) => {
+        const document = original.files.find(({ name }) => name === fileName);
+        if (document === undefined) throw new DocumentError(`${fileName} isn't a document of “${original.title}”.`);
+        const path = resolve(folder, document.path);
+        // The record is data on disk too: a path in it must still land inside the original's folder.
+        if (!path.startsWith(folder + sep)) throw new DocumentError(`${fileName} can't be copied.`);
+        return { fileName: document.name, bytes: new Uint8Array(await readFile(path)) };
+      }),
+    );
   };
 
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
@@ -234,7 +252,10 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
       const folder = sessionFolder(input.name);
-      const batch = await ingest.prepare(input.documents);
+      const original = input.copy === undefined ? null : await read(input.copy.from);
+      const kept = original === null ? [] : await keptDocuments(original, input.copy?.keptFileNames ?? []);
+      // Kept Documents go through Ingest like dropped ones, so the batch checks and the conversion cache apply.
+      const batch = await ingest.prepare([...kept, ...input.documents]);
       const now = new Date().toISOString();
       const session = sessionSchema.parse({
         id: input.name,
@@ -243,6 +264,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         updatedAt: now,
         model: input.model,
         directions: input.directions,
+        ...(original === null ? {} : { copiedFrom: original.id }),
         startedWith: input.startedWith,
         files: batch.documents,
       });
