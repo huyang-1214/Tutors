@@ -209,7 +209,7 @@ Learn mode is a later spec; this spec delivers a complete, everyday-usable Grill
 - **ClaudeRunner** (seam): runs one step request and returns the structured output plus the Claude conversation id; also compacts. Real adapter is the SDK; scripted adapter serves tests and fake-Claude mode, records every request, and receives a typed per-step context so scripts never parse prompts.
 - **Tutor** (Grill): one method per step — brief, find sources, build round, grade, hint, explain, side question, simplify, summarize, compact. Hides prompts (guide §3.6, copied exactly), the Grill instruction file (guide §3.4, verbatim), reply schemas, hard and soft reply checks, the single automatic retry, location normalisation, glossary merging, and the fresh-conversation prefix.
 - **SessionService**: one ordered command queue per Session (ids compared case-insensitively), busy state with message, last error with the command to retry, cancellation via abort signals (Start over cancels its Mode's commands; Delete cancels all), and view subscriptions.
-- **Command handlers**: shared commands and Grill commands, each following the guide's flow: read record → dry-run the rules → set busy → call Tutor → apply event → write. Errors are stored on the view, never thrown to the client; a handler can redirect Retry to a different command (e.g. grade saved, Summary failed → Retry writes the Summary).
+- **Command handlers**: shared commands and Grill commands, each following the guide's flow: read record → dry-run the rules → set busy → call Tutor → apply event → write. Errors are stored on the view, never thrown to the client (except rule and not-found errors, and a shared command's own failure, which are answered to the request so a shown error keeps its Retry); a handler can redirect Retry to a different command (e.g. grade saved, Summary failed → Retry writes the Summary).
 - **Sessions folders**: the saved folders list and current folder (settings file, loose schema keeping unknown keys, atomic save), add/select/remove with the guide's checks and messages, the Windows folder picker, the environment-locked folder, and rebuilding store, service and routes per open folder behind one outer app.
 - **HTTP API**: thin; parses with zod, calls a module, maps errors to status codes per guide §2.5.
 - **Web**: per guide §4, minus Learn screens and entry points. Every Claude text goes through the shared safe renderer with KaTeX and glossary tooltips.
@@ -232,6 +232,11 @@ Learn mode is a later spec; this spec delivers a complete, everyday-usable Grill
 
 - Every call stores the returned Claude conversation id on Grill's progress. Start over deletes that conversation's transcript and drops the id; restoring from elsewhere drops it too (transcripts are keyed by folder path). A call with no id that isn't the Briefing gets the fresh-conversation prefix.
 - Delete-with-folder removes the Claude projects folder derived from the Session folder path (every non-alphanumeric character mapped to a dash, matched case-insensitively), honouring a config-directory override.
+
+### Start over
+
+- "↺ Start over" stays enabled while Claude is busy, like a Cancel button: story 95 needs it to cancel Grill's work in progress.
+- While Learn is hidden, the Start over dialog's Kept line drops the guide's ", and everything in Learn".
 
 ## Testing Decisions
 
