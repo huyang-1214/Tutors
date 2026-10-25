@@ -84,7 +84,7 @@ const learnWith = (lessons: Lesson[]): LearnProgress => ({ stage: "active", less
 
 describe("a saved Lesson page", () => {
   const first = lesson(1, "i1");
-  const page = renderLessonPage(session, learnWith([first]), first);
+  const page = renderLessonPage(session, learnWith([first]), first, "en");
 
   it("is a whole page with no script, linking only its shared stylesheet", () => {
     expect(page.startsWith("<!doctype html>\n")).toBe(true);
@@ -114,9 +114,44 @@ describe("a saved Lesson page", () => {
   it("links the Lessons it builds on by their pages", () => {
     const second = lesson(2, "i2", { buildsOnIdeaIds: ["i1", "i9"] });
 
-    const built = renderLessonPage(session, learnWith([first, second]), second);
+    const built = renderLessonPage(session, learnWith([first, second]), second, "en");
 
     expect(built).toContain('<p class="builds-on">Builds on: <a href="0001-lesson-i1.html">Evaporation</a></p>');
+  });
+});
+
+describe("a saved page in Chinese", () => {
+  const first = lesson(1, "i1");
+  const review: Lesson = {
+    ...lesson(2, "i1", {
+      title: "Up and back down",
+      buildsOnIdeaIds: ["i1"],
+      sections: [
+        { heading: "Round trip", text: "Up, then down.", sources: [], ideaIds: ["i1", "i2"], addedFromQuestion: true },
+      ],
+    }),
+    kind: "review",
+    ideaIds: ["i1", "i2"],
+    fileName: "0002-review.html",
+  };
+  const files = renderLearnFiles(session, learnWith([first, review]), "zh");
+
+  it("has the Learn screen's headings, the added mark, Chinese citations and the Review lesson's heading on its sheet", () => {
+    const page = files.get("lessons/0002-review.html") ?? "";
+
+    expect(page).toContain('<html lang="zh-CN">');
+    expect(page).toContain('<p class="builds-on">基于：<a href="0001-lesson-i1.html">Evaporation</a></p>');
+    expect(page).toContain('<h2>Round trip <span class="added">✚ 根据你的提问补充</span></h2>');
+    expect(page).toContain('<p class="connects">关联：Evaporation、Clouds</p>');
+    expect(page).toContain(
+      '<a href="../../docs/extracted/Rain%20deck.pptx.pdf#page=3">📄 Rain deck，第 3 张幻灯片</a>',
+    );
+    expect(page).toContain(
+      '<p class="sheets">参考：<a href="../reference/key-ideas.html">关键概念一览</a> · <a href="../reference/how-it-all-fits.html">各部分如何联系在一起</a></p>',
+    );
+    expect(files.get("reference/how-it-all-fits.html")).toContain(
+      '<h2><a href="../lessons/0002-review.html">复习课 1：Up and back down</a></h2>',
+    );
   });
 });
 
@@ -145,13 +180,13 @@ describe("a citation on a saved page", () => {
       '<span class="citation">📄 gone, p.1</span>',
     ],
   ])("links %s", (_case, location, html) => {
-    expect(citationLink(session, location)).toBe(html);
+    expect(citationLink(session, location, "en")).toBe(html);
   });
 });
 
 describe("Learn's saved files", () => {
   it("are a page per Lesson, the Key ideas sheet once there is an idea Lesson, and the shared stylesheet", () => {
-    const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2")]));
+    const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2")]), "en");
 
     expect([...files.keys()]).toEqual([
       "assets/lesson.css",
@@ -163,13 +198,13 @@ describe("Learn's saved files", () => {
   });
 
   it("are only the stylesheet before any Lesson", () => {
-    expect([...renderLearnFiles(session, learnWith([])).keys()]).toEqual(["assets/lesson.css"]);
+    expect([...renderLearnFiles(session, learnWith([]), "en").keys()]).toEqual(["assets/lesson.css"]);
   });
 
   it("add How it all fits together once there is a Review lesson", () => {
     const review: Lesson = { ...lesson(3, "i1"), kind: "review", ideaIds: ["i1", "i2"], fileName: "0003-review.html" };
 
-    const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2"), review]));
+    const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2"), review]), "en");
 
     expect([...files.keys()]).toContain("reference/how-it-all-fits.html");
   });
@@ -186,7 +221,7 @@ describe("the reference sheets", () => {
       { label: "vapour", text: "Water as a gas." },
     ]),
   ]);
-  const files = renderLearnFiles(session, learn);
+  const files = renderLearnFiles(session, learn, "en");
 
   it("put each idea's entries under a link to its Lesson, in Briefing order, ready to print", () => {
     const sheet = files.get("reference/key-ideas.html") ?? "";
@@ -219,7 +254,7 @@ describe("the reference sheets", () => {
       },
     };
 
-    const sheet = renderLearnFiles(session, learnWith([...learn.lessons, review])).get(
+    const sheet = renderLearnFiles(session, learnWith([...learn.lessons, review]), "en").get(
       "reference/how-it-all-fits.html",
     );
 

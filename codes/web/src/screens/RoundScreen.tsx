@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf, isQuestionClosed } from "../../../shared/grillLimits";
 import { ideaLessonOf, isLessonDone } from "../../../shared/lessonProgress";
 import { statusIcons } from "../../../shared/levels";
-import { locationLabel } from "../../../shared/locations";
 import type { GrillProgress, KeyIdea, LearnProgress, SessionView } from "../../../shared/schemas";
+import type { Strings } from "../../../shared/strings";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { LevelBar } from "../components/levels";
@@ -12,6 +12,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
 import { StartOverButton } from "../components/StartOverDialog";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 
 // The latest Round's Questions in the centre; every Key idea's Status and Level on the right, which can be hidden.
@@ -28,6 +29,7 @@ export function RoundScreen({
   onSummary: () => void;
 }): ReactElement {
   const { session } = view;
+  const { grill: strings, labels } = useStrings();
   const [panelShown, setPanelShown] = useState(true);
   const round = grill.rounds.at(-1);
   // A new Round opens at its first Question, not where the last one was scrolled to.
@@ -36,30 +38,30 @@ export function RoundScreen({
     centre.current?.scrollTo({ top: 0 });
   }, [round?.number]);
   const understood = grill.ideaProgress.filter(({ status }) => status === "understood").length;
-  const understoodOfAll = `${understood}/${session.ideas.length}`;
+  const total = session.ideas.length;
   // With every idea understood, the next Round is a Final round.
-  const finalNext = understood === session.ideas.length;
+  const finalNext = understood === total;
   return (
     <>
       <SessionTopBar
         mode="grill"
         session={session}
         busy={view.busy}
-        subtitle={round === undefined ? "Grill" : `Round ${round.number}`}
+        subtitle={round === undefined ? strings.grillSubtitle : strings.round(round.number)}
         send={send}
         startOver={<StartOverButton view={view} send={send} />}
       >
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
-          💡 Key ideas {understoodOfAll} {panelShown ? "▾" : "▸"}
+          {strings.keyIdeasToggle(understood, total)} {panelShown ? "▾" : "▸"}
         </button>
         <button
           type="button"
           className="link-button"
           disabled={view.busy !== null}
-          title="Claude writes where you stand now; Grill carries on when you come back"
+          title={strings.summarySoFarTitle}
           onClick={onSummary}
         >
-          📝 Summary so far
+          {strings.summarySoFar}
         </button>
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
@@ -68,13 +70,10 @@ export function RoundScreen({
           {round !== undefined && (
             <>
               <h2>
-                Round {round.number} {round.kind === "final" && <span className="tag">Final round</span>}
+                {strings.round(round.number)}{" "}
+                {round.kind === "final" && <span className="tag">{strings.finalRoundTag}</span>}
               </h2>
-              {round.kind === "final" && (
-                <p className="muted">
-                  Every question connects several key ideas at Grill level. Pass by getting every one right, unhinted.
-                </p>
-              )}
+              {round.kind === "final" && <p className="muted">{strings.finalRoundRule}</p>}
               {round.questions.map((question, index) => (
                 <QuestionCard
                   key={question.id}
@@ -94,7 +93,7 @@ export function RoundScreen({
                     disabled={view.busy !== null}
                     onClick={() => send({ type: "nextRound" })}
                   >
-                    {finalNext ? "Start the Final round →" : "Next round →"}
+                    {finalNext ? strings.startFinalRound : strings.nextRound}
                   </button>
                 </div>
               )}
@@ -111,24 +110,24 @@ export function RoundScreen({
         </section>
         {panelShown && (
           <aside className="round-side">
-            <h3>Key ideas {understoodOfAll} understood</h3>
+            <h3>{strings.keyIdeasUnderstood(understood, total)}</h3>
             <div className="progress-bar">
-              <div style={{ width: `${(100 * understood) / Math.max(1, session.ideas.length)}%` }} />
+              <div style={{ width: `${(100 * understood) / Math.max(1, total)}%` }} />
             </div>
             <ul className="idea-progress">
               {session.ideas.map((idea) => {
                 const { status, level } = ideaStandingOf(grill, idea.id);
                 return (
-                  <li key={idea.id} title={ideaTooltip(idea)}>
-                    <span aria-label={status}>{statusIcons[status]}</span>
+                  <li key={idea.id} title={ideaTooltip(idea, labels.locationLabel)}>
+                    <span aria-label={labels.statusNames[status]}>{statusIcons[status]}</span>
                     <MathText text={idea.title} glossary={session.glossary} />
-                    {lessonDone(view.learn, idea.id) && <span className="lesson-done-tag">📘 lesson done</span>}
+                    {lessonDone(view.learn, idea.id) && <span className="lesson-done-tag">{strings.lessonDone}</span>}
                     <LevelBar level={level} />
                   </li>
                 );
               })}
             </ul>
-            <h3>Glossary</h3>
+            <h3>{strings.glossaryHeading}</h3>
             <GlossaryList glossary={session.glossary} editable={{ busy: view.busy !== null, send }} />
           </aside>
         )}
@@ -143,7 +142,7 @@ function lessonDone(learn: LearnProgress | null, ideaId: string): boolean {
   return lesson !== undefined && isLessonDone(lesson);
 }
 
-function ideaTooltip({ description, sources }: KeyIdea): string {
+function ideaTooltip({ description, sources }: KeyIdea, locationLabel: Strings["labels"]["locationLabel"]): string {
   if (sources.length === 0) return description;
-  return `${description}\n📄 ${sources.map(locationLabel).join(" · ")}`;
+  return `${description}\n📄 ${sources.map((source) => locationLabel(source)).join(" · ")}`;
 }

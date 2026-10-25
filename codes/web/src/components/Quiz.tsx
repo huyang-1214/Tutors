@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { isQuizAnswerCorrect, isLessonDone } from "../../../shared/lessonProgress";
 import type { GlossaryTerm, Lesson, QuizQuestion } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
@@ -18,9 +19,10 @@ export function Quiz({
   locked: boolean;
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().learn.quiz;
   return (
     <section className="lesson-section quiz">
-      <h3>Quiz</h3>
+      <h3>{strings.heading}</h3>
       <ol>
         {lesson.quiz.map((question, index) => (
           <QuizItem
@@ -34,9 +36,7 @@ export function Quiz({
           />
         ))}
       </ol>
-      {isLessonDone(lesson) && (
-        <p className="quiz-done">✓ Lesson done. Your answers are kept as practice; Grill statuses don&apos;t change.</p>
-      )}
+      {isLessonDone(lesson) && <p className="quiz-done">{strings.lessonDone}</p>}
     </section>
   );
 }
@@ -56,6 +56,7 @@ function QuizItem({
   locked: boolean;
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().learn.quiz;
   const [picked, setPicked] = useState<number[]>([]);
   // Redo shows the question unanswered again, until its next Check is saved.
   const [redoing, setRedoing] = useState(false);
@@ -75,7 +76,7 @@ function QuizItem({
     <li className="quiz-question">
       <p>
         <MathText text={question.question} glossary={glossary} />
-        {multiple && " (select all that apply)"}
+        {multiple && strings.selectAll}
       </p>
       <ul className="quiz-choices">
         {question.choices.map((choice, choiceIndex) => {
@@ -111,12 +112,12 @@ function QuizItem({
           disabled={picked.length === 0 || locked}
           onClick={() => void check()}
         >
-          Check
+          {strings.check}
         </button>
       ) : (
         <div className="quiz-feedback">
           <p>
-            <strong>{isQuizAnswerCorrect(question, saved) ? "✓ Right" : "✗ Not quite"}</strong>
+            <strong>{isQuizAnswerCorrect(question, saved) ? strings.right : strings.notQuite}</strong>
           </p>
           <MathText text={question.explanation} glossary={glossary} isBlock />
           <button
@@ -128,7 +129,7 @@ function QuizItem({
               setRedoing(true);
             }}
           >
-            Redo
+            {strings.redo}
           </button>
         </div>
       )}

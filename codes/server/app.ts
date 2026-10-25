@@ -97,13 +97,13 @@ function openSessionsFolder(
   deps: AppDeps,
   ingest: Ingest,
   sessionsFolders: () => SessionsFolders,
-  // The Language Setting, read when each Claude call is made.
+  // The Language Setting, read when each Claude call is made and each text for the learner is written.
   language: () => Language,
 ): OpenSessionsFolder {
-  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest);
+  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language);
   const shared = createSharedCommands(store);
-  const grill = createGrillCommands(store, createGrillTutor(deps.runner, language));
-  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language));
+  const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
   const service = createSessionService(store, (sessionId, command, context) => {
     switch (modeOfCommand(command)) {
       case "shared":

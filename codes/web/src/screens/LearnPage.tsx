@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { isErrorOf } from "../components/ErrorBanner";
+import { useStrings } from "../language";
 import { useSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
 import { LearnScreen } from "./LearnScreen";
@@ -9,6 +10,7 @@ import { CentredState } from "./SessionPage";
 // waits for the Briefing, then shows it until Learn moves past it, and the Lessons after. `ideaId` (`?idea=`) is the
 // Key idea to learn first.
 export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: string }): ReactElement {
+  const strings = useStrings().learn;
   const { view, loadError, send } = useSession(sessionId, "learn");
 
   // Creating a Session in Learn already starts it; this covers a start lost to a restart of the app, and a Session
@@ -24,7 +26,7 @@ export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: s
   if (view === null) {
     return (
       <CentredState mode="learn">
-        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? "Loading…"}</p>
+        <p className={loadError === null ? "muted" : "problem"}>{loadError ?? strings.loading}</p>
       </CentredState>
     );
   }
@@ -35,18 +37,21 @@ export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: s
       <CentredState mode="learn">
         {failed !== null ? (
           <>
-            <p className="problem">Claude couldn't read the documents: {failed.message}</p>
+            <p className="problem">{strings.readFailed(failed.message)}</p>
             <button
               type="button"
               className="primary-button"
               disabled={view.busy !== null}
               onClick={() => void send(failed.command)}
             >
-              Retry
+              {strings.retry}
             </button>
           </>
         ) : (
-          <p className="muted">⏳ {view.busy?.message ?? "Reading documents…"} (usually 20–30 seconds)</p>
+          <p className="muted">
+            ⏳ {view.busy?.message ?? strings.readingDocuments}
+            {strings.readingTime}
+          </p>
         )}
         {loadError !== null && <p className="problem">{loadError}</p>}
       </CentredState>

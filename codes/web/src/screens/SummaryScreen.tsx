@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 import { ideaStandingOf, wasQuestionMissed } from "../../../shared/grillLimits";
-import { levelNames, statusIcons } from "../../../shared/levels";
+import { statusIcons } from "../../../shared/levels";
 import type { GrillProgress, GrillSummary, Question, Session, SessionView } from "../../../shared/schemas";
+import type { GrillStrings } from "../../../shared/strings/grill";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Feedback } from "../components/Feedback";
 import { GlossaryList } from "../components/GlossaryList";
@@ -10,6 +11,7 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
 import { StartOverButton } from "../components/StartOverDialog";
+import { useStrings } from "../language";
 import { copyPagePath, homePath, navigate } from "../router";
 import type { LiveSession } from "../useSession";
 
@@ -27,8 +29,9 @@ export function SummaryScreen({
   // Only for the Summary so far: back to the Round.
   onBack?: () => void;
 }): ReactElement {
+  const strings = useStrings().grill;
   const finished = grill.stage === "finished";
-  const heading = finished ? "🎉 Finished" : "📝 Summary so far";
+  const heading = finished ? strings.finished : strings.summarySoFar;
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
@@ -47,22 +50,22 @@ export function SummaryScreen({
           {finished ? (
             <>
               <button type="button" className="primary-button" onClick={() => navigate(homePath("grill"))}>
-                ＋ New session
+                {strings.newSession}
               </button>
               <button
                 type="button"
                 className="link-button"
                 onClick={() => navigate(copyPagePath(view.session.id, "grill"))}
               >
-                ⧉ Copy as new session
+                {strings.copyAsNewSession}
               </button>
               <button type="button" className="link-button" onClick={() => navigate(homePath("grill"))}>
-                ← Back to Grill home
+                {strings.backToGrillHome}
               </button>
             </>
           ) : (
             <button type="button" className="link-button" onClick={onBack}>
-              ← Back to questions
+              {strings.backToQuestions}
             </button>
           )}
         </div>
@@ -70,9 +73,9 @@ export function SummaryScreen({
           <p className="muted">⏳ {(writing ?? view.busy)?.message}</p>
         ) : grill.summary === undefined ? (
           <div className="summary-missing">
-            <p className="muted">The summary isn't written yet.</p>
+            <p className="muted">{strings.summaryMissing}</p>
             <button type="button" className="primary-button" onClick={() => send({ type: "writeSummary" })}>
-              Write it now
+              {strings.writeSummaryNow}
             </button>
           </div>
         ) : (
@@ -94,6 +97,7 @@ function SummarySections({
   summary: GrillSummary;
   send: LiveSession["send"];
 }): ReactElement {
+  const { grill: strings, labels } = useStrings();
   const { session } = view;
   const glossary = session.glossary;
   const questions = grill.rounds.flatMap((round) =>
@@ -102,27 +106,27 @@ function SummarySections({
   const mistakes = questions.filter(({ question }) => wasQuestionMissed(question));
   return (
     <>
-      <h3>Directions</h3>
-      <p>{session.directions.trim() === "" ? "(none)" : session.directions}</p>
+      <h3>{strings.directionsHeading}</h3>
+      <p>{session.directions.trim() === "" ? strings.noDirections : session.directions}</p>
 
-      <h3>Overview</h3>
+      <h3>{strings.overviewHeading}</h3>
       <p>
         <MathText text={summary.overview} glossary={glossary} />
       </p>
 
-      <h3>Key ideas</h3>
+      <h3>{strings.keyIdeasHeading}</h3>
       <ul className="summary-ideas">
         {session.ideas.map((idea) => {
           const { status, level } = ideaStandingOf(grill, idea.id);
           const takeaway = summary.takeaways.find(({ ideaId }) => ideaId === idea.id)?.takeaway;
           return (
             <li key={idea.id}>
-              <span aria-label={status}>{statusIcons[status]}</span>{" "}
+              <span aria-label={labels.statusNames[status]}>{statusIcons[status]}</span>{" "}
               <strong>
                 <MathText text={idea.title} glossary={glossary} />
               </strong>{" "}
               <span className="muted">
-                {status} · {levelNames[level]}
+                {labels.statusNames[status]} · {labels.levelNames[level]}
               </span>
               {takeaway !== undefined && (
                 <div>
@@ -134,42 +138,36 @@ function SummarySections({
         })}
       </ul>
 
-      <h3>Mistakes and corrections</h3>
+      <h3>{strings.mistakesHeading}</h3>
       {mistakes.length === 0 ? (
-        <p className="muted">None.</p>
+        <p className="muted">{strings.none}</p>
       ) : (
         mistakes.map(({ round, question, number }) => (
           <article key={question.id} className="question-card">
             <p className="question-text">
-              <strong>
-                Round {round.number}, Q{number}
-              </strong>{" "}
+              <strong>{strings.roundAndQuestion(round.number, number)}</strong>{" "}
               <MathText text={question.text} glossary={glossary} />
             </p>
-            <p className="question-answer">{answerText(question, session)}</p>
+            <p className="question-answer">{answerText(question, session, strings)}</p>
             <Feedback question={question} session={session} busy={view.busy} send={send} />
           </article>
         ))
       )}
 
-      <h3>Glossary</h3>
+      <h3>{strings.glossaryHeading}</h3>
       <GlossaryList glossary={glossary} />
 
-      <h3>Question and answer history</h3>
+      <h3>{strings.historyHeading}</h3>
       {grill.rounds.map((round) => (
         <details key={round.number} className="summary-round">
-          <summary>
-            Round {round.number}
-            {round.kind === "final" && " · Final round"} · {round.questions.length} question
-            {round.questions.length === 1 ? "" : "s"}
-          </summary>
+          <summary>{strings.roundLine(round.number, round.kind === "final", round.questions.length)}</summary>
           {round.questions.map((question, index) => (
             <div key={question.id} className="summary-question">
               <p>
-                <strong>Q{index + 1}</strong> <LevelTag level={question.level} />{" "}
+                <strong>{strings.questionNumber(index + 1)}</strong> <LevelTag level={question.level} />{" "}
                 <MathText text={question.text} glossary={glossary} />
               </p>
-              <p className="question-answer">{answerText(question, session)}</p>
+              <p className="question-answer">{answerText(question, session, strings)}</p>
               <p>
                 {(question.verdicts ?? []).map(({ ideaId, verdict }) => (
                   <span key={ideaId} className="feedback-verdict">
@@ -182,17 +180,16 @@ function SummarySections({
                     )}
                   </span>
                 ))}
-                {question.hints.length > 0 &&
-                  ` · ${question.hints.length} hint${question.hints.length === 1 ? "" : "s"}`}
+                {question.hints.length > 0 && strings.hintsUsed(question.hints.length)}
               </p>
             </div>
           ))}
         </details>
       ))}
 
-      <h3>Side questions</h3>
+      <h3>{strings.sideQuestionsHeading}</h3>
       {grill.sideQuestions.length === 0 ? (
-        <p className="muted">None.</p>
+        <p className="muted">{strings.none}</p>
       ) : (
         grill.sideQuestions.map(({ question, answer, location, isHint }, index) => (
           <div key={index} className="summary-question">
@@ -200,7 +197,7 @@ function SummarySections({
               🙋 <MathText text={question} glossary={glossary} />
             </p>
             <p>
-              {isHint === true && "(A hint, since it's about an open question) "}
+              {isHint === true && strings.sideQuestionWasHint}
               <MathText text={answer} glossary={glossary} />
             </p>
             {location !== undefined && <SourceLink session={session} location={location} />}
@@ -216,7 +213,7 @@ function titleOf(session: Session, ideaId: string): string {
 }
 
 // A Give up shows as "— I don't know —", an open Question as "— not answered yet —".
-function answerText(question: Question, session: Session): ReactElement | string {
+function answerText(question: Question, session: Session, strings: GrillStrings): ReactElement | string {
   if (question.answer !== undefined) return <MathText text={question.answer} glossary={session.glossary} />;
-  return question.gaveUp ? "— I don't know —" : "— not answered yet —";
+  return question.gaveUp ? strings.gaveUpAnswer : strings.notAnsweredYet;
 }
