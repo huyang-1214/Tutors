@@ -71,6 +71,20 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         },
       };
     }
+    case "sideQuestion": {
+      // With a Question open, every answer is a Hint, so both kinds of answer can be clicked through.
+      const [firstOpen] = request.context.openQuestions;
+      return firstOpen === undefined
+        ? {
+            answer: "Fake Claude would answer from the documents here, in plain words.",
+            location: { file: "placeholder.pdf", page: 1 },
+            isHint: false,
+          }
+        : {
+            answer: `Fake Claude's hint for “${firstOpen.question}”: a real one would nudge you without giving the answer away.`,
+            isHint: true,
+          };
+    }
     case "summarize":
       return {
         overview: request.context.finished

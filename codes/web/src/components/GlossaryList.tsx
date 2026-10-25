@@ -1,22 +1,116 @@
-import type { ReactElement } from "react";
-import type { GlossaryTerm } from "../../../shared/schemas";
+import { useState, type ReactElement } from "react";
+import type { GlossaryTerm, SessionCommand, SessionView } from "../../../shared/schemas";
 import { MathText } from "./MathText";
 
-// The Session glossary, read-only. Editing and deleting terms arrive with Side questions.
-export function GlossaryList({ glossary }: { glossary: readonly GlossaryTerm[] }): ReactElement {
+// The Session glossary. Editable, each term can be reworded or deleted (without confirm); terms are never added by
+// hand, only by Claude.
+export function GlossaryList({
+  glossary,
+  editable,
+}: {
+  glossary: readonly GlossaryTerm[];
+  editable?: { busy: boolean; send: (command: SessionCommand) => Promise<SessionView | null> };
+}): ReactElement {
+  // The term being edited, by its current name.
+  const [editing, setEditing] = useState<string | null>(null);
   if (glossary.length === 0) return <p className="muted">No terms yet. Claude adds them as jargon comes up.</p>;
   return (
     <dl className="glossary-list">
-      {glossary.map(({ term, definition }) => (
-        <div key={term}>
-          <dt>
-            <MathText text={term} />
-          </dt>
-          <dd>
-            <MathText text={definition} />
-          </dd>
-        </div>
-      ))}
+      {glossary.map(({ term, definition }) =>
+        editable !== undefined && editing === term ? (
+          <TermEditor
+            key={term}
+            term={term}
+            definition={definition}
+            busy={editable.busy}
+            onCancel={() => setEditing(null)}
+            // The edit stays open until the server has taken it, so a refused one loses nothing.
+            onSave={async (newTerm, newDefinition) => {
+              const next = await editable.send({ type: "editGlossaryTerm", term, newTerm, definition: newDefinition });
+              if (next !== null) setEditing(null);
+            }}
+          />
+        ) : (
+          <div key={term}>
+            <dt>
+              <MathText text={term} />
+              {editable !== undefined && (
+                <span className="glossary-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    title="Edit this term"
+                    disabled={editable.busy}
+                    onClick={() => setEditing(term)}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    className="link-button"
+                    title="Delete this term"
+                    disabled={editable.busy}
+                    onClick={() => void editable.send({ type: "deleteGlossaryTerm", term })}
+                  >
+                    🗑
+                  </button>
+                </span>
+              )}
+            </dt>
+            <dd>
+              <MathText text={definition} />
+            </dd>
+          </div>
+        ),
+      )}
     </dl>
+  );
+}
+
+function TermEditor({
+  term,
+  definition,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  term: string;
+  definition: string;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (term: string, definition: string) => Promise<void>;
+}): ReactElement {
+  const [draftTerm, setDraftTerm] = useState(term);
+  const [draftDefinition, setDraftDefinition] = useState(definition);
+  const blank = draftTerm.trim() === "" || draftDefinition.trim() === "";
+  return (
+    <div className="glossary-editor">
+      <input
+        className="text-input"
+        aria-label="Term"
+        value={draftTerm}
+        onChange={(event) => setDraftTerm(event.target.value)}
+      />
+      <textarea
+        className="text-input"
+        aria-label="Definition"
+        rows={3}
+        value={draftDefinition}
+        onChange={(event) => setDraftDefinition(event.target.value)}
+      />
+      <div className="question-actions">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={blank || busy}
+          onClick={() => void onSave(draftTerm, draftDefinition)}
+        >
+          Save
+        </button>
+      </div>
+    </div>
   );
 }

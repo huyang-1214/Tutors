@@ -9,6 +9,7 @@ import { LevelBar } from "../components/levels";
 import { MathText } from "../components/MathText";
 import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
+import { SideQuestions } from "../components/SideQuestions";
 
 // The latest Round's Questions in the centre; every Key idea's Status and Level on the right, which can be hidden.
 export function RoundScreen({
@@ -19,7 +20,7 @@ export function RoundScreen({
 }: {
   view: SessionView;
   grill: GrillProgress;
-  send: (command: SessionCommand) => unknown;
+  send: (command: SessionCommand) => Promise<SessionView | null>;
   // "📝 Summary so far": shows the Summary screen while Claude writes it.
   onSummary: () => void;
 }): ReactElement {
@@ -89,6 +90,8 @@ export function RoundScreen({
               )}
             </>
           )}
+          <hr />
+          <SideQuestions view={view} sideQuestions={grill.sideQuestions} send={send} />
         </section>
         {panelShown && (
           <aside className="round-side">
@@ -109,7 +112,7 @@ export function RoundScreen({
               })}
             </ul>
             <h3>Glossary</h3>
-            <GlossaryList glossary={session.glossary} />
+            <GlossaryList glossary={session.glossary} editable={{ busy: view.busy !== null, send }} />
           </aside>
         )}
       </div>

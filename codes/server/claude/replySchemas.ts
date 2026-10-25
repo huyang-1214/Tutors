@@ -52,6 +52,14 @@ export const hintReplySchema = z.object({
 export const summarizeReplySchema = grillSummarySchema;
 export type SummarizeReply = z.infer<typeof summarizeReplySchema>;
 
+// A Hint for an open Question in place of an answer that would give it away, marked by isHint.
+export const sideQuestionReplySchema = z.object({
+  answer: z.string().min(1),
+  location: sourceLocationSchema.optional(),
+  isHint: z.boolean(),
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});
+
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,

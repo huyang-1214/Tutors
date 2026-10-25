@@ -54,6 +54,11 @@ export const stepContextSchemas = {
     question: z.string(),
     ideas: z.array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) })).min(1),
   }),
+  sideQuestion: z.object({
+    question: z.string().min(1),
+    // The Questions the learner still has to answer, which the reply must not give away.
+    openQuestions: z.array(z.object({ questionId: z.string(), question: z.string() })),
+  }),
   summarize: z.object({
     // True when Grill has finished; false for the Summary so far.
     finished: z.boolean(),

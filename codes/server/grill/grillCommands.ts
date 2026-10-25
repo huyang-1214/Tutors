@@ -1,5 +1,6 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
+import { isQuestionClosed } from "../../shared/grillLimits";
 import type { GrillCommand, GrillProgress, Session } from "../../shared/schemas";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
@@ -196,6 +197,30 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         });
         await store.write({ ...session, glossary: explained.glossary });
         await store.writeGrill(sessionId, { ...progress, sdkSessionId: explained.sdkSessionId });
+        return;
+      }
+
+      // Answered beside the Rounds: no Status, Level or Question changes.
+      case "sideQuestion": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const question = command.question.trim();
+        if (question === "") throw new GrillRuleError("Write a question first.");
+        const session = await store.read(sessionId);
+        context.setBusy("Asking Claude…");
+        const answered = await tutor.answerSideQuestion({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+          question,
+          openQuestions: grill.rounds.flatMap((round) => round.questions).filter((open) => !isQuestionClosed(open)),
+        });
+        await store.write({ ...session, glossary: answered.glossary });
+        await store.writeGrill(sessionId, {
+          ...grill,
+          sideQuestions: [...grill.sideQuestions, { question, ...answered.sideAnswer }],
+          sdkSessionId: answered.sdkSessionId,
+        });
         return;
       }
     }

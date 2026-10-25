@@ -162,6 +162,9 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("updateBriefing"),
     ideas: z.array(z.object({ id: z.string().optional(), title: z.string(), description: z.string() })),
   }),
+  // `term` names the term as it stands; `newTerm` and `definition` replace it.
+  z.object({ type: z.literal("editGlossaryTerm"), term: z.string(), newTerm: z.string(), definition: z.string() }),
+  z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 
@@ -173,6 +176,7 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("giveUp"), questionId: z.string() }),
   z.object({ type: z.literal("nextRound") }),
   z.object({ type: z.literal("writeSummary") }),
+  z.object({ type: z.literal("sideQuestion"), question: z.string() }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

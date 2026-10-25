@@ -22,6 +22,7 @@ import {
   findSourcesReplySchema,
   gradeReplySchema,
   hintReplySchema,
+  sideQuestionReplySchema,
   summarizeReplySchema,
   type BriefReply,
   type BuildRoundReply,
@@ -88,6 +89,14 @@ export type Explained = {
   sdkSessionId: string;
 };
 
+export type SideQuestionAnswered = {
+  // Stored as Claude gave it; `isHint` marks a Hint for an open Question the answer would otherwise give away.
+  sideAnswer: Omit<GrillProgress["sideQuestions"][number], "question" | "simpler">;
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
+
 export type Summarized = {
   // One takeaway per Key idea, in Briefing order.
   summary: GrillSummary;
@@ -104,6 +113,10 @@ export type GrillTutor = {
   hint(call: ConversationCall & { question: Question }): Promise<Hinted>;
   // The full answer to a Question the learner said "I don't know" to.
   explain(call: ConversationCall & { question: Question }): Promise<Explained>;
+  // An answer from the Documents, or a Hint when it would give away one of the `openQuestions`.
+  answerSideQuestion(
+    call: ConversationCall & { question: string; openQuestions: readonly Question[] },
+  ): Promise<SideQuestionAnswered>;
   // The Summary of Grill's progress: written once Grill has finished, or as the Summary so far.
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
 };
@@ -311,6 +324,38 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         explanation: reply.explanation,
         quote: reply.quote,
         glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
+
+    async answerSideQuestion({ session, sessionFolder, sdkSessionId, question, openQuestions }) {
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "sideQuestion",
+        context: {
+          question,
+          openQuestions: openQuestions.map(({ id, text }) => ({ questionId: id, question: text })),
+        },
+        prompt: [
+          "Step: side question.",
+          `The learner asks: ${question}`,
+          "Questions the learner still has to answer:",
+          ...(openQuestions.length === 0 ? ["- (none)"] : openQuestions.map(({ text }) => `- ${oneLine(text)}`)),
+          "If answering would give away the answer to one of those questions, reply with a hint for it instead and set isHint to true.",
+          "Otherwise answer from the documents in plain words, with the location you took it from, and set isHint to false.",
+          glossaryLine(session),
+        ].join("\n"),
+        replySchema: sideQuestionReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      const { newGlossaryTerms, ...sideAnswer } = reply;
+      return {
+        sideAnswer,
+        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
         sdkSessionId: conversation,
       };
     },

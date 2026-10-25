@@ -376,6 +376,14 @@ button {
   margin: 0;
 }
 
+/* A flex item: without a set width, an <hr> shrinks to nothing between its auto margins. */
+.round-centre hr {
+  width: 100%;
+  margin: 12px 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+
 .round-actions {
   display: flex;
   gap: 12px;
@@ -666,6 +674,55 @@ button {
 
 .glossary-list dd {
   margin: 0 0 8px;
+}
+
+.glossary-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 8px;
+  font-weight: 400;
+}
+
+.glossary-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.side-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-questions h3 {
+  margin: 0;
+}
+
+.side-questions textarea.text-input {
+  resize: vertical;
+}
+
+.side-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-answers li {
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.side-question {
+  margin: 0 0 4px;
+  font-weight: 600;
 }
 
 .glossary-term {
