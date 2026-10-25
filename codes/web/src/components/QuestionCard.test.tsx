@@ -91,3 +91,65 @@ describe("Say that again, simpler, on feedback", () => {
     expect(simplerButton()).toBeNull();
   });
 });
+
+describe("📘 Learn this", () => {
+  const twoIdeas: Session = {
+    ...session,
+    ideas: [...session.ideas, { id: "i2", title: "Clouds", description: "Vapour cools into clouds.", sources: [] }],
+  };
+  const renderWith = (question: Question, shown: Session = session) =>
+    render(<QuestionCard question={question} number={1} session={shown} busy={null} send={async () => null} />);
+  const learnThis = () =>
+    screen.queryAllByRole("button", { name: /^📘 Learn this/ }).map((button) => button.textContent);
+
+  it("opens the missed idea's Lesson in Learn", async () => {
+    renderWith(closed);
+
+    expect(learnThis()).toEqual(["📘 Learn this"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "📘 Learn this" }));
+
+    expect(location.pathname + location.search).toBe("/sessions/Water%20cycle/learn?idea=i1");
+    history.replaceState(null, "", "/");
+  });
+
+  it("isn't offered on a Question answered correctly without a Hint, nor on an open one", () => {
+    renderWith({ ...closed, verdicts: [{ ideaId: "i1", verdict: "correct" }] });
+    expect(learnThis()).toEqual([]);
+    cleanup();
+    renderWith(open);
+    expect(learnThis()).toEqual([]);
+  });
+
+  it("names each idea not judged correct when the Question tests several", () => {
+    renderWith(
+      {
+        ...closed,
+        ideaIds: ["i1", "i2"],
+        verdicts: [
+          { ideaId: "i1", verdict: "correct" },
+          { ideaId: "i2", verdict: "partial" },
+        ],
+      },
+      twoIdeas,
+    );
+
+    expect(learnThis()).toEqual(["📘 Learn this: Clouds"]);
+  });
+
+  it("offers every idea when the Answer was right only after a Hint", () => {
+    renderWith(
+      {
+        ...closed,
+        ideaIds: ["i1", "i2"],
+        hints: ["Think of the sun."],
+        verdicts: [
+          { ideaId: "i1", verdict: "correct" },
+          { ideaId: "i2", verdict: "correct" },
+        ],
+      },
+      twoIdeas,
+    );
+
+    expect(learnThis()).toEqual(["📘 Learn this: Evaporation", "📘 Learn this: Clouds"]);
+  });
+});

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf, isQuestionClosed } from "../../../shared/grillLimits";
+import { ideaLessonOf, isLessonDone } from "../../../shared/lessonProgress";
 import { statusIcons } from "../../../shared/levels";
 import { locationLabel } from "../../../shared/locations";
-import type { GrillProgress, KeyIdea, SessionView } from "../../../shared/schemas";
+import type { GrillProgress, KeyIdea, LearnProgress, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { LevelBar } from "../components/levels";
@@ -115,6 +116,7 @@ export function RoundScreen({
                   <li key={idea.id} title={ideaTooltip(idea)}>
                     <span aria-label={status}>{statusIcons[status]}</span>
                     <MathText text={idea.title} glossary={session.glossary} />
+                    {lessonDone(view.learn, idea.id) && <span className="lesson-done-tag">📘 lesson done</span>}
                     <LevelBar level={level} />
                   </li>
                 );
@@ -127,6 +129,12 @@ export function RoundScreen({
       </div>
     </>
   );
+}
+
+// Whether Learn's Lesson on the idea is done.
+function lessonDone(learn: LearnProgress | null, ideaId: string): boolean {
+  const lesson = learn === null ? undefined : ideaLessonOf(learn, ideaId);
+  return lesson !== undefined && isLessonDone(lesson);
 }
 
 function ideaTooltip({ description, sources }: KeyIdea): string {

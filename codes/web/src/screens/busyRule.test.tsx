@@ -133,6 +133,7 @@ describe("while Claude is busy", () => {
           "⧉ Copy as new session",
           "🌙",
           "📄 water, p.1",
+          "📘 Learn this",
           "📄 water, p.1",
         ],
         disabled: [
@@ -167,6 +168,7 @@ describe("while Claude is busy", () => {
           "⧉ Copy as new session",
           "🌙",
           "📄 water, p.1",
+          "📘 Learn this",
           "📄 water, p.1",
         ],
         disabled: [

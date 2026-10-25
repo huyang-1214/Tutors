@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
-import { isQuestionClosed, maxHints } from "../../../shared/grillLimits";
+import { countedVerdict, isQuestionClosed, maxHints, wasQuestionMissed } from "../../../shared/grillLimits";
 import type { Question, Session, SessionView } from "../../../shared/schemas";
+import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
@@ -53,6 +54,7 @@ export function QuestionCard({
         <>
           <AnswerEcho answer={question.answer} session={session} />
           <Feedback question={question} session={session} busy={busy} send={send} />
+          <LearnThis question={question} session={session} />
         </>
       ) : running !== null ? (
         <>
@@ -98,6 +100,37 @@ export function QuestionCard({
         </>
       )}
     </article>
+  );
+}
+
+// "📘 Learn this" under a missed Question: a link per idea not judged correct (every idea when the Answer was right
+// only after a Hint) to that idea's Lesson in Learn, named when the Question tests several ideas.
+function LearnThis({ question, session }: { question: Question; session: Session }): ReactElement | null {
+  if (!wasQuestionMissed(question)) return null;
+  const missed = (question.verdicts ?? []).filter(({ verdict }) => countedVerdict(verdict, question) !== "correct");
+  const several = question.ideaIds.length > 1;
+  return (
+    <p className="learn-this">
+      {missed.map(({ ideaId }) => {
+        const title = session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
+        return (
+          // No glossary tooltips: a tooltip can't sit inside a button.
+          <button
+            key={ideaId}
+            type="button"
+            className="link-button"
+            onClick={() => navigate(sessionPagePath(session.id, "learn", ideaId))}
+          >
+            📘 Learn this
+            {several && (
+              <>
+                : <MathText text={title} />
+              </>
+            )}
+          </button>
+        );
+      })}
+    </p>
   );
 }
 

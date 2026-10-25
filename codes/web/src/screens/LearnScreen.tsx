@@ -1,6 +1,6 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf } from "../../../shared/grillLimits";
-import { ideaLessonOf, isLessonDone } from "../../../shared/lessonProgress";
+import { ideaLessonOf, isLessonDone, pickNextIdea } from "../../../shared/lessonProgress";
 import { statusIcons } from "../../../shared/levels";
 import type { KeyIdea, LearnProgress, SessionCommand, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
@@ -13,8 +13,9 @@ import type { LiveSession } from "../useSession";
 // The commands that have Claude write a Lesson, which the centre waits on.
 const writingCommands: readonly SessionCommand["type"][] = ["learnAcceptBriefing", "openLesson"];
 
-// Learn past its Briefing: the Key ideas on the left (a Lesson is written when one without opens), the selected
-// idea's Lesson in the centre, the glossary on the right. `ideaId` (`?idea=`) is the idea to show first.
+// Learn past its Briefing: the Key ideas on the left (a Lesson is written when one without opens, and "Next lesson →"
+// picks one by Grill's Statuses), the selected idea's Lesson in the centre, the glossary on the right. `ideaId`
+// (`?idea=`) is the idea to show first.
 export function LearnScreen({
   view,
   learn,
@@ -44,6 +45,18 @@ export function LearnScreen({
     if (ideaLessonOf(learn, idea.id) === undefined && active && !busy)
       void send({ type: "openLesson", ideaId: idea.id });
   };
+
+  // Arriving for an idea with no Lesson ("📘 Learn this" from Grill) has it written, once, when Claude is free.
+  const ideaOpened = useRef(false);
+  useEffect(() => {
+    if (ideaOpened.current || ideaId === undefined || !active || busy) return;
+    ideaOpened.current = true;
+    if (ideaLessonOf(learn, ideaId) === undefined && session.ideas.some(({ id }) => id === ideaId)) {
+      void send({ type: "openLesson", ideaId });
+    }
+  }, [ideaId, active, busy, learn, session.ideas, send]);
+
+  const next = active ? pickNextIdea(session.ideas, learn, view.grill) : undefined;
 
   const writing = view.busy !== null && writingCommands.includes(view.busy.command.type) ? view.busy : null;
   const selectedIdea = session.ideas.find(({ id }) => id === selected);
@@ -94,6 +107,16 @@ export function LearnScreen({
               );
             })}
           </ul>
+          {next !== undefined && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy && ideaLessonOf(learn, next.id) === undefined}
+              onClick={() => open(next)}
+            >
+              Next lesson →
+            </button>
+          )}
         </aside>
         <section className="learn-centre">
           <ErrorBanner mode="learn" view={view} send={send} />

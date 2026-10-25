@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { ideaLessonOf } from "../../../shared/lessonProgress";
 import type { LearnProgress, Lesson, Session } from "../../../shared/schemas";
 import { learnFilePath } from "../api";
+import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 import { Quiz } from "./Quiz";
 import { MathText } from "./MathText";
@@ -85,7 +86,11 @@ export function LessonView({
         Anything unclear? Ask Claude on the right. ·{" "}
         <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
           Open as a page
-        </a>
+        </a>{" "}
+        ·{" "}
+        <button type="button" className="link-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
+          🔥 Grill me on this
+        </button>
       </footer>
     </article>
   );

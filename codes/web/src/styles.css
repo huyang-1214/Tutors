@@ -545,6 +545,16 @@ button {
   margin-left: auto;
 }
 
+.learn-ideas .primary-button {
+  margin-top: 12px;
+}
+
+.lesson-done-tag {
+  color: var(--muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
 .learn-centre {
   display: flex;
   flex-direction: column;
