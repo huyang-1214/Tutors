@@ -137,3 +137,13 @@ _Avoid_: Rephrase, ELI5
 **Finished**:
 Grill: every Key idea understood and the Final round(s) passed. Learn: every Review lesson done.
 _Avoid_: Complete, ended, done
+
+## App
+
+**Setting**:
+A choice that applies to the whole app rather than to one Session, made on the Settings page.
+_Avoid_: Preference, option, config
+
+**Language**:
+The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Changing it affects what is written from then on; what was already written keeps its language.
+_Avoid_: Locale, translation
