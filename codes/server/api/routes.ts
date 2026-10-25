@@ -17,8 +17,9 @@ export function createRoutes(store: SessionStore, service: SessionService): Hono
   const api = new Hono();
 
   api.get("/api/sessions", async (c) => {
+    const { sessions, damagedFolders } = await store.list();
     const takenNames = await store.existingFolderNames();
-    return c.json({ takenNames, sessionsRoot: store.sessionsFolder } satisfies HomeData);
+    return c.json({ sessions, damagedFolders, takenNames, sessionsRoot: store.sessionsFolder } satisfies HomeData);
   });
 
   api.post("/api/sessions", async (c) => {

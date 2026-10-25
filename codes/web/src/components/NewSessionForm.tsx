@@ -4,12 +4,11 @@ import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionN
 import { ApiError, createSession } from "../api";
 import { navigate } from "../router";
 import { DropZone } from "./DropZone";
+import { ModelSelect } from "./ModelSelect";
 
 // A dropped file; sha256 is null while the browser is still hashing it (or couldn't, which is its problem).
 type DroppedFile = { key: number; file: File; sha256: string | null; problem: string | null };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
-
-const modelLabels: Record<Model, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5" };
 
 export function NewSessionForm({ home, today = new Date() }: { home: HomeData; today?: Date }): ReactElement {
   const [drops, setDrops] = useState<Drops>({ files: [], leftOut: [] });
@@ -127,18 +126,7 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
       />
 
       <div className="form-footer">
-        <select
-          aria-label="Model"
-          value={model}
-          disabled={creating}
-          onChange={(event) => setModel(event.target.value as Model)}
-        >
-          {Object.entries(modelLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <ModelSelect value={model} disabled={creating} onChange={setModel} />
         <span className="muted">Name, documents and directions lock once you start.</span>
         <button type="submit" className="primary-button" disabled={!canStart}>
           Start →

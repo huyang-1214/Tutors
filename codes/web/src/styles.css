@@ -227,7 +227,7 @@ button {
   margin-top: 12px;
 }
 
-.form-footer select {
+.model-select {
   padding: 6px;
   font: inherit;
   color: var(--text);
@@ -767,6 +767,78 @@ button {
   gap: 12px;
   padding: 80px 24px;
   text-align: center;
+}
+
+.continue-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 32px;
+}
+
+.continue-button {
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.continue-button:hover {
+  border-color: var(--accent);
+}
+
+.recent-sessions {
+  margin-top: 32px;
+}
+
+.recent-sessions h2 {
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+}
+
+.recent-sessions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-sessions li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Rename, Clear and Compact */
+.rename-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-form .text-input {
+  width: 22em;
+}
+
+.side-questions-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.side-questions-header h3 {
+  margin-right: auto;
+}
+
+.side-clear-confirm {
+  align-items: center;
+}
+
+.side-compacting {
+  margin: 0;
 }
 
 /* Dialogs: a centred card on the overlay. The danger button confirms what can't be undone. */

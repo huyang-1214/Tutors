@@ -162,9 +162,12 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("updateBriefing"),
     ideas: z.array(z.object({ id: z.string().optional(), title: z.string(), description: z.string() })),
   }),
+  z.object({ type: z.literal("setModel"), model: modelSchema }),
   // `term` names the term as it stands; `newTerm` and `definition` replace it.
   z.object({ type: z.literal("editGlossaryTerm"), term: z.string(), newTerm: z.string(), definition: z.string() }),
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
+  // Changes the shown title only; the Session id and its folder keep their name.
+  z.object({ type: z.literal("renameSession"), title: z.string() }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 
@@ -187,6 +190,11 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("writeSummary") }),
   z.object({ type: z.literal("sideQuestion"), question: z.string() }),
   z.object({ type: z.literal("simplify"), target: simplifyTargetSchema }),
+  // Shrinks Grill's Claude conversation so later calls stay small.
+  z.object({ type: z.literal("compact") }),
+  // Empties the Side question panel; Claude's memory of the answers stays.
+  z.object({ type: z.literal("clearSideQuestions") }),
+  // Back to the saved Briefing, cancelling Grill's other commands and deleting its Claude conversation.
   z.object({ type: z.literal("startOver") }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
@@ -212,8 +220,32 @@ export const sessionEventSchema = z.discriminatedUnion("type", [
 ]);
 export type SessionEvent = z.infer<typeof sessionEventSchema>;
 
-// What the Grill home loads. The Session lists join with the home lists.
+// A Session as the home lists it. `stage` is Grill's, else `briefing` once a Briefing exists, else `reading`.
+// `modes` are the Modes started; before any, the one it was started with (both if unknown). Learn's counts arrive
+// with the Learn spec.
+export const sessionListItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  stage: z.union([z.literal("reading"), grillStageSchema]),
+  roundCount: z.number().int().nonnegative(),
+  understoodCount: z.number().int().nonnegative(),
+  ideaCount: z.number().int().nonnegative(),
+  modes: z.array(modeSchema),
+  removedAt: z.iso.datetime().optional(),
+});
+export type SessionListItem = z.infer<typeof sessionListItemSchema>;
+
+// A folder in the Sessions folder that can't be opened as a Session, and why.
+export const damagedFolderSchema = z.object({ folder: z.string(), problem: z.string() });
+export type DamagedFolder = z.infer<typeof damagedFolderSchema>;
+
+// What the Grill home loads.
 export const homeDataSchema = z.object({
+  // Sessions not removed, most recently changed first.
+  sessions: z.array(sessionListItemSchema),
+  damagedFolders: z.array(damagedFolderSchema),
   // Every folder name in the open Sessions folder, removed Sessions included: no new Session may take one.
   takenNames: z.array(z.string()),
   sessionsRoot: z.string(),

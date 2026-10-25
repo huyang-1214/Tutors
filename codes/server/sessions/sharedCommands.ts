@@ -1,5 +1,6 @@
 // Commands either Mode sends, about the Session itself rather than one Mode's progress.
 import type { GlossaryTerm, KeyIdea, SharedCommand } from "../../shared/schemas";
+import { maxSessionNameLength } from "../../shared/sessionName";
 import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
@@ -20,6 +21,13 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
         const ideas = editedIdeas(session.ideas, command.ideas);
         if (ideas.length === 0) throw new SessionRuleError("Keep at least one key idea.");
         await store.write({ ...session, ideas });
+        return;
+      }
+
+      // The next Claude call reads the Session afresh, so the switch takes effect from that call.
+      case "setModel": {
+        const session = await store.read(sessionId);
+        await store.write({ ...session, model: command.model });
         return;
       }
 
@@ -45,6 +53,18 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
         const session = await store.read(sessionId);
         const index = glossaryIndexOf(session.glossary, command.term);
         await store.write({ ...session, glossary: session.glossary.filter((_, knownIndex) => knownIndex !== index) });
+        return;
+      }
+
+      // The title is only shown, so any text will do; the folder name keeps the stricter rules.
+      case "renameSession": {
+        const session = await store.read(sessionId);
+        const title = command.title.trim();
+        if (title === "") throw new SessionRuleError("Give the Session a name.");
+        if (title.length > maxSessionNameLength) {
+          throw new SessionRuleError(`Keep the name to ${maxSessionNameLength} characters or fewer.`);
+        }
+        await store.write({ ...session, title });
         return;
       }
     }

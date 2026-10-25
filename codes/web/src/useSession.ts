@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { sessionEventSchema, type SessionCommand, type SessionView } from "../../shared/schemas";
 import { ApiError, fetchSessionView, sendCommand, sessionEventsPath } from "./api";
-import { navigate } from "./router";
+import { forgetSession, navigate, rememberSession } from "./router";
 
 export type LiveSession = {
   view: SessionView | null;
@@ -21,8 +21,14 @@ export function useSession(sessionId: string): LiveSession {
   useEffect(() => {
     let current = true;
     fetchSessionView(sessionId).then(
-      (loaded) => current && setView(loaded),
-      (error: unknown) => current && setLoadError(problemOf(error)),
+      (loaded) => {
+        rememberSession("grill", loaded.session.id);
+        if (current) setView(loaded);
+      },
+      (error: unknown) => {
+        forgetSession(sessionId);
+        if (current) setLoadError(problemOf(error));
+      },
     );
     // EventSource reconnects by itself after a network blip.
     const events = new EventSource(sessionEventsPath(sessionId));
@@ -31,6 +37,7 @@ export function useSession(sessionId: string): LiveSession {
       if (!event.success || !current) return;
       if (event.data.type === "removed") {
         events.close();
+        forgetSession(sessionId);
         navigate("/");
         return;
       }

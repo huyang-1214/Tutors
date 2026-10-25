@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { HomeData } from "../../../shared/schemas";
 import { fetchHomeData } from "../api";
+import { HomeLists } from "../components/HomeLists";
 import { NewSessionForm } from "../components/NewSessionForm";
 
-// The Grill home. The Session lists arrive with later tickets.
+// The Grill home, "start first": the new-Session form at the top, then the Sessions to continue and the recent ones.
 export function HomePage(): ReactElement {
   const [home, setHome] = useState<HomeData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -26,7 +27,12 @@ export function HomePage(): ReactElement {
         <p className="muted">Drop your documents, say what matters, and Grill will question you until it sticks.</p>
       </section>
       {loadFailed && <p className="problem">Couldn't reach the Learn &amp; Grill server. Is it running?</p>}
-      {home !== null && <NewSessionForm home={home} />}
+      {home !== null && (
+        <>
+          <NewSessionForm home={home} />
+          <HomeLists home={home} />
+        </>
+      )}
     </div>
   );
 }

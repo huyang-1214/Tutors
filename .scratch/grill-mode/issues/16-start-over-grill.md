@@ -48,4 +48,10 @@
     - Start over twice.
 
     `rules.test.ts` adds the `startedOver` table, and `StartOverDialog.test.tsx` covers visibility, text, focus, confirm and the three ways to cancel.
+  - **Merged with tickets 14, 15 and 20**:
+    - `compact` passes `context.signal` to `tutor.compact`, and from there to `runner.compact`.
+    - The scripted runner's `compact` is abort-aware as well.
+    - `renameCompactClear.test.ts` now expects `signal` in the compact request.
+    - `startOver` sits after `clearSideQuestions` in `grillCommandSchema`.
+    - Screens pass `<StartOverButton>` as a child of the new `SessionTopBar({session, busy, subtitle, send})`.
   - **Not checked by running the app**: parallel implementers would collide on the dev ports, so the app wasn't started (not even `--fake-claude`). Only the tests above cover this ticket. Worth clicking through once on the integration branch, especially Start over while "Grading…" shows, and from the Summary so far.

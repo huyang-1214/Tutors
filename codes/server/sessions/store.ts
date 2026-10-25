@@ -8,12 +8,14 @@ import type { z } from "zod";
 import {
   grillProgressSchema,
   sessionSchema,
+  type DamagedFolder,
   type DocumentView,
   type GrillProgress,
   type Mode,
   type Model,
   type Session,
   type SessionDocument,
+  type SessionListItem,
 } from "../../shared/schemas";
 import { isWindowsReservedName, sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
 import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
@@ -33,6 +35,8 @@ export type SessionStore = {
   readonly sessionsFolder: string;
   // Every folder in the Sessions folder: no new Session may take one of these names.
   existingFolderNames(): Promise<string[]>;
+  // The Sessions not removed, most recently changed first, and every folder that can't be opened as a Session.
+  list(): Promise<{ sessions: SessionListItem[]; damagedFolders: DamagedFolder[] }>;
   create(input: NewSession): Promise<Session>;
   read(sessionId: string): Promise<Session>;
   // Saves the Session record (stamping updatedAt) and renders its glossary file and Summary file.
@@ -114,10 +118,61 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
   };
 
+  // A folder as the home lists it: the Session's list item, or what keeps it from opening.
+  const listFolder = async (folder: string): Promise<SessionListItem | { problem: string }> => {
+    if (sessionNameFormatProblem(folder) !== null) return { problem: "the folder name can't be a Session's name." };
+    let recordText: string | null;
+    let grillText: string | null;
+    try {
+      recordText = await readIfThere(join(sessionFolder(folder), recordFile));
+      grillText = await readIfThere(join(sessionFolder(folder), grillFile));
+    } catch (error) {
+      return { problem: `its files can't be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).` };
+    }
+    if (recordText === null) return { problem: `${recordFile} is missing.` };
+    const record = listedRecord(sessionSchema, recordText, recordFile);
+    if ("problem" in record) return record;
+    const session = record.data;
+    if (session.id.toLowerCase() !== folder.toLowerCase()) {
+      return { problem: `${recordFile} belongs to “${session.id}”, not to this folder.` };
+    }
+    const progress = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
+    if (progress !== null && "problem" in progress) return progress;
+    const grill = progress?.data ?? null;
+    return {
+      id: folder,
+      title: session.title,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      stage: grill?.stage ?? (session.briefing === undefined ? "reading" : "briefing"),
+      roundCount: grill?.rounds.length ?? 0,
+      understoodCount: grill?.ideaProgress.filter(({ status }) => status === "understood").length ?? 0,
+      ideaCount: session.ideas.length,
+      // Learn's own progress arrives with the Learn spec; until then only Grill can have started.
+      modes:
+        grill !== null ? ["grill"] : session.startedWith !== undefined ? [session.startedWith] : ["grill", "learn"],
+      ...(session.removedAt === undefined ? {} : { removedAt: session.removedAt }),
+    };
+  };
+
   return {
     sessionsFolder,
     existingFolderNames,
     read,
+
+    async list() {
+      const sessions: SessionListItem[] = [];
+      const damagedFolders: DamagedFolder[] = [];
+      for (const folder of await existingFolderNames()) {
+        const listed = await listFolder(folder);
+        if ("problem" in listed) damagedFolders.push({ folder, problem: listed.problem });
+        else if (listed.removedAt === undefined) sessions.push(listed);
+      }
+      // Saved in the same millisecond, the newer Session comes first.
+      sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt));
+      damagedFolders.sort((a, b) => a.folder.localeCompare(b.folder));
+      return { sessions, damagedFolders };
+    },
     sessionFolder,
 
     async write(session) {
@@ -277,15 +332,42 @@ async function transcriptsFolder(claudeConfigDir: string, workingDirectory: stri
 
 // A damaged record is the server's problem, not a bad request.
 function parseRecord<T>(schema: z.ZodType<T>, text: string, what: string): T {
+  const parsed = checkRecord(schema, text);
+  if (parsed.notJson) throw new Error(`${what} is damaged: it isn't JSON.`);
+  if (!parsed.result.success) throw new Error(`${what} is damaged: ${parsed.result.error.message}`);
+  return parsed.result.data;
+}
+
+type CheckedRecord<T> = { notJson: true } | { notJson: false; result: z.ZodSafeParseResult<T> };
+
+function checkRecord<T>(schema: z.ZodType<T>, text: string): CheckedRecord<T> {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`${what} is damaged: it isn't JSON.`);
+    return { notJson: true };
   }
-  const parsed = schema.safeParse(json);
-  if (!parsed.success) throw new Error(`${what} is damaged: ${parsed.error.message}`);
-  return parsed.data;
+  return { notJson: false, result: schema.safeParse(json) };
+}
+
+// What the home says about a record file that can't be used: `<file> isn't JSON.`, or the first thing wrong in it.
+function listedRecord<T>(schema: z.ZodType<T>, text: string, file: string): { data: T } | { problem: string } {
+  const parsed = checkRecord(schema, text);
+  if (parsed.notJson) return { problem: `${file} isn't JSON.` };
+  if (parsed.result.success) return { data: parsed.result.data };
+  const [issue] = parsed.result.error.issues;
+  const where = issue === undefined || issue.path.length === 0 ? "" : `${issue.path.join(".")}: `;
+  return { problem: `${file} doesn't fit the Session's records (${where}${issue?.message ?? "unknown problem"}).` };
+}
+
+// A record file's text, or null when the file isn't there.
+async function readIfThere(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 function writeJsonAtomically(path: string, value: unknown): Promise<void> {
