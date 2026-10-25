@@ -71,5 +71,15 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         },
       };
     }
+    case "summarize":
+      return {
+        overview: request.context.finished
+          ? "Fake Claude's Summary: Grill has finished, and a real overview would say what you've shown you understand."
+          : "Fake Claude's Summary so far: a real overview would say where you stand and what to revisit.",
+        takeaways: request.context.ideas.map(({ id, title }) => ({
+          ideaId: id,
+          takeaway: `Fake Claude's takeaway on “${title}”: one line on what to remember.`,
+        })),
+      };
   }
 };

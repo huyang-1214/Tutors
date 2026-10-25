@@ -1,7 +1,7 @@
 // Grill rules (guide §1.3), pure: what the next Round asks, and how an event changes Grill progress. Handlers run
 // them as a dry run before spending a Claude call. An event the progress doesn't allow throws a GrillRuleError.
 import { countedVerdict, isQuestionClosed, maxHints } from "../../shared/grillLimits";
-import type { GrillProgress, IdeaStatus, Level, Question, Verdict } from "../../shared/schemas";
+import type { GrillProgress, IdeaStatus, Level, Question, Round, Verdict } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
 
 // Only the ids matter here, in Briefing order.
@@ -9,8 +9,7 @@ export type IdeaRef = { readonly id: string };
 
 export type RoundSlot = { ideaIds: string[]; level: Level };
 
-// The final kind joins with the Final round.
-export type RoundPlan = { number: number; kind: "normal"; slots: RoundSlot[] };
+export type RoundPlan = { number: number; kind: Round["kind"]; slots: RoundSlot[] };
 
 // Claude's judgement of an Answer for one tested idea; gave-up comes only from a Give up.
 export type GradedVerdict = { ideaId: string; verdict: Exclude<Verdict, "gave-up"> };
@@ -33,31 +32,62 @@ export type GrillEvent =
   | { type: "gaveUp"; questionId: string; explanation: string; quote: NonNullable<Question["quote"]> };
 
 const maxQuestions = 5;
+// A Final round Question connects at most this many ideas.
+const maxFinalIdeas = 3;
 
 // The lowest and highest Levels, and the Level a correct, unhinted Answer must reach to count as understood.
 const minLevel: Level = 1;
 const maxLevel: Level = 4;
 const understoodFrom: Level = 3;
+// Where an idea failed in a Final round starts again.
+const finalFailLevel: Level = 3;
 
 // Missed ideas first, then partial, then unseen; Briefing order within each.
 const pickOrder: IdeaStatus[] = ["missed", "partial", "unseen"];
 
 export function planNextRound(progress: GrillProgress, ideas: readonly IdeaRef[]): RoundPlan {
   if (progress.stage === "finished") throw new GrillRuleError("Grill has finished.");
-  if (progress.stage === "final") throw new GrillRuleError("Final rounds aren't planned yet.");
   const last = progress.rounds.at(-1);
   if (last !== undefined && !last.questions.every(isQuestionClosed)) {
     throw new GrillRuleError("Answer every question in this round first.");
   }
 
+  const number = progress.rounds.length + 1;
   const current = ideaProgressOf(progress, ideas);
   const picked = pickOrder.flatMap((status) => current.filter((idea) => idea.status === status)).slice(0, maxQuestions);
-  if (picked.length === 0) throw new GrillRuleError("Every key idea is understood.");
-  return {
-    number: progress.rounds.length + 1,
-    kind: "normal",
-    slots: picked.map(({ ideaId, level }) => ({ ideaIds: [ideaId], level })),
-  };
+  // Once every idea is understood, only Final rounds are left.
+  if (picked.length === 0) return { number, kind: "final", slots: finalSlots(progress, ideas) };
+  return { number, kind: "normal", slots: picked.map(({ ideaId, level }) => ({ ideaIds: [ideaId], level })) };
+}
+
+// The next Final round's Questions: ideas this series of Final rounds hasn't covered yet, in Briefing order, as few
+// Questions of 2 to 3 ideas as hold them (at most five), as even as possible. A lone leftover idea is paired with
+// another.
+function finalSlots(progress: GrillProgress, ideas: readonly IdeaRef[]): RoundSlot[] {
+  const covered = coveredInThisSeries(progress);
+  const uncovered = ideas.map(({ id }) => id).filter((id) => !covered.has(id));
+  const taken = uncovered.slice(0, maxQuestions * maxFinalIdeas);
+  const partner = ideas.find(({ id }) => id !== taken[0]);
+  if (taken.length === 1 && partner !== undefined) taken.push(partner.id);
+
+  const count = Math.ceil(taken.length / maxFinalIdeas);
+  const slots: RoundSlot[] = [];
+  let start = 0;
+  for (let index = 0; index < count; index++) {
+    // The larger groups first: the first `taken.length % count` groups get one idea more.
+    const size = Math.floor(taken.length / count) + (index < taken.length % count ? 1 : 0);
+    slots.push({ ideaIds: taken.slice(start, start + size), level: maxLevel });
+    start += size;
+  }
+  return slots;
+}
+
+// The ideas the Final rounds since the last normal Round have tested. A failed Final round sends Grill back to
+// normal Rounds, so every Final round of the series before the latest was passed.
+function coveredInThisSeries(progress: GrillProgress): Set<string> {
+  const lastNormal = progress.rounds.findLastIndex(({ kind }) => kind === "normal");
+  const series = progress.rounds.slice(lastNormal + 1);
+  return new Set(series.flatMap(({ questions }) => questions.flatMap(({ ideaIds }) => ideaIds)));
 }
 
 export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef[], event: GrillEvent): GrillProgress {
@@ -77,7 +107,7 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
       }));
       return {
         ...progress,
-        stage: "active",
+        stage: plan.kind === "final" ? "final" : "active",
         ideaProgress: ideaProgressOf(progress, ideas),
         rounds: [...progress.rounds, { number: plan.number, kind: plan.kind, questions }],
       };
@@ -117,18 +147,31 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
   }
 }
 
-// Grill with this Question closed and each idea it tests moved by its Verdict.
+// Grill with this Question closed and each idea it tests moved by its Verdict. In a Final round, an idea short of
+// correct and unhinted drops to partial at Apply; once the Round is closed, Grill goes back to normal Rounds if any
+// idea failed, or finishes if this series of Final rounds has covered every idea.
 function withQuestionClosed(progress: GrillProgress, closed: Question): GrillProgress {
-  return {
-    ...progress,
-    ideaProgress: progress.ideaProgress.map((standing) => {
-      const verdict = closed.verdicts?.find(({ ideaId }) => ideaId === standing.ideaId)?.verdict;
-      return verdict === undefined
-        ? standing
-        : { ...standing, ...afterVerdict(countedVerdict(verdict, closed), closed.level, standing.level) };
-    }),
-    rounds: withQuestion(progress, closed),
-  };
+  const final = progress.stage === "final";
+  const rounds = withQuestion(progress, closed);
+  const ideaProgress = progress.ideaProgress.map((standing) => {
+    const verdict = closed.verdicts?.find(({ ideaId }) => ideaId === standing.ideaId)?.verdict;
+    if (verdict === undefined) return standing;
+    const counted = countedVerdict(verdict, closed);
+    if (final)
+      return counted === "correct" ? standing : { ...standing, status: "partial" as const, level: finalFailLevel };
+    return { ...standing, ...afterVerdict(counted, closed.level, standing.level) };
+  });
+
+  const round = rounds.at(-1);
+  if (!final || round === undefined || !round.questions.every(isQuestionClosed)) {
+    return { ...progress, ideaProgress, rounds };
+  }
+  const passed = round.questions.every((question) =>
+    (question.verdicts ?? []).every(({ verdict }) => countedVerdict(verdict, question) === "correct"),
+  );
+  const covered = coveredInThisSeries({ ...progress, rounds });
+  const stage = !passed ? "active" : ideaProgress.every(({ ideaId }) => covered.has(ideaId)) ? "finished" : "final";
+  return { ...progress, stage, ideaProgress, rounds };
 }
 
 // The open Question with this id and a Hint left, or a rule error.

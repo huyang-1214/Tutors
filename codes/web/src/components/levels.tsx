@@ -1,20 +1,6 @@
 import type { ReactElement } from "react";
-import { levelNames } from "../../../shared/levels";
-import type { IdeaStatus, Level, Verdict } from "../../../shared/schemas";
-
-export const statusIcons: Record<IdeaStatus, string> = {
-  understood: "✅",
-  partial: "🟡",
-  missed: "❌",
-  unseen: "⬜",
-};
-
-const verdictLabels: Record<Verdict, string> = {
-  correct: "Correct",
-  partial: "Partly right",
-  wrong: "Not quite",
-  "gave-up": "Gave up",
-};
+import { levelNames, verdictLabels } from "../../../shared/levels";
+import type { Level, Verdict } from "../../../shared/schemas";
 
 export function VerdictBadge({ verdict }: { verdict: Verdict }): ReactElement {
   return <span className={`verdict-badge verdict-${verdict}`}>{verdictLabels[verdict]}</span>;

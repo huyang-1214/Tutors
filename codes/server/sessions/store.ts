@@ -17,7 +17,7 @@ import {
 } from "../../shared/schemas";
 import { isWindowsReservedName, sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
 import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
-import { renderGlossaryFile } from "./markdown";
+import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type DroppedDocument = { fileName: string; bytes: Uint8Array };
 
@@ -35,10 +35,11 @@ export type SessionStore = {
   existingFolderNames(): Promise<string[]>;
   create(input: NewSession): Promise<Session>;
   read(sessionId: string): Promise<Session>;
-  // Saves the Session record (stamping updatedAt) and renders its glossary file.
+  // Saves the Session record (stamping updatedAt) and renders its glossary file and Summary file.
   write(session: Session): Promise<Session>;
   // Grill progress, or null before Grill has started.
   readGrill(sessionId: string): Promise<GrillProgress | null>;
+  // Saves Grill progress and renders its Summary file, or removes it when Grill has no Summary.
   writeGrill(sessionId: string, grill: GrillProgress): Promise<void>;
   // The Session folder's path: Claude's working directory for this Session.
   sessionFolder(sessionId: string): string;
@@ -55,6 +56,7 @@ export type DocumentContent = {
 const recordFile = "session.json";
 const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
+const summaryFile = join("grill", "summary.md");
 
 export function createSessionStore(sessionsFolder: string): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
@@ -83,10 +85,29 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
     return parseRecord(sessionSchema, text, `The Session record of “${sessionId}”`);
   };
 
-  // The record and the files rendered from it, written together on every save.
+  const readGrill = async (sessionId: string): Promise<GrillProgress | null> => {
+    await read(sessionId);
+    let text: string;
+    try {
+      text = await readFile(join(sessionFolder(sessionId), grillFile), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+    return parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
+  };
+
+  // The record and the glossary file rendered from it, written together on every save.
   const writeRecord = async (folder: string, session: Session): Promise<void> => {
     await writeJsonAtomically(join(folder, recordFile), sessionSchema.parse(session));
     await writeTextAtomically(join(folder, glossaryFile), renderGlossaryFile(session.glossary));
+  };
+
+  // Rendered while Grill has a Summary, removed otherwise.
+  const writeSummaryFile = async (folder: string, session: Session, grill: GrillProgress | null): Promise<void> => {
+    const path = join(folder, summaryFile);
+    if (grill?.summary === undefined) await rm(path, { force: true });
+    else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
   };
 
   return {
@@ -99,27 +120,23 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       // Only a Session that exists can be saved: a write never creates a folder.
       await read(session.id);
       const saved = { ...session, updatedAt: new Date().toISOString() };
-      await writeRecord(sessionFolder(session.id), saved);
+      const folder = sessionFolder(session.id);
+      await writeRecord(folder, saved);
+      // The Summary file shows the glossary and Key ideas too.
+      await writeSummaryFile(folder, saved, await readGrill(session.id));
       return saved;
     },
 
-    async readGrill(sessionId) {
-      await read(sessionId);
-      let text: string;
-      try {
-        text = await readFile(join(sessionFolder(sessionId), grillFile), "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw error;
-      }
-      return parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
-    },
+    readGrill,
 
     async writeGrill(sessionId, grill) {
-      await read(sessionId);
-      const path = join(sessionFolder(sessionId), grillFile);
+      const session = await read(sessionId);
+      const folder = sessionFolder(sessionId);
+      const path = join(folder, grillFile);
       await mkdir(dirname(path), { recursive: true });
-      await writeJsonAtomically(path, grillProgressSchema.parse(grill));
+      const parsed = grillProgressSchema.parse(grill);
+      await writeJsonAtomically(path, parsed);
+      await writeSummaryFile(folder, session, parsed);
     },
 
     async readDocument(sessionId, fileName, view) {
@@ -247,8 +264,23 @@ async function writeTextAtomically(path: string, text: string): Promise<void> {
   const temp = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, text);
-    await rename(temp, path);
+    await renameOverReaders(temp, path);
   } finally {
     await rm(temp, { force: true });
+  }
+}
+
+// Windows refuses to replace a file another handle has open, such as a view being read while a command writes:
+// the rename is tried again for a moment before it fails.
+async function renameOverReaders(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!(code === "EPERM" || code === "EACCES" || code === "EBUSY") || attempt === 10) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 10));
+    }
   }
 }

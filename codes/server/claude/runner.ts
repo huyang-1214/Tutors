@@ -2,7 +2,14 @@
 // sdkRunner is the real adapter; scriptedRunner serves tests and fake-Claude mode.
 import { z } from "zod";
 import { maxHints } from "../../shared/grillLimits";
-import { levelSchema, sourceLocationSchema, type Mode, type Model } from "../../shared/schemas";
+import {
+  ideaStatusSchema,
+  levelSchema,
+  roundKindSchema,
+  sourceLocationSchema,
+  type Mode,
+  type Model,
+} from "../../shared/schemas";
 
 // Each step's typed context, so scripted replies never parse prompts. Later steps add their entry here.
 export const stepContextSchemas = {
@@ -15,6 +22,7 @@ export const stepContextSchemas = {
   }),
   buildRound: z.object({
     round: z.number().int().positive(),
+    kind: roundKindSchema,
     slots: z
       .array(
         z.object({
@@ -45,6 +53,11 @@ export const stepContextSchemas = {
     questionId: z.string(),
     question: z.string(),
     ideas: z.array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) })).min(1),
+  }),
+  summarize: z.object({
+    // True when Grill has finished; false for the Summary so far.
+    finished: z.boolean(),
+    ideas: z.array(z.object({ id: z.string(), title: z.string(), status: ideaStatusSchema })).min(1),
   }),
 };
 

@@ -142,6 +142,7 @@ describe("Round 1", () => {
     expect(request).toMatchObject({ mode: "grill", sdkSessionId: "scripted-conversation-1" });
     expect(request?.context).toEqual({
       round: 1,
+      kind: "normal",
       slots: [
         { number: 1, level: 1, ideas: [{ id: "i1", title: "Evaporation" }] },
         { number: 2, level: 1, ideas: [{ id: "i2", title: "Condensation" }] },

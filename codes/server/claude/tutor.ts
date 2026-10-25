@@ -1,8 +1,18 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
-import { countedVerdict, maxHints } from "../../shared/grillLimits";
+import { countedVerdict, ideaStandingOf, maxHints } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
-import type { GlossaryTerm, KeyIdea, Level, Question, Round, Session, SourceLocation } from "../../shared/schemas";
+import type {
+  GlossaryTerm,
+  GrillProgress,
+  GrillSummary,
+  KeyIdea,
+  Level,
+  Question,
+  Round,
+  Session,
+  SourceLocation,
+} from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
 import {
@@ -12,10 +22,12 @@ import {
   findSourcesReplySchema,
   gradeReplySchema,
   hintReplySchema,
+  summarizeReplySchema,
   type BriefReply,
   type BuildRoundReply,
   type FindSourcesReply,
   type GradeReply,
+  type SummarizeReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep, mergeGlossary } from "./stepCaller";
@@ -76,6 +88,12 @@ export type Explained = {
   sdkSessionId: string;
 };
 
+export type Summarized = {
+  // One takeaway per Key idea, in Briefing order.
+  summary: GrillSummary;
+  sdkSessionId: string;
+};
+
 export type GrillTutor = {
   brief(call: TutorCall): Promise<Briefed>;
   findSources(call: ConversationCall & { ideas: readonly KeyIdea[] }): Promise<FoundSources>;
@@ -86,6 +104,8 @@ export type GrillTutor = {
   hint(call: ConversationCall & { question: Question }): Promise<Hinted>;
   // The full answer to a Question the learner said "I don't know" to.
   explain(call: ConversationCall & { question: Question }): Promise<Explained>;
+  // The Summary of Grill's progress: written once Grill has finished, or as the Summary so far.
+  summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
@@ -155,6 +175,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         step: "buildRound",
         context: {
           round: plan.number,
+          kind: plan.kind,
           slots: slots.map(({ number, level, ideas }) => ({
             number,
             level,
@@ -162,8 +183,12 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
           })),
         },
         prompt: [
-          `Step: round ${plan.number}.`,
-          "Write exactly one question per numbered slot, at its level.",
+          ...(plan.kind === "final"
+            ? [
+                `Step: final round ${plan.number}.`,
+                "Write exactly one question per numbered slot. Each is at Grill level and needs every idea in its slot together: connect them, compare them, or argue a trade-off between them.",
+              ]
+            : [`Step: round ${plan.number}.`, "Write exactly one question per numbered slot, at its level."]),
           "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
           ...slots.flatMap(({ number, level, ideas }) => [
             `${number}. ${levelLabel(level)}`,
@@ -289,6 +314,39 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sdkSessionId: conversation,
       };
     },
+
+    async summarize({ session, sessionFolder, sdkSessionId, grill }) {
+      const finished = grill.stage === "finished";
+      const ideas = session.ideas.map((idea) => ({ idea, status: ideaStandingOf(grill, idea.id).status }));
+      const ideaIds = session.ideas.map(({ id }) => id);
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "summarize",
+        context: { finished, ideas: ideas.map(({ idea: { id, title }, status }) => ({ id, title, status })) },
+        prompt: [
+          finished
+            ? "Step: summary. Grill has finished."
+            : "Step: summary. Grill is still going: this is a summary so far, and the learner will carry on; unseen ideas haven't been questioned yet.",
+          directionsLine(session),
+          ...ideas.map(({ idea, status }) => `${ideaLine(idea)} Status: ${status}.`),
+          "Return an overview (2 to 4 sentences: where the learner stands and what to revisit) and one takeaway per key idea: one line on what to remember about it.",
+        ].join("\n"),
+        replySchema: summarizeReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        checkReply: (reply) => takeawaysProblem(reply, ideaIds),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return {
+        summary: {
+          overview: reply.overview,
+          takeaways: ideaIds.flatMap((ideaId) => reply.takeaways.filter((takeaway) => takeaway.ideaId === ideaId)),
+        },
+        sdkSessionId: conversation,
+      };
+    },
   };
 }
 
@@ -361,6 +419,13 @@ function verdictsProblem(reply: GradeReply, ideaIds: readonly string[]): string 
   const given = reply.verdicts.map(({ ideaId }) => ideaId);
   if (given.length === ideaIds.length && ideaIds.every((id) => given.includes(id))) return null;
   return `give one verdict for each of ${ideaIds.join(", ")}, and no other (got ${given.join(", ")}).`;
+}
+
+// One takeaway per Key idea, and none for another.
+function takeawaysProblem(reply: SummarizeReply, ideaIds: readonly string[]): string | null {
+  const given = reply.takeaways.map(({ ideaId }) => ideaId);
+  if (given.length === ideaIds.length && ideaIds.every((id) => given.includes(id))) return null;
+  return `give one takeaway for each of ${ideaIds.join(", ")}, once each (got ${given.join(", ") || "none"}).`;
 }
 
 // Anything short of correct is settled by a quote from the Documents.

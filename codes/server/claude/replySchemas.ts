@@ -1,6 +1,6 @@
 // The JSON each step asks Claude for. Each is also sent to Claude as the reply's JSON schema.
 import { z } from "zod";
-import { glossaryTermSchema, sourceLocationSchema } from "../../shared/schemas";
+import { glossaryTermSchema, grillSummarySchema, sourceLocationSchema } from "../../shared/schemas";
 
 export const briefReplySchema = z.object({
   summary: z.string().min(1),
@@ -47,6 +47,10 @@ export const hintReplySchema = z.object({
   hint: z.string().min(1),
   newGlossaryTerms: z.array(glossaryTermSchema).optional(),
 });
+
+// The Summary as Grill stores it.
+export const summarizeReplySchema = grillSummarySchema;
+export type SummarizeReply = z.infer<typeof summarizeReplySchema>;
 
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),

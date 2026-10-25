@@ -1,7 +1,7 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and last error (never thrown to the client: the page shows it with Retry) and publishes every new view.
 import type { SessionCommand, SessionView } from "../../shared/schemas";
-import { RuleError, SessionNotFoundError } from "../errors";
+import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
 export type CommandContext = {
@@ -92,7 +92,10 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
       if (error instanceof RuleError) state.error = previousError;
       if (error instanceof SessionNotFoundError || error instanceof RuleError) throw error;
       console.error(error);
-      state.error = { command, message: error instanceof Error ? error.message : String(error) };
+      state.error = {
+        command: error instanceof RetryWithCommandError ? error.command : command,
+        message: error instanceof Error ? error.message : String(error),
+      };
     } finally {
       state.busy = null;
     }

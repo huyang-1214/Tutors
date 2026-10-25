@@ -1,4 +1,5 @@
 // Errors the API maps to status codes: not found → 404, name and Document problems → 400, rule errors → 409.
+import type { SessionCommand } from "../shared/schemas";
 
 export class SessionNotFoundError extends Error {
   constructor() {
@@ -15,6 +16,17 @@ export class DocumentNotFoundError extends Error {
 export class SessionNameError extends Error {}
 
 export class DocumentError extends Error {}
+
+// A command failed after saving part of its work: Retry sends `command`, which does the rest, instead of the command
+// that failed. The page shows `cause`'s message.
+export class RetryWithCommandError extends Error {
+  constructor(
+    readonly command: SessionCommand,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
 
 // A command the Session's state doesn't allow. It changes nothing and is answered at once, not stored as the error.
 export class RuleError extends Error {}

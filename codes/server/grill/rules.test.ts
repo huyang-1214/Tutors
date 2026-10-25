@@ -151,6 +151,222 @@ describe("planning a normal Round", () => {
   });
 });
 
+// Grill after a normal Round with every one of `count` ideas understood at Grill level.
+function allUnderstood(count: number): GrillProgress {
+  return activeWith(Array.from({ length: count }, (): [IdeaStatus, Level] => ["understood", 4]));
+}
+
+// The ideas `i<first>` to `i<last>`, as a slot's ids.
+const ideaRange = (first: number, last: number) =>
+  Array.from({ length: last - first + 1 }, (_, index) => `i${first + index}`);
+
+describe("planning a Final round", () => {
+  it.each<[string, number, string[][]]>([
+    ["two ideas in one Question", 2, [ideaRange(1, 2)]],
+    ["three ideas in one Question", 3, [ideaRange(1, 3)]],
+    ["four ideas two by two", 4, [ideaRange(1, 2), ideaRange(3, 4)]],
+    ["five ideas as three and two", 5, [ideaRange(1, 3), ideaRange(4, 5)]],
+    ["seven ideas as three, two and two", 7, [ideaRange(1, 3), ideaRange(4, 5), ideaRange(6, 7)]],
+    ["twelve ideas three by three", 12, [ideaRange(1, 3), ideaRange(4, 6), ideaRange(7, 9), ideaRange(10, 12)]],
+    [
+      "at most five Questions of three ideas",
+      17,
+      [ideaRange(1, 3), ideaRange(4, 6), ideaRange(7, 9), ideaRange(10, 12), ideaRange(13, 15)],
+    ],
+    ["a single idea alone, when the Session has no other", 1, [["i1"]]],
+  ])("once every idea is understood, groups %s, Briefing order, at Grill level", (_case, count, groups) => {
+    const plan = planNextRound(allUnderstood(count), idsUpTo(count));
+
+    expect(plan).toEqual({ number: 2, kind: "final", slots: groups.map((ideaIds) => ({ ideaIds, level: 4 })) });
+  });
+
+  it("builds it as a final Round, moving Grill to its final stage and leaving every standing as it was", () => {
+    const before = allUnderstood(4);
+
+    const progress = applyGrillEvent(before, idsUpTo(4), { type: "roundBuilt", questions: ["Link A", "Link B"] });
+
+    expect(progress.stage).toBe("final");
+    expect(progress.ideaProgress).toEqual(before.ideaProgress);
+    expect(progress.rounds.at(-1)).toEqual({
+      number: 2,
+      kind: "final",
+      questions: [
+        { id: "r2q1", text: "Link A", ideaIds: ["i1", "i2"], level: 4, hints: [], gaveUp: false },
+        { id: "r2q2", text: "Link B", ideaIds: ["i3", "i4"], level: 4, hints: [], gaveUp: false },
+      ],
+    });
+  });
+
+  it("plans a normal Round while any idea isn't understood", () => {
+    const plan = planNextRound(
+      activeWith([
+        ["understood", 4],
+        ["partial", 3],
+        ["understood", 4],
+      ]),
+      idsUpTo(3),
+    );
+
+    expect(plan.kind).toBe("normal");
+  });
+});
+
+// Grill at the first Final round of `count` understood ideas, its Questions all open.
+function inFinalRound(count: number): GrillProgress {
+  const before = allUnderstood(count);
+  const { slots } = planNextRound(before, idsUpTo(count));
+  return applyGrillEvent(before, idsUpTo(count), {
+    type: "roundBuilt",
+    questions: slots.map((_, index) => `Link ${index + 1}`),
+  });
+}
+
+type FinalClose = { questionId: string; hint?: boolean; verdicts?: ("correct" | "partial" | "wrong")[] };
+
+// Closes the Final round Questions in turn: graded with one Verdict per tested idea (after a Hint when asked), or
+// given up when no Verdicts are listed.
+function closeFinal(progress: GrillProgress, count: number, closes: FinalClose[]): GrillProgress {
+  return closes.reduce((current, { questionId, hint, verdicts }) => {
+    const ideasOf = questionToAnswer(current, questionId).ideaIds;
+    const asked = hint ? applyGrillEvent(current, idsUpTo(count), { ...hinted("A nudge."), questionId }) : current;
+    if (verdicts === undefined) return applyGrillEvent(asked, idsUpTo(count), { ...gaveUp, questionId });
+    return applyGrillEvent(asked, idsUpTo(count), {
+      ...graded("correct"),
+      questionId,
+      verdicts: ideasOf.map((ideaId, index) => ({ ideaId, verdict: verdicts[index] ?? "correct" })),
+      ...(verdicts.every((verdict) => verdict === "correct") ? {} : { quote: explanationQuote }),
+    });
+  }, progress);
+}
+
+const understoodAll = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ ideaId: `i${index + 1}`, status: "understood", level: 4 }));
+
+describe("answering a Final round", () => {
+  it("passed with every idea covered finishes Grill, every idea still understood", () => {
+    const progress = closeFinal(inFinalRound(4), 4, [
+      { questionId: "r2q1", verdicts: ["correct", "correct"] },
+      { questionId: "r2q2", verdicts: ["correct", "correct"] },
+    ]);
+
+    expect(progress.stage).toBe("finished");
+    expect(progress.ideaProgress).toEqual(understoodAll(4));
+  });
+
+  // r2q1 (i1, i2) is passed; r2q2 (i3, i4) closes the Round as given.
+  it.each<[string, FinalClose, [IdeaStatus, Level][], string[]]>([
+    [
+      "a wrong Verdict",
+      { questionId: "r2q2", verdicts: ["correct", "wrong"] },
+      [
+        ["understood", 4],
+        ["understood", 4],
+        ["understood", 4],
+        ["partial", 3],
+      ],
+      ["i4"],
+    ],
+    [
+      "a partial Verdict",
+      { questionId: "r2q2", verdicts: ["partial", "correct"] },
+      [
+        ["understood", 4],
+        ["understood", 4],
+        ["partial", 3],
+        ["understood", 4],
+      ],
+      ["i3"],
+    ],
+    [
+      "a correct Answer after a Hint",
+      { questionId: "r2q2", hint: true, verdicts: ["correct", "correct"] },
+      [
+        ["understood", 4],
+        ["understood", 4],
+        ["partial", 3],
+        ["partial", 3],
+      ],
+      ["i3", "i4"],
+    ],
+    [
+      "a Give up",
+      { questionId: "r2q2" },
+      [
+        ["understood", 4],
+        ["understood", 4],
+        ["partial", 3],
+        ["partial", 3],
+      ],
+      ["i3", "i4"],
+    ],
+  ])(
+    "failed by %s sends Grill back to normal Rounds, the failed ideas partial at Apply",
+    (_case, close, standings, nextIdeas) => {
+      const progress = closeFinal(inFinalRound(4), 4, [
+        { questionId: "r2q1", verdicts: ["correct", "correct"] },
+        close,
+      ]);
+
+      expect(progress.stage).toBe("active");
+      expect(progress.ideaProgress).toEqual(
+        standings.map(([status, level], index) => ({ ideaId: `i${index + 1}`, status, level })),
+      );
+      expect(planNextRound(progress, idsUpTo(4))).toEqual({
+        number: 3,
+        kind: "normal",
+        slots: nextIdeas.map((ideaId) => ({ ideaIds: [ideaId], level: 3 })),
+      });
+    },
+  );
+
+  it("drops a failed idea at once, but stays in the Final round while a Question is open", () => {
+    const progress = closeFinal(inFinalRound(4), 4, [{ questionId: "r2q1", verdicts: ["wrong", "correct"] }]);
+
+    expect(progress.stage).toBe("final");
+    expect(progress.ideaProgress).toEqual([
+      { ideaId: "i1", status: "partial", level: 3 },
+      ...understoodAll(4).slice(1),
+    ]);
+  });
+
+  it("passed with ideas left over plans the next Final round on them, pairing a lone leftover with another", () => {
+    const progress = closeFinal(
+      inFinalRound(16),
+      16,
+      [1, 2, 3, 4, 5].map((n) => ({ questionId: `r2q${n}`, verdicts: ["correct", "correct", "correct"] })),
+    );
+
+    expect(progress.stage).toBe("final");
+    expect(progress.ideaProgress).toEqual(understoodAll(16));
+    expect(planNextRound(progress, idsUpTo(16))).toEqual({
+      number: 3,
+      kind: "final",
+      slots: [{ ideaIds: ["i16", "i1"], level: 4 }],
+    });
+  });
+
+  it("covers every idea again in a new series after a failed Final round", () => {
+    const failed = closeFinal(inFinalRound(4), 4, [
+      { questionId: "r2q1", verdicts: ["correct", "correct"] },
+      { questionId: "r2q2", verdicts: ["correct", "wrong"] },
+    ]);
+    const repaired = closeFinal(
+      applyGrillEvent(failed, idsUpTo(4), { type: "roundBuilt", questions: ["Apply i4"] }),
+      4,
+      [{ questionId: "r3q1", verdicts: ["correct"] }],
+    );
+
+    expect(planNextRound(repaired, idsUpTo(4))).toEqual({
+      number: 4,
+      kind: "final",
+      slots: [
+        { ideaIds: ["i1", "i2"], level: 4 },
+        { ideaIds: ["i3", "i4"], level: 4 },
+      ],
+    });
+  });
+});
+
 // Grill in Round 1 with its one Question open, on i1 at the given Level, after the given Hints.
 function askingAt(level: Level, hints: string[] = []): GrillProgress {
   return {

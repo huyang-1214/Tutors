@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { isQuestionClosed } from "../../../shared/grillLimits";
+import { ideaStandingOf, isQuestionClosed } from "../../../shared/grillLimits";
+import { statusIcons } from "../../../shared/levels";
 import { locationLabel } from "../../../shared/locations";
 import type { GrillProgress, KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
-import { LevelBar, statusIcons } from "../components/levels";
+import { LevelBar } from "../components/levels";
 import { MathText } from "../components/MathText";
 import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
@@ -14,10 +15,13 @@ export function RoundScreen({
   view,
   grill,
   send,
+  onSummary,
 }: {
   view: SessionView;
   grill: GrillProgress;
   send: (command: SessionCommand) => unknown;
+  // "📝 Summary so far": shows the Summary screen while Claude writes it.
+  onSummary: () => void;
 }): ReactElement {
   const { session } = view;
   const [panelShown, setPanelShown] = useState(true);
@@ -29,11 +33,22 @@ export function RoundScreen({
   }, [round?.number]);
   const understood = grill.ideaProgress.filter(({ status }) => status === "understood").length;
   const understoodOfAll = `${understood}/${session.ideas.length}`;
+  // With every idea understood, the next Round is a Final round.
+  const finalNext = understood === session.ideas.length;
   return (
     <>
       <SessionTopBar session={session} subtitle={round === undefined ? "Grill" : `Round ${round.number}`}>
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
           💡 Key ideas {understoodOfAll} {panelShown ? "▾" : "▸"}
+        </button>
+        <button
+          type="button"
+          className="link-button"
+          disabled={view.busy !== null}
+          title="Claude writes where you stand now; Grill carries on when you come back"
+          onClick={onSummary}
+        >
+          📝 Summary so far
         </button>
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
@@ -41,7 +56,14 @@ export function RoundScreen({
           <ErrorBanner view={view} send={send} />
           {round !== undefined && (
             <>
-              <h2>Round {round.number}</h2>
+              <h2>
+                Round {round.number} {round.kind === "final" && <span className="tag">Final round</span>}
+              </h2>
+              {round.kind === "final" && (
+                <p className="muted">
+                  Every question connects several key ideas at Grill level. Pass by getting every one right, unhinted.
+                </p>
+              )}
               {round.questions.map((question, index) => (
                 <QuestionCard
                   key={question.id}
@@ -61,7 +83,7 @@ export function RoundScreen({
                     disabled={view.busy !== null}
                     onClick={() => send({ type: "nextRound" })}
                   >
-                    Next round →
+                    {finalNext ? "Start the Final round →" : "Next round →"}
                   </button>
                 </div>
               )}
@@ -76,10 +98,7 @@ export function RoundScreen({
             </div>
             <ul className="idea-progress">
               {session.ideas.map((idea) => {
-                const { status, level } = grill.ideaProgress.find(({ ideaId }) => ideaId === idea.id) ?? {
-                  status: "unseen",
-                  level: 1,
-                };
+                const { status, level } = ideaStandingOf(grill, idea.id);
                 return (
                   <li key={idea.id} title={ideaTooltip(idea)}>
                     <span aria-label={status}>{statusIcons[status]}</span>

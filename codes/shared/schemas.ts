@@ -116,12 +116,21 @@ export const questionSchema = z.object({
 });
 export type Question = z.infer<typeof questionSchema>;
 
+export const roundKindSchema = z.enum(["normal", "final"]);
+
 export const roundSchema = z.object({
   number: z.number().int().positive(),
-  kind: z.enum(["normal", "final"]),
+  kind: roundKindSchema,
   questions: z.array(questionSchema).min(1).max(5),
 });
 export type Round = z.infer<typeof roundSchema>;
+
+// Claude's overview of where the learner stands, and one takeaway per Key idea.
+export const grillSummarySchema = z.object({
+  overview: z.string().min(1),
+  takeaways: z.array(z.object({ ideaId: z.string(), takeaway: z.string().min(1) })),
+});
+export type GrillSummary = z.infer<typeof grillSummarySchema>;
 
 // Grill progress (`grill/grill.json`). The defaults let files written before Round 1 existed still parse.
 export const grillProgressSchema = z.object({
@@ -142,6 +151,8 @@ export const grillProgressSchema = z.object({
       }),
     )
     .default([]),
+  // Written when Grill finishes, or on demand as the Summary so far; a newer one replaces it.
+  summary: grillSummarySchema.optional(),
 });
 export type GrillProgress = z.infer<typeof grillProgressSchema>;
 
@@ -161,6 +172,7 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hint"), questionId: z.string() }),
   z.object({ type: z.literal("giveUp"), questionId: z.string() }),
   z.object({ type: z.literal("nextRound") }),
+  z.object({ type: z.literal("writeSummary") }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

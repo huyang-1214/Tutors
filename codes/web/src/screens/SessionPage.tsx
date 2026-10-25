@@ -1,13 +1,16 @@
-import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { navigate } from "../router";
 import { useSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
 import { RoundScreen } from "./RoundScreen";
+import { SummaryScreen } from "./SummaryScreen";
 
 // The Grill Session page: starts Grill once if it hasn't started, waits for the Briefing, then shows the Briefing
-// until Grill moves past it, and the Round after.
+// until Grill moves past it, the Round after, and the Summary once Grill has finished.
 export function SessionPage({ sessionId }: { sessionId: string }): ReactElement {
   const { view, loadError, send } = useSession(sessionId);
+  // "📝 Summary so far" shows the Summary in place of the Round until "← Back to questions".
+  const [summaryShown, setSummaryShown] = useState(false);
 
   // Creating a Session already starts Grill; this covers a start lost to a restart of the app.
   const startSent = useRef(false);
@@ -55,8 +58,18 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
       {loadError !== null && <p className="problem page-problem">{loadError}</p>}
       {view.grill.stage === "briefing" ? (
         <BriefingScreen view={view} send={send} />
+      ) : view.grill.stage === "finished" || summaryShown ? (
+        <SummaryScreen view={view} grill={view.grill} send={send} onBack={() => setSummaryShown(false)} />
       ) : (
-        <RoundScreen view={view} grill={view.grill} send={send} />
+        <RoundScreen
+          view={view}
+          grill={view.grill}
+          send={send}
+          onSummary={() => {
+            setSummaryShown(true);
+            void send({ type: "writeSummary" });
+          }}
+        />
       )}
     </>
   );

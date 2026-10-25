@@ -2,8 +2,8 @@
 // Tutor, applies the event and saves the result.
 import type { GrillCommand, GrillProgress, Session } from "../../shared/schemas";
 import type { GrillTutor } from "../claude/tutor";
-import { GrillRuleError } from "../errors";
-import type { CommandHandler } from "../sessions/service";
+import { GrillRuleError, RetryWithCommandError } from "../errors";
+import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint, type RoundPlan } from "./rules";
 
@@ -20,6 +20,18 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
     const progress = applyGrillEvent(grill, session.ideas, { type: "roundBuilt", questions: built.questions });
     await store.write({ ...session, glossary: built.glossary });
     await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
+  }
+
+  // Claude writes the Summary of the progress saved now, replacing any older one.
+  async function writeSummary(sessionId: string, session: Session, grill: GrillProgress, context: CommandContext) {
+    context.setBusy("Writing your summary…");
+    const summarized = await tutor.summarize({
+      session,
+      sessionFolder: store.sessionFolder(sessionId),
+      sdkSessionId: grill.sdkSessionId,
+      grill,
+    });
+    await store.writeGrill(sessionId, { ...grill, summary: summarized.summary, sdkSessionId: summarized.sdkSessionId });
   }
 
   return async (sessionId, command, context) => {
@@ -91,8 +103,17 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         }
         const session = await store.read(sessionId);
         const plan = planNextRound(grill, session.ideas);
-        context.setBusy("Building the next round…");
+        context.setBusy(plan.kind === "final" ? "Building the Final round…" : "Building the next round…");
         await buildRound(sessionId, session, grill, plan);
+        return;
+      }
+
+      case "writeSummary": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null || grill.stage === "briefing") {
+          throw new GrillRuleError("Start Grill from the Briefing first.");
+        }
+        await writeSummary(sessionId, await store.read(sessionId), grill, context);
         return;
       }
 
@@ -119,8 +140,17 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
           feedback: graded.feedback,
           ...(graded.quote === undefined ? {} : { quote: graded.quote }),
         });
-        await store.write({ ...session, glossary: graded.glossary });
-        await store.writeGrill(sessionId, { ...progress, sdkSessionId: graded.sdkSessionId });
+        const saved = await store.write({ ...session, glossary: graded.glossary });
+        const answered = { ...progress, sdkSessionId: graded.sdkSessionId };
+        await store.writeGrill(sessionId, answered);
+        // The Verdicts are saved first, so a Summary that fails never loses them, and Retry writes only the Summary.
+        if (answered.stage === "finished") {
+          try {
+            await writeSummary(sessionId, saved, answered, context);
+          } catch (error) {
+            throw new RetryWithCommandError({ type: "writeSummary" }, error);
+          }
+        }
         return;
       }
 
