@@ -32,10 +32,24 @@ export const buildRoundReplySchema = z.object({
 });
 export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;
 
+// The exact passage that settles an Answer, with its location.
+const quoteSchema = z.object({ text: z.string().min(1), location: sourceLocationSchema });
+
 export const gradeReplySchema = z.object({
   verdicts: z.array(z.object({ ideaId: z.string(), verdict: z.enum(["correct", "partial", "wrong"]) })).min(1),
   feedback: z.string().min(1),
-  quote: z.object({ text: z.string().min(1), location: sourceLocationSchema }).optional(),
+  quote: quoteSchema.optional(),
   newGlossaryTerms: z.array(glossaryTermSchema).optional(),
 });
 export type GradeReply = z.infer<typeof gradeReplySchema>;
+
+export const hintReplySchema = z.object({
+  hint: z.string().min(1),
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});
+
+export const explainReplySchema = z.object({
+  explanation: z.string().min(1),
+  quote: quoteSchema,
+  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+});

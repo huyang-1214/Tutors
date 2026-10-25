@@ -1,5 +1,6 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
+import { maxHints } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
 import type { GlossaryTerm, KeyIdea, Level, Question, Session, SourceLocation } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
@@ -7,8 +8,10 @@ import { grillInstructions } from "./instructions";
 import {
   briefReplySchema,
   buildRoundReplySchema,
+  explainReplySchema,
   findSourcesReplySchema,
   gradeReplySchema,
+  hintReplySchema,
   type BriefReply,
   type BuildRoundReply,
   type FindSourcesReply,
@@ -58,11 +61,30 @@ export type Graded = {
   sdkSessionId: string;
 };
 
+export type Hinted = {
+  hint: string;
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
+
+export type Explained = {
+  explanation: string;
+  quote: NonNullable<Question["quote"]>;
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
+
 export type GrillTutor = {
   brief(call: TutorCall): Promise<Briefed>;
   findSources(call: ConversationCall & { ideas: readonly KeyIdea[] }): Promise<FoundSources>;
   buildRound(call: ConversationCall & { plan: RoundPlan }): Promise<BuiltRound>;
   grade(call: ConversationCall & { question: Question; answer: string }): Promise<Graded>;
+  // The next Hint for the Question, more detailed than the ones it already has.
+  hint(call: ConversationCall & { question: Question }): Promise<Hinted>;
+  // The full answer to a Question the learner said "I don't know" to.
+  explain(call: ConversationCall & { question: Question }): Promise<Explained>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
@@ -176,11 +198,15 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         },
         prompt: [
           "Step: grading.",
-          `Question (${levelLabel(question.level)}): ${question.text}`,
+          questionLine(question),
           "It tests:",
           ...ideas.map(ideaLine),
+          ...question.hints.map((hint, index) => `Hint ${index + 1} you gave before this answer: ${hint}`),
           `The learner's answer: ${answer}`,
           glossaryLine(session),
+          ...(question.hints.length > 0
+            ? ["Grade the answer itself; the app already counts an answer given after a hint as partial."]
+            : []),
           "Return a verdict for each tested idea, feedback, and a quote with its location when the answer is short of correct.",
         ].join("\n"),
         replySchema: gradeReplySchema,
@@ -200,7 +226,70 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         sdkSessionId: conversation,
       };
     },
+
+    async hint({ session, sessionFolder, sdkSessionId, question }) {
+      const hintNumber = question.hints.length + 1;
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "hint",
+        context: { questionId: question.id, question: question.text, hintNumber, hints: question.hints },
+        prompt: [
+          `Step: hint ${hintNumber} of ${maxHints}.`,
+          questionLine(question),
+          ...question.hints.map((hint, index) => `Hint ${index + 1} already given: ${hint}`),
+          `Write hint ${hintNumber}: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.`,
+          glossaryLine(session),
+        ].join("\n"),
+        replySchema: hintReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return {
+        hint: reply.hint,
+        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
+
+    async explain({ session, sessionFolder, sdkSessionId, question }) {
+      const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "explain",
+        context: {
+          questionId: question.id,
+          question: question.text,
+          ideas: ideas.map(({ id, title, sources }) => ({ id, title, sources })),
+        },
+        prompt: [
+          "Step: explanation.",
+          `The learner said "I don't know" to: ${question.text}`,
+          ...ideas.map(ideaLine),
+          "Explain the answer simply and kindly, plus the shortest passage from the documents that settles it, quoted exactly with its location.",
+          glossaryLine(session),
+        ].join("\n"),
+        replySchema: explainReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
+      return {
+        explanation: reply.explanation,
+        quote: reply.quote,
+        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
   };
+}
+
+function questionLine(question: Question): string {
+  return `Question (${levelLabel(question.level)}): ${question.text}`;
 }
 
 function directionsLine(session: Session): string {

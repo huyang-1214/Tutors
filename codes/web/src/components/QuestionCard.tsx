@@ -5,8 +5,8 @@ import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
 import { MathText } from "./MathText";
 
-// One Question of a Round: open with the answer box, running while Claude grades it, closed with its feedback.
-// Hint and I don't know arrive with Hints and Give up.
+// One Question of a Round: open with the answer box, running while Claude grades it or explains it after an
+// "I don't know", closed with its feedback.
 export function QuestionCard({
   question,
   number,
@@ -24,11 +24,16 @@ export function QuestionCard({
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
   const closed = isQuestionClosed(question);
-  // The Answer Claude is grading now, shown in place of the answer box.
+  // What Claude is doing for this Question, if anything.
+  const busyHere =
+    busy !== null && "questionId" in busy.command && busy.command.questionId === question.id ? busy : null;
+  // The Answer Claude is grading now, or the Give up it is explaining, shown in place of the answer box.
   const running =
-    busy?.command.type === "answer" && busy.command.questionId === question.id
-      ? { answer: busy.command.answer, message: busy.message }
-      : null;
+    busyHere?.command.type === "answer"
+      ? { answer: busyHere.command.answer, message: busyHere.message }
+      : busyHere?.command.type === "giveUp"
+        ? { answer: undefined, message: busyHere.message }
+        : null;
   return (
     <article className="question-card">
       <p className="question-text">
@@ -66,12 +71,17 @@ export function QuestionCard({
           <div className="question-actions">
             <button
               type="button"
-              disabled
+              disabled={busy !== null || hintsLeft === 0}
               title={hintsLeft > 0 ? "Each hint is more detailed" : "No hints left: answer, or say you don't know"}
+              onClick={() => send({ type: "hint", questionId: question.id })}
             >
               Hint ({hintsLeft} left)
             </button>
-            <button type="button" disabled>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => send({ type: "giveUp", questionId: question.id })}
+            >
               I don't know
             </button>
             <button
@@ -83,6 +93,7 @@ export function QuestionCard({
               Submit
             </button>
           </div>
+          {busyHere?.command.type === "hint" && <p className="muted">⏳ {busyHere.message}</p>}
         </>
       )}
     </article>

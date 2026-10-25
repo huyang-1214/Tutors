@@ -1,6 +1,6 @@
 // Grill rules (guide §1.3), pure: what the next Round asks, and how an event changes Grill progress. Handlers run
 // them as a dry run before spending a Claude call. An event the progress doesn't allow throws a GrillRuleError.
-import { countedVerdict, isQuestionClosed } from "../../shared/grillLimits";
+import { countedVerdict, isQuestionClosed, maxHints } from "../../shared/grillLimits";
 import type { GrillProgress, IdeaStatus, Level, Question, Verdict } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
 
@@ -26,7 +26,11 @@ export type GrillEvent =
       verdicts: GradedVerdict[];
       feedback: string;
       quote?: Question["quote"];
-    };
+    }
+  // Claude wrote the next Hint for an open Question.
+  | { type: "hintGiven"; questionId: string; hint: string }
+  // The learner said "I don't know" to an open Question, and Claude explained the answer.
+  | { type: "gaveUp"; questionId: string; explanation: string; quote: NonNullable<Question["quote"]> };
 
 const maxQuestions = 5;
 
@@ -92,24 +96,57 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
         feedback: event.feedback,
         ...(event.quote === undefined ? {} : { quote: event.quote }),
       };
-      return {
-        ...progress,
-        ideaProgress: progress.ideaProgress.map((standing) => {
-          const verdict = event.verdicts.find(({ ideaId }) => ideaId === standing.ideaId)?.verdict;
-          return verdict === undefined
-            ? standing
-            : { ...standing, ...afterVerdict(countedVerdict(verdict, question), question.level, standing.level) };
-        }),
-        rounds: progress.rounds.map((round) => ({
-          ...round,
-          questions: round.questions.map((q) => (q.id === question.id ? closed : q)),
-        })),
-      };
+      return withQuestionClosed(progress, closed);
+    }
+
+    case "hintGiven": {
+      const question = questionToHint(progress, event.questionId);
+      return { ...progress, rounds: withQuestion(progress, { ...question, hints: [...question.hints, event.hint] }) };
+    }
+
+    case "gaveUp": {
+      const question = questionToAnswer(progress, event.questionId);
+      return withQuestionClosed(progress, {
+        ...question,
+        gaveUp: true,
+        verdicts: question.ideaIds.map((ideaId) => ({ ideaId, verdict: "gave-up" })),
+        feedback: event.explanation,
+        quote: event.quote,
+      });
     }
   }
 }
 
-// The open Question with this id, or a rule error: only an open Question takes an Answer.
+// Grill with this Question closed and each idea it tests moved by its Verdict.
+function withQuestionClosed(progress: GrillProgress, closed: Question): GrillProgress {
+  return {
+    ...progress,
+    ideaProgress: progress.ideaProgress.map((standing) => {
+      const verdict = closed.verdicts?.find(({ ideaId }) => ideaId === standing.ideaId)?.verdict;
+      return verdict === undefined
+        ? standing
+        : { ...standing, ...afterVerdict(countedVerdict(verdict, closed), closed.level, standing.level) };
+    }),
+    rounds: withQuestion(progress, closed),
+  };
+}
+
+// The open Question with this id and a Hint left, or a rule error.
+export function questionToHint(progress: GrillProgress, questionId: string): Question {
+  const question = questionToAnswer(progress, questionId);
+  if (question.hints.length >= maxHints) throw new GrillRuleError("No hints left: answer, or say you don't know.");
+  return question;
+}
+
+// The Rounds with this Question in place of the one with its id.
+function withQuestion(progress: GrillProgress, question: Question): GrillProgress["rounds"] {
+  return progress.rounds.map((round) => ({
+    ...round,
+    questions: round.questions.map((q) => (q.id === question.id ? question : q)),
+  }));
+}
+
+// The open Question with this id, or a rule error: only an open Question takes an Answer or a Give up.
 export function questionToAnswer(progress: GrillProgress, questionId: string): Question {
   const question = progress.rounds.flatMap((round) => round.questions).find(({ id }) => id === questionId);
   if (question === undefined) throw new GrillRuleError(`There is no question ${questionId}.`);
@@ -117,12 +154,8 @@ export function questionToAnswer(progress: GrillProgress, questionId: string): Q
   return question;
 }
 
-// Correct → up a Level, partial → stay, wrong → down a Level. Understood needs correct at Apply or above.
-function afterVerdict(
-  verdict: GradedVerdict["verdict"],
-  questionLevel: Level,
-  level: Level,
-): { status: IdeaStatus; level: Level } {
+// Correct → up a Level, partial → stay, wrong or gave-up → down a Level. Understood needs correct at Apply or above.
+function afterVerdict(verdict: Verdict, questionLevel: Level, level: Level): { status: IdeaStatus; level: Level } {
   switch (verdict) {
     case "correct":
       return {
@@ -132,6 +165,7 @@ function afterVerdict(
     case "partial":
       return { status: "partial", level };
     case "wrong":
+    case "gave-up":
       return { status: "missed", level: Math.max(level - 1, minLevel) as Level };
   }
 }

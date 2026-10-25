@@ -1,6 +1,7 @@
 // The ClaudeRunner seam: one step request in, the structured output and the Claude conversation id out.
 // sdkRunner is the real adapter; scriptedRunner serves tests and fake-Claude mode.
 import { z } from "zod";
+import { maxHints } from "../../shared/grillLimits";
 import { levelSchema, sourceLocationSchema, type Mode, type Model } from "../../shared/schemas";
 
 // Each step's typed context, so scripted replies never parse prompts. Later steps add their entry here.
@@ -32,6 +33,18 @@ export const stepContextSchemas = {
     ideas: z.array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) })).min(1),
     hints: z.array(z.string()),
     answer: z.string(),
+  }),
+  hint: z.object({
+    questionId: z.string(),
+    question: z.string(),
+    // The Hint to write, from 1 to the cap; `hints` holds the ones before it.
+    hintNumber: z.number().int().min(1).max(maxHints),
+    hints: z.array(z.string()),
+  }),
+  explain: z.object({
+    questionId: z.string(),
+    question: z.string(),
+    ideas: z.array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) })).min(1),
   }),
 };
 

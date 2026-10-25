@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GrillProgress, IdeaStatus, Level } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
-import { applyGrillEvent, planNextRound, questionToAnswer } from "./rules";
+import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint } from "./rules";
 
 const ideas = ["i1", "i2", "i3"].map((id) => ({ id }));
 
@@ -215,6 +215,87 @@ describe("grading an Answer", () => {
     const otherIdea = { ...graded("correct"), verdicts: [{ ideaId: "i2", verdict: "correct" as const }] };
 
     expect(() => applyGrillEvent(askingAt(1), ideas, otherIdea)).toThrow(GrillRuleError);
+  });
+});
+
+const hinted = (hint: string) => ({ type: "hintGiven" as const, questionId: "r1q1", hint });
+
+describe("asking for a Hint", () => {
+  it("adds the Hint to the open Question, after any earlier ones, leaving Levels and Statuses as they were", () => {
+    const progress = applyGrillEvent(askingAt(2, ["First nudge."]), ideas, hinted("Second nudge."));
+
+    expect(progress.rounds[0]?.questions[0]).toEqual({
+      id: "r1q1",
+      text: "Q",
+      ideaIds: ["i1"],
+      level: 2,
+      hints: ["First nudge.", "Second nudge."],
+      gaveUp: false,
+    });
+    expect(progress.ideaProgress).toEqual(askingAt(2).ideaProgress);
+  });
+
+  it("finds the open Question with Hints left", () => {
+    expect(questionToHint(askingAt(1, ["One.", "Two."]), "r1q1")).toMatchObject({
+      id: "r1q1",
+      hints: ["One.", "Two."],
+    });
+  });
+
+  it.each<[string, GrillProgress, string]>([
+    ["a fourth Hint", askingAt(1, ["One.", "Two.", "Three."]), "r1q1"],
+    ["a Hint on a closed Question", applyGrillEvent(askingAt(1), ideas, graded("correct")), "r1q1"],
+    ["a Hint on an unknown Question", askingAt(1), "r1q9"],
+  ])("refuses %s with a rule error", (_case, progress, questionId) => {
+    expect(() => questionToHint(progress, questionId)).toThrow(GrillRuleError);
+    expect(() => applyGrillEvent(progress, ideas, { ...hinted("More."), questionId })).toThrow(GrillRuleError);
+  });
+});
+
+const explanationQuote = { text: "The sun heats the sea.", location: { file: "water.pdf", page: 1 } };
+const gaveUp = {
+  type: "gaveUp" as const,
+  questionId: "r1q1",
+  explanation: "The sun heats the sea, so water rises as vapour.",
+  quote: explanationQuote,
+};
+
+describe("giving up", () => {
+  it.each<[string, Level, string[], Level]>([
+    ["at Warm-up", 1, [], 1],
+    ["at Explain", 2, [], 1],
+    ["at Apply", 3, [], 2],
+    ["at Grill", 4, [], 3],
+    ["at Apply after a Hint", 3, ["A nudge."], 2],
+  ])("%s counts as wrong: the idea is missed, a Level down", (_case, level, hints, nextLevel) => {
+    const progress = applyGrillEvent(askingAt(level, hints), ideas, gaveUp);
+
+    expect(progress.ideaProgress).toEqual([
+      { ideaId: "i1", status: "missed", level: nextLevel },
+      { ideaId: "i2", status: "unseen", level: 1 },
+    ]);
+  });
+
+  it("closes the Question with no Answer, a gave-up Verdict per idea, the explanation as feedback and its quote", () => {
+    const progress = applyGrillEvent(askingAt(2, ["A nudge."]), ideas, gaveUp);
+
+    expect(progress.rounds[0]?.questions[0]).toEqual({
+      id: "r1q1",
+      text: "Q",
+      ideaIds: ["i1"],
+      level: 2,
+      hints: ["A nudge."],
+      gaveUp: true,
+      verdicts: [{ ideaId: "i1", verdict: "gave-up" }],
+      feedback: "The sun heats the sea, so water rises as vapour.",
+      quote: explanationQuote,
+    });
+  });
+
+  it("refuses to give up on a closed Question", () => {
+    const answered = applyGrillEvent(askingAt(1), ideas, graded("correct"));
+
+    expect(() => applyGrillEvent(answered, ideas, gaveUp)).toThrow(GrillRuleError);
   });
 });
 

@@ -5,7 +5,7 @@ import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError } from "../errors";
 import type { CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyGrillEvent, planNextRound, questionToAnswer } from "./rules";
+import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint } from "./rules";
 
 export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
   return async (sessionId, command, context) => {
@@ -97,6 +97,51 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         });
         await store.write({ ...session, glossary: graded.glossary });
         await store.writeGrill(sessionId, { ...progress, sdkSessionId: graded.sdkSessionId });
+        return;
+      }
+
+      case "hint": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const question = questionToHint(grill, command.questionId);
+        const session = await store.read(sessionId);
+        context.setBusy("Thinking of a hint…");
+        const hinted = await tutor.hint({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+          question,
+        });
+        const progress = applyGrillEvent(grill, session.ideas, {
+          type: "hintGiven",
+          questionId: question.id,
+          hint: hinted.hint,
+        });
+        await store.write({ ...session, glossary: hinted.glossary });
+        await store.writeGrill(sessionId, { ...progress, sdkSessionId: hinted.sdkSessionId });
+        return;
+      }
+
+      case "giveUp": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const question = questionToAnswer(grill, command.questionId);
+        const session = await store.read(sessionId);
+        context.setBusy("Explaining…");
+        const explained = await tutor.explain({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+          question,
+        });
+        const progress = applyGrillEvent(grill, session.ideas, {
+          type: "gaveUp",
+          questionId: question.id,
+          explanation: explained.explanation,
+          quote: explained.quote,
+        });
+        await store.write({ ...session, glossary: explained.glossary });
+        await store.writeGrill(sessionId, { ...progress, sdkSessionId: explained.sdkSessionId });
         return;
       }
     }

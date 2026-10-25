@@ -55,5 +55,20 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             }),
       };
     }
+    case "hint":
+      return {
+        hint: `Fake Claude's hint ${request.context.hintNumber}: a real one would nudge you towards the idea, a little more each time.`,
+      };
+    case "explain": {
+      const [idea] = request.context.ideas;
+      return {
+        explanation:
+          "That's fine: fake Claude would explain the answer here, simply and kindly. The passage below stands in for the one that settles it.",
+        quote: {
+          text: "Placeholder passage from the documents.",
+          location: idea?.sources[0] ?? { file: "placeholder.pdf", page: 1 },
+        },
+      };
+    }
   }
 };
