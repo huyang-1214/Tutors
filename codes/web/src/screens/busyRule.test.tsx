@@ -283,6 +283,8 @@ describe("while Claude is busy", () => {
         "📄 water, p.1",
         "🔥 Grill me on this",
         "📄 water, p.1",
+        "📌 Add as note",
+        "＋ Add",
       ],
       disabled: [
         "○ Rain❌",

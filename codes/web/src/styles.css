@@ -529,6 +529,41 @@ button {
   overflow-y: auto;
 }
 
+.learn-notes {
+  flex: none;
+  max-height: 35%;
+  overflow-y: auto;
+}
+
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.note-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85em;
+}
+
+.note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.side-answer-actions {
+  margin: 4px 0 0;
+}
+
 .learn-ideas h3,
 .learn-side h3 {
   margin: 0 0 8px;

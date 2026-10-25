@@ -16,6 +16,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { LessonView } from "../components/LessonView";
 import { MathText } from "../components/MathText";
+import { NotesForClaude, type NoteDraft } from "../components/NotesForClaude";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
 import { StartOverButton } from "../components/StartOverDialog";
@@ -62,6 +63,9 @@ export function LearnScreen({
     setLessonCount(learn.lessons.length);
     if (learn.lessons.length > lessonCount) setSelected(selectionOf(newest));
   }
+
+  // The Note for Claude being written, if any: "＋ Add", "✎", or "📌 Add as note" on an answer.
+  const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);
 
   const open = (idea: KeyIdea) => {
     setSelected({ ideaId: idea.id });
@@ -220,6 +224,27 @@ export function LearnScreen({
               sdkSessionId={learn.sdkSessionId}
               send={send}
               lessonNumber={lesson?.number}
+              actions={(_index, asked) => (
+                <p className="side-answer-actions">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setNoteDraft({ text: asked.simpler ?? asked.answer })}
+                  >
+                    📌 Add as note
+                  </button>
+                </p>
+              )}
+            />
+          </div>
+          <div className="learn-notes">
+            <NotesForClaude
+              session={session}
+              busy={view.busy}
+              send={send}
+              draft={noteDraft}
+              onDraft={setNoteDraft}
+              firstIdeaId={lesson?.kind === "idea" ? lesson.ideaIds[0] : undefined}
             />
           </div>
           <div className="learn-glossary">

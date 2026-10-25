@@ -12,7 +12,7 @@ import type {
 } from "../../shared/schemas";
 import { learnInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
-import { directionsLine, freshContext, glossaryLine, ideaLine } from "./promptLines";
+import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines } from "./promptLines";
 import {
   lessonReplySchema,
   reviewLessonReplySchema,
@@ -55,7 +55,10 @@ export type LearnTutor = ModeSteps & {
     call: ConversationCall & { ideas: readonly KeyIdea[]; lessonNumber: number; number: number; of: number },
   ): Promise<LessonWritten>;
   // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
-  answerSideQuestion(call: ConversationCall & { question: string }): Promise<LearnSideAnswer>;
+  // `ideaIds` are the open Lesson's: the Notes pinned to them apply, with the unpinned ones.
+  answerSideQuestion(
+    call: ConversationCall & { question: string; ideaIds: readonly string[] },
+  ): Promise<LearnSideAnswer>;
 };
 
 const setup = { mode: "learn", instructions: learnInstructions, newConversationCommand: "/teach " } as const;
@@ -82,6 +85,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
           grillStatusesLine(session.ideas, grill),
           `Teach ${idea.id}: ${idea.title}. ${idea.description}`,
           `Its source locations: ${JSON.stringify(idea.sources)}.`,
+          ...notesLines(session, [idea.id]),
           glossaryLine(session),
           "Return the lesson JSON.",
         ].join("\n"),
@@ -123,6 +127,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
           "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
           "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
           'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+          ...notesLines(session, ideaIds),
           glossaryLine(session),
           "Return the review lesson JSON.",
         ].join("\n"),
@@ -146,7 +151,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
       };
     },
 
-    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question }) {
+    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question, ideaIds }) {
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "sideQuestion",
         context: { question, openQuestions: [] },
@@ -154,6 +159,7 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
           "Step: side question.",
           `The learner asks: ${question}`,
           "Answer from the documents in plain words, with the location you took it from, and set isHint to false.",
+          ...notesLines(session, ideaIds),
           glossaryLine(session),
         ].join("\n"),
         replySchema: sideQuestionReplySchema,

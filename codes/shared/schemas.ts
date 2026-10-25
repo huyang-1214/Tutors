@@ -49,6 +49,18 @@ export const keyIdeaSchema = z.object({
 });
 export type KeyIdea = z.infer<typeof keyIdeaSchema>;
 
+export const maxNoteLength = 2000;
+
+// A Note for Claude: a correction or instruction from the learner, for every Lesson and answer, or pinned to one Key
+// idea (`ideaId`) for its Lesson and the Review lessons covering it.
+export const noteSchema = z.object({
+  id: z.string().regex(/^n\d+$/),
+  text: z.string().max(maxNoteLength),
+  ideaId: z.string().optional(),
+  createdAt: z.iso.datetime(),
+});
+export type Note = z.infer<typeof noteSchema>;
+
 export const sessionSchema = z.object({
   // The folder name: never changes, because Claude keys its conversations by the folder's path.
   id: z.string().min(1),
@@ -65,17 +77,8 @@ export const sessionSchema = z.object({
   briefing: z.object({ summary: z.string().min(1), simplerSummary: z.string().optional() }).optional(),
   ideas: z.array(keyIdeaSchema).default([]),
   glossary: z.array(glossaryTermSchema).default([]),
-  // Notes for Claude belong to Learn; kept here with an empty default so Learn adds no migration.
-  notes: z
-    .array(
-      z.object({
-        id: z.string().regex(/^n\d+$/),
-        text: z.string().max(2000),
-        ideaId: z.string().optional(),
-        createdAt: z.iso.datetime(),
-      }),
-    )
-    .default([]),
+  // Notes for Claude: Learn follows them; the Session keeps them, so Learn's Start over leaves them be.
+  notes: z.array(noteSchema).default([]),
 });
 export type Session = z.infer<typeof sessionSchema>;
 
@@ -236,6 +239,10 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
   // Changes the shown title only; the Session id and its folder keep their name.
   z.object({ type: z.literal("renameSession"), title: z.string() }),
+  // Notes for Claude: kept for every later Lesson and answer, or only where `ideaId` is involved.
+  z.object({ type: z.literal("addNote"), text: z.string(), ideaId: z.string().optional() }),
+  z.object({ type: z.literal("editNote"), noteId: z.string(), text: z.string(), ideaId: z.string().optional() }),
+  z.object({ type: z.literal("deleteNote"), noteId: z.string() }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 

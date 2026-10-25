@@ -1,6 +1,13 @@
 // Commands either Mode sends, about the Session itself rather than one Mode's progress.
 import { modeLockingIdeas } from "../../shared/modes";
-import type { GlossaryTerm, KeyIdea, SharedCommand } from "../../shared/schemas";
+import {
+  maxNoteLength,
+  type GlossaryTerm,
+  type KeyIdea,
+  type Note,
+  type Session,
+  type SharedCommand,
+} from "../../shared/schemas";
 import { maxSessionNameLength } from "../../shared/sessionName";
 import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
@@ -57,6 +64,40 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
         return;
       }
 
+      case "addNote": {
+        const session = await store.read(sessionId);
+        const note = checkedNote(session, command.text, command.ideaId);
+        const lastNumber = Math.max(0, ...session.notes.map(({ id }) => Number(id.slice(1))));
+        await store.write({
+          ...session,
+          notes: [...session.notes, { id: `n${lastNumber + 1}`, ...note, createdAt: new Date().toISOString() }],
+        });
+        return;
+      }
+
+      // A note keeps its id and when it was written; its text and the idea it is pinned to change.
+      case "editNote": {
+        const session = await store.read(sessionId);
+        const index = noteIndexOf(session.notes, command.noteId);
+        const note = checkedNote(session, command.text, command.ideaId);
+        await store.write({
+          ...session,
+          notes: session.notes.map((known, knownIndex) => {
+            if (knownIndex !== index) return known;
+            const { ideaId: _unpinned, ...rest } = known;
+            return { ...rest, ...note };
+          }),
+        });
+        return;
+      }
+
+      case "deleteNote": {
+        const session = await store.read(sessionId);
+        const index = noteIndexOf(session.notes, command.noteId);
+        await store.write({ ...session, notes: session.notes.filter((_, knownIndex) => knownIndex !== index) });
+        return;
+      }
+
       // The title is only shown, so any text will do; the folder name keeps the stricter rules.
       case "renameSession": {
         const session = await store.read(sessionId);
@@ -74,6 +115,24 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
 
 function sameTerm(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+// A note's text, trimmed, and the Key idea it is pinned to, if any; or a rule error.
+function checkedNote(session: Session, text: string, ideaId: string | undefined): Pick<Note, "text" | "ideaId"> {
+  const trimmed = text.trim();
+  if (trimmed === "") throw new SessionRuleError("Write the note first.");
+  if (trimmed.length > maxNoteLength) {
+    throw new SessionRuleError(`Keep the note to ${maxNoteLength} characters or fewer.`);
+  }
+  if (ideaId === undefined) return { text: trimmed };
+  if (!session.ideas.some(({ id }) => id === ideaId)) throw new SessionRuleError(`There is no key idea ${ideaId}.`);
+  return { text: trimmed, ideaId };
+}
+
+function noteIndexOf(notes: readonly Note[], noteId: string): number {
+  const index = notes.findIndex(({ id }) => id === noteId);
+  if (index === -1) throw new SessionRuleError(`There is no note ${noteId}.`);
+  return index;
 }
 
 // Where the glossary holds the term, named exactly as it stands, or a rule error.

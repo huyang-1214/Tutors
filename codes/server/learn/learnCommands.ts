@@ -138,10 +138,9 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
         const question = command.question.trim();
         if (question === "") throw new LearnRuleError("Write a question first.");
-        if (
-          command.lessonNumber !== undefined &&
-          !learn.lessons.some(({ number }) => number === command.lessonNumber)
-        ) {
+        // The Lesson open when asked: the Notes pinned to its ideas apply.
+        const open = learn.lessons.find(({ number }) => number === command.lessonNumber);
+        if (command.lessonNumber !== undefined && open === undefined) {
           throw new LearnRuleError(`There is no lesson ${command.lessonNumber}.`);
         }
         const session = await store.read(sessionId);
@@ -152,6 +151,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
           question,
+          ideaIds: open?.ideaIds ?? [],
         });
         await store.write({ ...session, glossary: answered.glossary });
         await store.writeLearn(sessionId, {

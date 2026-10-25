@@ -45,6 +45,19 @@ export function glossaryLine(session: Session): string {
   return `Glossary so far: ${terms === "" ? "(empty)" : terms}. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.`;
 }
 
+// The learner's Notes for Claude that apply where `ideaIds` are involved: every unpinned note, and those pinned to one
+// of the ideas. None apply: no lines at all.
+export function notesLines(session: Session, ideaIds: readonly string[]): string[] {
+  const notes = session.notes.filter(({ ideaId }) => ideaId === undefined || ideaIds.includes(ideaId));
+  if (notes.length === 0) return [];
+  return [
+    "Notes from the learner (follow them; where a note contradicts the page you cite, say so instead of quietly picking one):",
+    ...notes.map(({ ideaId, text }) =>
+      ideaId === undefined ? `- ${oneLine(text)}` : `- (on ${ideaId}) ${oneLine(text)}`,
+    ),
+  ];
+}
+
 export function ideaOf(session: Session, ideaId: string): KeyIdea {
   const idea = session.ideas.find(({ id }) => id === ideaId);
   if (idea === undefined) throw new Error(`The Session has no key idea ${ideaId}.`);
