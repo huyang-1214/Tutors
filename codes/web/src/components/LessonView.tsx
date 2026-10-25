@@ -29,8 +29,9 @@ export function LessonView({
         <p className="muted lesson-builds-on">
           Builds on:{" "}
           {buildsOn.map((idea) => (
+            // No glossary tooltips: a tooltip can't sit inside a button.
             <button key={idea.id} type="button" className="link-button" onClick={() => onOpenIdea(idea.id)}>
-              <MathText text={idea.title} glossary={glossary} />
+              <MathText text={idea.title} />
             </button>
           ))}
         </p>

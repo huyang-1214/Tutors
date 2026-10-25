@@ -61,4 +61,8 @@
       The top bar's subtitle is the open Lesson's title.
   - **Fake Claude**: the `lesson` step returns a Lesson with a list, display maths, and two quiz questions of equal word counts. Its `buildsOnIdeaIds` is the last Lesson done.
   - **Live test**: `sdkRunner.live.test.ts` now runs the `lesson` step with `lessonReplySchema`. **I didn't rerun it after the switch** (it costs a real call); the prompt and options are the same as the run that passed in ticket 01.
-  - **Not checked in a browser**: port 4317 was held by an `npm start`-style app running at the time, which looked like the user's own, so no fake server could start. The CSS (`.learn-screen`, `.learn-idea`, `.lesson`) is unchecked by eye. API-seam, rules and renderer tests cover the behaviour: `server/api/lesson.test.ts` (15), `server/learn/rules.test.ts` (20), and the block cases in `shared/lessonMarkup.test.ts`.
+  - **Tests**: API-seam, rules and renderer tests cover the behaviour: `server/api/lesson.test.ts` (15), `server/learn/rules.test.ts` (20), and the block cases in `shared/lessonMarkup.test.ts`.
+  - **Checked by running the app** once port 4317 was free (`--dev --fake-claude`, scratch folders):
+    - Opening an idea writes and selects its Lesson. The three columns lay out as the guide has them; the list, bold, display maths, source links and recap render.
+    - The second Lesson shows "Builds on:". Each Lesson's Quiz has its own shuffled order. A section's source link opens the viewer.
+    - Fixed after looking: the idea buttons in the left list and the "Builds on" buttons rendered titles with glossary tooltips inside the button. That polluted the button's accessible name and nested a focusable `<abbr>` in a `<button>`. Titles inside buttons now render without the glossary, so later tickets should do the same for any button holding Claude text.

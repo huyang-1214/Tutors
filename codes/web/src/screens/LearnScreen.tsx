@@ -82,7 +82,8 @@ export function LearnScreen({
                     disabled={busy && written === undefined}
                     onClick={() => open(idea)}
                   >
-                    <span aria-label={state}>{icon}</span> <MathText text={idea.title} glossary={session.glossary} />
+                    {/* No glossary tooltips: a tooltip can't sit inside a button. */}
+                    <span aria-label={state}>{icon}</span> <MathText text={idea.title} />
                     {view.grill !== null && (
                       <span className="learn-idea-status">
                         {statusIcons[ideaStandingOf(view.grill, idea.id).status]}
