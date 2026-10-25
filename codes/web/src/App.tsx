@@ -10,7 +10,7 @@ export function App(): ReactElement {
   const route = useRoute();
   return (
     <div className={dark ? "app dark" : "app"}>
-      <AppNavigator />
+      <AppNavigator route={route} />
       <main className="app-content">
         {route.page === "session" ? (
           <SessionPage key={route.sessionId} sessionId={route.sessionId} />

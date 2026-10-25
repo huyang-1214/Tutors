@@ -211,8 +211,32 @@ export const sessionEventSchema = z.discriminatedUnion("type", [
 ]);
 export type SessionEvent = z.infer<typeof sessionEventSchema>;
 
-// What the Grill home loads. The Session lists join with the home lists.
+// A Session as the home lists it. `stage` is Grill's, else `briefing` once a Briefing exists, else `reading`.
+// `modes` are the Modes started; before any, the one it was started with (both if unknown). Learn's counts arrive
+// with the Learn spec.
+export const sessionListItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  stage: z.union([z.literal("reading"), grillStageSchema]),
+  roundCount: z.number().int().nonnegative(),
+  understoodCount: z.number().int().nonnegative(),
+  ideaCount: z.number().int().nonnegative(),
+  modes: z.array(modeSchema),
+  removedAt: z.iso.datetime().optional(),
+});
+export type SessionListItem = z.infer<typeof sessionListItemSchema>;
+
+// A folder in the Sessions folder that can't be opened as a Session, and why.
+export const damagedFolderSchema = z.object({ folder: z.string(), problem: z.string() });
+export type DamagedFolder = z.infer<typeof damagedFolderSchema>;
+
+// What the Grill home loads.
 export const homeDataSchema = z.object({
+  // Sessions not removed, most recently changed first.
+  sessions: z.array(sessionListItemSchema),
+  damagedFolders: z.array(damagedFolderSchema),
   // Every folder name in the open Sessions folder, removed Sessions included: no new Session may take one.
   takenNames: z.array(z.string()),
   sessionsRoot: z.string(),
