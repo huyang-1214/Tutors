@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { isLearnFinished, planReviewLessons } from "../../shared/lessonProgress";
 import type { GrillProgress, KeyIdea, LearnProgress, Lesson, QuizQuestion } from "../../shared/schemas";
-import {
-  applyLearnEvent,
-  ideaToTeach,
-  isLearnFinished,
-  lessonFileName,
-  nextLessonNumber,
-  planReviewLessons,
-  shuffleQuiz,
-} from "./rules";
+import { applyLearnEvent, ideaToTeach, lessonFileName, nextLessonNumber, shuffleQuiz } from "./rules";
 
 const ideas: KeyIdea[] = [1, 2, 3, 4].map((n) => ({ id: `i${n}`, title: `Idea ${n}`, description: "", sources: [] }));
 

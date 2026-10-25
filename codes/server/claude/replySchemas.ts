@@ -93,6 +93,35 @@ export const lessonReplySchema = z.object({
 });
 export type LessonReply = z.infer<typeof lessonReplySchema>;
 
+// A Review lesson connecting a group of Key ideas: like a Lesson, but each section and quiz question names its ideas.
+export const reviewLessonReplySchema = lessonReplySchema.extend({
+  sections: z
+    .array(
+      z.object({
+        heading: z.string().min(1),
+        text: z.string().min(1),
+        sources: z.array(sourceLocationSchema).min(1),
+        ideaIds: z.array(z.string()).min(1),
+      }),
+    )
+    .min(1)
+    .max(8),
+  quiz: z
+    .array(
+      z.object({
+        question: z.string().min(1),
+        kind: z.enum(["single", "multiple"]),
+        choices: z.array(z.string().min(1)).min(3).max(5),
+        correctIndexes: z.array(z.number().int().nonnegative()).min(1),
+        explanation: z.string().min(1),
+        ideaIds: z.array(z.string()).min(1),
+      }),
+    )
+    .min(2)
+    .max(4),
+});
+export type ReviewLessonReply = z.infer<typeof reviewLessonReplySchema>;
+
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,

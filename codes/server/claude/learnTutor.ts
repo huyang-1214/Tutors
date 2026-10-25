@@ -13,7 +13,13 @@ import type {
 import { learnInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
 import { directionsLine, freshContext, glossaryLine, ideaLine } from "./promptLines";
-import { lessonReplySchema, sideQuestionReplySchema, type LessonReply } from "./replySchemas";
+import {
+  lessonReplySchema,
+  reviewLessonReplySchema,
+  sideQuestionReplySchema,
+  type LessonReply,
+  type ReviewLessonReply,
+} from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep, mergeGlossary } from "./stepCaller";
 
@@ -43,6 +49,10 @@ export type LearnTutor = ModeSteps & {
       lessonsDone: readonly Lesson[];
       grill: GrillProgress | null;
     },
+  ): Promise<LessonWritten>;
+  // A Review lesson connecting a group of ideas the learner has had Lessons on: Review lesson `number` of `of`.
+  writeReviewLesson(
+    call: ConversationCall & { ideas: readonly KeyIdea[]; lessonNumber: number; number: number; of: number },
   ): Promise<LessonWritten>;
   // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
   answerSideQuestion(call: ConversationCall & { question: string }): Promise<LearnSideAnswer>;
@@ -78,6 +88,47 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
         replySchema: lessonReplySchema,
         fileNames: session.files.map(({ name }) => name),
         checkReply: quizProblem,
+        softCheckReply: choiceWordsProblem,
+        ...setup,
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        signal,
+        freshContext: freshContext(session),
+      });
+      const { quiz, newGlossaryTerms, ...content } = reply;
+      return {
+        content,
+        quiz,
+        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
+
+    async writeReviewLesson({ session, sessionFolder, sdkSessionId, signal, ideas, lessonNumber, number, of }) {
+      const ideaIds = ideas.map(({ id }) => id);
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "reviewLesson",
+        context: {
+          lessonNumber,
+          reviewNumber: number,
+          reviewCount: of,
+          ideas: ideas.map(({ id, title }) => ({ id, title })),
+        },
+        prompt: [
+          `Step: review lesson ${number} of ${of}.`,
+          directionsLine(session),
+          "The learner has done a lesson on each of these key ideas. Connect them:",
+          ...ideas.map(ideaLine),
+          "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
+          "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
+          'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+          glossaryLine(session),
+          "Return the review lesson JSON.",
+        ].join("\n"),
+        replySchema: reviewLessonReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        checkReply: (reply) => reviewProblem(reply, ideaIds) ?? quizProblem(reply),
         softCheckReply: choiceWordsProblem,
         ...setup,
         sessionFolder,
@@ -143,6 +194,33 @@ function quizProblem(reply: Pick<LessonReply, "quiz">): string | null {
     }
     if (kind === "multiple" && correctIndexes.length < 2) {
       return `${which} is multiple, so it needs at least two correct choices (got ${correctIndexes.length}).`;
+    }
+  }
+  return null;
+}
+
+// Guide §3.6 review check (hard): every idea named is one of the group; each section connects 2 to 3 of them (all of
+// them, for a group smaller than 2); together the sections cover every idea; every quiz question involves two or more.
+function reviewProblem(reply: ReviewLessonReply, ideaIds: readonly string[]): string | null {
+  const least = Math.min(2, ideaIds.length);
+  const named = [
+    ...reply.sections.flatMap((section) => section.ideaIds),
+    ...reply.quiz.flatMap((item) => item.ideaIds),
+  ];
+  const strangers = [...new Set(named.filter((id) => !ideaIds.includes(id)))];
+  if (strangers.length > 0) return `${strangers.join(", ")} isn't one of this review's ideas (${ideaIds.join(", ")}).`;
+  for (const [index, section] of reply.sections.entries()) {
+    const connects = new Set(section.ideaIds).size;
+    if (connects < least || connects > 3) {
+      return `section ${index + 1} connects ${connects} idea${connects === 1 ? "" : "s"}: each section connects 2 to 3 of them.`;
+    }
+  }
+  const covered = new Set(reply.sections.flatMap((section) => section.ideaIds));
+  const missing = ideaIds.filter((id) => !covered.has(id));
+  if (missing.length > 0) return `no section covers ${missing.join(", ")}: cover every idea at least once.`;
+  for (const [index, item] of reply.quiz.entries()) {
+    if (new Set(item.ideaIds).size < least) {
+      return `quiz question ${index + 1} involves one idea: every quiz question involves at least two.`;
     }
   }
   return null;

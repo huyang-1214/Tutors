@@ -1,6 +1,12 @@
 // Learn's rules (pure): which Key idea a Lesson may be written on, how a written Lesson is numbered, named and has its
 // Quiz shuffled, and how Learn progress changes. Commands dry-run them before spending a Claude call.
-import { ideaLessonOf, ideasInLearningOrder, isLessonDone } from "../../shared/lessonProgress";
+import {
+  ideaLessonOf,
+  ideasInLearningOrder,
+  isLearnFinished,
+  isReviewUnlocked,
+  nextReviewGroup,
+} from "../../shared/lessonProgress";
 import type { GrillProgress, KeyIdea, LearnProgress, Lesson, LessonContent, QuizQuestion } from "../../shared/schemas";
 import { LearnRuleError } from "../errors";
 
@@ -53,37 +59,6 @@ function answeredQuiz(learn: LearnProgress, event: Extract<LearnEvent, { type: "
   };
 }
 
-// The Review lessons Learn has once every idea's Lesson is done: the ideas in Briefing order, in as few groups of at
-// most six as hold them, as even as possible, larger groups first (7 ideas → 4 + 3, 13 → 5 + 4 + 4). A single idea
-// has none: a Review lesson connects two or more.
-export function planReviewLessons(ideas: readonly KeyIdea[]): string[][] {
-  if (ideas.length < 2) return [];
-  const count = Math.ceil(ideas.length / maxReviewIdeas);
-  const smaller = Math.floor(ideas.length / count);
-  const larger = ideas.length % count;
-  const groups: string[][] = [];
-  let next = 0;
-  for (let group = 0; group < count; group++) {
-    const size = group < larger ? smaller + 1 : smaller;
-    groups.push(ideas.slice(next, next + size).map(({ id }) => id));
-    next += size;
-  }
-  return groups;
-}
-
-const maxReviewIdeas = 6;
-
-// Finished: every idea's Lesson done, and every planned Review lesson written and done. Done-ness follows the Quiz
-// answers, so a Lesson written again has to be done again.
-export function isLearnFinished(learn: LearnProgress, ideas: readonly KeyIdea[]): boolean {
-  const ideaLessonsDone = ideas.every(({ id }) => {
-    const lesson = ideaLessonOf(learn, id);
-    return lesson !== undefined && isLessonDone(lesson);
-  });
-  const reviews = learn.lessons.filter(({ kind }) => kind === "review");
-  return ideaLessonsDone && reviews.length === planReviewLessons(ideas).length && reviews.every(isLessonDone);
-}
-
 // The Key idea a new Lesson is written on: `ideaId`'s, which must have none yet, else the first in learning order
 // without one.
 export function ideaToTeach(
@@ -101,6 +76,17 @@ export function ideaToTeach(
   const next = ideasInLearningOrder(ideas, grill).find(({ id }) => ideaLessonOf(learn, id) === undefined);
   if (next === undefined) throw new LearnRuleError("Every key idea has a lesson.");
   return next;
+}
+
+// The group of ideas the next Review lesson connects, or a rule error while one may not be written.
+export function reviewGroupToWrite(
+  learn: LearnProgress,
+  ideas: readonly KeyIdea[],
+): NonNullable<ReturnType<typeof nextReviewGroup>> {
+  if (!isReviewUnlocked(learn, ideas)) throw new LearnRuleError("Finish every key idea's lesson first.");
+  const group = nextReviewGroup(learn, ideas);
+  if (group === undefined) throw new LearnRuleError("Every review lesson is written.");
+  return group;
 }
 
 // A Lesson as Learn keeps it: numbered after every Lesson so far, named after its title, its Quiz shuffled.

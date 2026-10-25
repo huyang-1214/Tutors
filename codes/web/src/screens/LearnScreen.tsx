@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf } from "../../../shared/grillLimits";
-import { ideaLessonOf, isLessonDone, pickNextIdea, writtenReferenceSheets } from "../../../shared/lessonProgress";
+import {
+  ideaLessonOf,
+  isLessonDone,
+  isReviewUnlocked,
+  nextReviewGroup,
+  pickNextIdea,
+  reviewLessonsOf,
+  writtenReferenceSheets,
+} from "../../../shared/lessonProgress";
 import { statusIcons } from "../../../shared/levels";
-import type { KeyIdea, LearnProgress, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { KeyIdea, LearnProgress, Lesson, SessionCommand, SessionView } from "../../../shared/schemas";
 import { learnFilePath } from "../api";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
@@ -10,14 +18,26 @@ import { LessonView } from "../components/LessonView";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
+import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 
 // The commands that have Claude write a Lesson, which the centre waits on.
-const writingCommands: readonly SessionCommand["type"][] = ["learnAcceptBriefing", "openLesson"];
+const writingCommands: readonly SessionCommand["type"][] = ["learnAcceptBriefing", "openLesson", "openReviewLesson"];
+
+// What the centre shows: a Key idea's Lesson (or that it has none yet), or a Review lesson by its number.
+type Selection = { ideaId: string } | { lessonNumber: number } | null;
+
+const selectionOf = (lesson: Lesson | undefined): Selection =>
+  lesson === undefined
+    ? null
+    : lesson.kind === "idea"
+      ? { ideaId: lesson.ideaIds[0] ?? "" }
+      : { lessonNumber: lesson.number };
 
 // Learn past its Briefing: the Key ideas on the left (a Lesson is written when one without opens, and "Next lesson →"
-// picks one by Grill's Statuses), the selected idea's Lesson in the centre, Ask Claude and the glossary on the right.
-// `ideaId` (`?idea=`) is the idea to show first.
+// picks one by Grill's Statuses), then the Review lessons once every idea's Lesson is done; the selected Lesson in the
+// centre, under the finished card once Learn is done; Ask Claude and the glossary on the right. `ideaId` (`?idea=`)
+// is the idea to show first.
 export function LearnScreen({
   view,
   learn,
@@ -32,18 +52,18 @@ export function LearnScreen({
   const { session } = view;
   const busy = view.busy !== null;
   const active = learn.stage === "active";
-  const newestIdea = learn.lessons.findLast(({ kind }) => kind === "idea")?.ideaIds[0];
+  const newest = learn.lessons.at(-1);
 
-  const [selected, setSelected] = useState<string | null>(ideaId ?? newestIdea ?? null);
+  const [selected, setSelected] = useState<Selection>(ideaId !== undefined ? { ideaId } : selectionOf(newest));
   // A newly written Lesson is selected at once.
   const [lessonCount, setLessonCount] = useState(learn.lessons.length);
   if (learn.lessons.length !== lessonCount) {
     setLessonCount(learn.lessons.length);
-    if (learn.lessons.length > lessonCount && newestIdea !== undefined) setSelected(newestIdea);
+    if (learn.lessons.length > lessonCount) setSelected(selectionOf(newest));
   }
 
   const open = (idea: KeyIdea) => {
-    setSelected(idea.id);
+    setSelected({ ideaId: idea.id });
     if (ideaLessonOf(learn, idea.id) === undefined && active && !busy)
       void send({ type: "openLesson", ideaId: idea.id });
   };
@@ -59,14 +79,24 @@ export function LearnScreen({
   }, [ideaId, active, busy, learn, session.ideas, send]);
 
   const next = active ? pickNextIdea(session.ideas, learn, view.grill) : undefined;
+  const unlocked = isReviewUnlocked(learn, session.ideas);
+  const nextReview = active && unlocked ? nextReviewGroup(learn, session.ideas) : undefined;
+  const reviews = reviewLessonsOf(learn);
 
   const writing = view.busy !== null && writingCommands.includes(view.busy.command.type) ? view.busy : null;
-  const selectedIdea = session.ideas.find(({ id }) => id === selected);
-  const lesson = selected === null ? undefined : ideaLessonOf(learn, selected);
+  const selectedIdea =
+    selected !== null && "ideaId" in selected ? session.ideas.find(({ id }) => id === selected.ideaId) : undefined;
+  const lesson =
+    selected === null
+      ? undefined
+      : "ideaId" in selected
+        ? ideaLessonOf(learn, selected.ideaId)
+        : learn.lessons.find(({ number }) => number === selected.lessonNumber);
   const doneCount = session.ideas.filter((idea) => {
     const written = ideaLessonOf(learn, idea.id);
     return written !== undefined && isLessonDone(written);
   }).length;
+  const isSelected = (candidate: Selection) => JSON.stringify(candidate) === JSON.stringify(selected);
 
   return (
     <>
@@ -92,7 +122,7 @@ export function LearnScreen({
                 <li key={idea.id}>
                   <button
                     type="button"
-                    className={idea.id === selected ? "learn-idea selected" : "learn-idea"}
+                    className={isSelected({ ideaId: idea.id }) ? "learn-idea selected" : "learn-idea"}
                     title={`${state}. ${idea.description}`}
                     disabled={busy && written === undefined}
                     onClick={() => open(idea)}
@@ -119,6 +149,32 @@ export function LearnScreen({
               Next lesson →
             </button>
           )}
+          {reviews.length > 0 && (
+            <ul className="idea-progress learn-reviews">
+              {reviews.map((review, index) => (
+                <li key={review.number}>
+                  <button
+                    type="button"
+                    className={isSelected({ lessonNumber: review.number }) ? "learn-idea selected" : "learn-idea"}
+                    onClick={() => setSelected({ lessonNumber: review.number })}
+                  >
+                    {isLessonDone(review) ? "✓" : "🧩"} Review lesson {index + 1}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {nextReview !== undefined && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => void send({ type: "openReviewLesson" })}
+            >
+              Review lesson →
+            </button>
+          )}
+          {unlocked && <p className="muted">Every key idea&apos;s lesson is done.</p>}
           <p className="learn-sheets">
             {writtenReferenceSheets(learn).map(({ path, from }) => (
               <a key={path} href={learnFilePath(session.id, path)} target="_blank" rel="noreferrer">
@@ -129,6 +185,7 @@ export function LearnScreen({
         </aside>
         <section className="learn-centre">
           <ErrorBanner mode="learn" view={view} send={send} />
+          {learn.stage === "finished" && <FinishedCard view={view} learn={learn} />}
           {writing !== null ? (
             <p className="muted">⏳ {writing.message} (usually 30–70 seconds)</p>
           ) : lesson !== undefined ? (
@@ -137,7 +194,7 @@ export function LearnScreen({
               session={session}
               learn={learn}
               lesson={lesson}
-              onOpenIdea={setSelected}
+              onOpenIdea={(openedIdea) => setSelected({ ideaId: openedIdea })}
               quizLocked={busy || !active}
               send={send}
             />
@@ -147,7 +204,9 @@ export function LearnScreen({
               list to have it written.
             </p>
           ) : (
-            <p className="muted">Pick a key idea to learn, or let the app pick with Next lesson.</p>
+            learn.stage !== "finished" && (
+              <p className="muted">Pick a key idea to learn, or let the app pick with Next lesson.</p>
+            )
           )}
         </section>
         <aside className="learn-side">
@@ -168,5 +227,36 @@ export function LearnScreen({
         </aside>
       </div>
     </>
+  );
+}
+
+// Learn done: every Lesson and Review lesson, each with its saved page, the reference sheets, and on to Grill.
+function FinishedCard({ view, learn }: { view: SessionView; learn: LearnProgress }): ReactElement {
+  const { session } = view;
+  return (
+    <section className="learn-finished">
+      <h2>🎉 Learn finished</h2>
+      <p>Every lesson and review lesson is done. They stay here to revisit, with the reference sheets.</p>
+      <ul>
+        {learn.lessons.map((lesson) => (
+          <li key={lesson.number}>
+            <MathText text={lesson.content.title} />{" "}
+            <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
+              page
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="learn-sheets">
+        {writtenReferenceSheets(learn).map(({ path, title }) => (
+          <a key={path} href={learnFilePath(session.id, path)} target="_blank" rel="noreferrer">
+            {title}
+          </a>
+        ))}
+      </p>
+      <button type="button" className="primary-button" onClick={() => navigate(sessionPagePath(session.id, "grill"))}>
+        🔥 Grill me
+      </button>
+    </section>
   );
 }

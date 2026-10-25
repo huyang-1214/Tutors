@@ -39,6 +39,11 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
       ? []
       : [`<a href="${encodeURIComponent(built.fileName)}">${plain(idea.title)}</a>`];
   });
+  // A Review lesson's section names the ideas it connects.
+  const connects = (ideaIds: readonly string[] | undefined) =>
+    ideaIds === undefined
+      ? ""
+      : `<p class="connects">Connects: ${ideaIds.map((ideaId) => plain(session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)).join(", ")}</p>`;
   const sheets = writtenReferenceSheets(learn).map(
     ({ path, title }) => `<a href="../${path}">${escapeHtml(title)}</a>`,
   );
@@ -49,7 +54,7 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
     `<div class="why">${block(content.whyItMatters)}</div>`,
     ...content.sections.map(
       (section) =>
-        `<section><h2>${inline(section.heading)}</h2>${block(section.text)}${sources(section.sources)}</section>`,
+        `<section><h2>${inline(section.heading)}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
     ),
     `<section><h2>Example</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
     `<section><h2>Recap</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,

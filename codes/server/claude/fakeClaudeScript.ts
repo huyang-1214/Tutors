@@ -130,6 +130,46 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         ],
       };
     }
+    case "reviewLesson": {
+      // Pairs of neighbouring ideas, the last paired with the first, so every idea is covered and each section connects
+      // two, as the review check asks.
+      const { ideas, reviewNumber } = request.context;
+      const pairs = ideas.map((idea, index) => [idea, ideas[(index + 1) % ideas.length] ?? idea] as const);
+      const [first, second] = ideas;
+      const both = [first?.id ?? "", second?.id ?? ""];
+      return {
+        title: `Fake review lesson ${reviewNumber}`,
+        whyItMatters: "Fake Claude would say here why these ideas matter together.",
+        sections: pairs.map(([a, b]) => ({
+          heading: `How “${a.title}” and “${b.title}” fit`,
+          text: "Fake Claude would connect the two ideas here.",
+          sources: [{ file: "placeholder.pdf", page: 1 }],
+          ideaIds: [a.id, b.id],
+        })),
+        example: { text: "An example where the ideas meet would go here." },
+        recap: ["The ideas depend on each other.", "Each builds on the last."],
+        buildsOnIdeaIds: ideas.map(({ id }) => id),
+        referenceEntries: [{ label: "How they fit", text: "One line on how the ideas fit together." }],
+        quiz: [
+          {
+            question: "Which of these connects the ideas?",
+            kind: "single",
+            choices: ["The right connection", "A wrong connection", "Another wrong connection"],
+            correctIndexes: [0],
+            explanation: "Fake Claude marks “The right connection” right.",
+            ideaIds: both,
+          },
+          {
+            question: "Which of these are true together?",
+            kind: "multiple",
+            choices: ["This is true", "This is too", "This is false"],
+            correctIndexes: [0, 1],
+            explanation: "Fake Claude marks “This is true” and “This is too” true.",
+            ideaIds: both,
+          },
+        ],
+      };
+    }
     case "summarize":
       return {
         overview: request.context.finished

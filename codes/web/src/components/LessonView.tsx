@@ -54,6 +54,16 @@ export function LessonView({
           <h3>
             <MathText text={section.heading} glossary={glossary} />
           </h3>
+          {section.ideaIds !== undefined && (
+            <p className="muted lesson-connects">
+              Connects:{" "}
+              <MathText
+                text={section.ideaIds
+                  .map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)
+                  .join(", ")}
+              />
+            </p>
+          )}
           <MathText text={section.text} glossary={glossary} isBlock />
           <div className="lesson-sources">
             {section.sources.map((source, sourceIndex) => (

@@ -6,7 +6,7 @@ import { LearnRuleError, RetryWithCommandError } from "../errors";
 import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyLearnEvent, ideaToTeach, newLesson, nextLessonNumber } from "./rules";
+import { applyLearnEvent, ideaToTeach, newLesson, nextLessonNumber, reviewGroupToWrite } from "./rules";
 
 export function createLearnCommands(store: SessionStore, tutor: LearnTutor): CommandHandler<LearnCommand> {
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
@@ -87,6 +87,38 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           sessionId,
           applyLearnEvent(learn, session.ideas, { type: "quizAnswered", lessonNumber, questionIndex, chosenIndexes }),
         );
+        return;
+      }
+
+      case "openReviewLesson": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        if (learn.stage !== "active") throw new LearnRuleError("Start learning from the Briefing first.");
+        const session = await store.read(sessionId);
+        const group = reviewGroupToWrite(learn, session.ideas);
+        context.setBusy("Writing your review lesson…");
+        const lessonNumber = nextLessonNumber(learn);
+        const written = await tutor.writeReviewLesson({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: learn.sdkSessionId,
+          ideas: group.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId) as KeyIdea),
+          lessonNumber,
+          number: group.number,
+          of: group.of,
+        });
+        const lesson = newLesson(
+          learn,
+          "review",
+          group.ideaIds,
+          written.content,
+          written.quiz,
+          new Date().toISOString(),
+        );
+        const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
+        await store.write({ ...session, glossary: written.glossary });
+        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         return;
       }
 

@@ -45,6 +45,60 @@ export function ideasInLearningOrder(ideas: readonly KeyIdea[], grill: GrillProg
     .map(({ idea }) => idea);
 }
 
+// The Review lessons Learn has once every idea's Lesson is done: the ideas in Briefing order, in as few groups of at
+// most six as hold them, as even as possible, larger groups first (7 ideas → 4 + 3, 13 → 5 + 4 + 4). A single idea
+// has none: a Review lesson connects two or more.
+export function planReviewLessons(ideas: readonly KeyIdea[]): string[][] {
+  if (ideas.length < 2) return [];
+  const count = Math.ceil(ideas.length / maxReviewIdeas);
+  const smaller = Math.floor(ideas.length / count);
+  const larger = ideas.length % count;
+  const groups: string[][] = [];
+  let next = 0;
+  for (let group = 0; group < count; group++) {
+    const size = group < larger ? smaller + 1 : smaller;
+    groups.push(ideas.slice(next, next + size).map(({ id }) => id));
+    next += size;
+  }
+  return groups;
+}
+
+const maxReviewIdeas = 6;
+
+// Every idea's Lesson done now: Review lessons can be written. A Lesson written again has to be done again.
+export function isReviewUnlocked(learn: LearnProgress, ideas: readonly KeyIdea[]): boolean {
+  return ideas.every(({ id }) => {
+    const lesson = ideaLessonOf(learn, id);
+    return lesson !== undefined && isLessonDone(lesson);
+  });
+}
+
+export function reviewLessonsOf(learn: LearnProgress): Lesson[] {
+  return learn.lessons.filter(({ kind }) => kind === "review");
+}
+
+// The next planned group of ideas without a Review lesson, with its place among the planned ones (1-based), or
+// undefined once every group has one.
+export function nextReviewGroup(
+  learn: LearnProgress,
+  ideas: readonly KeyIdea[],
+): { ideaIds: string[]; number: number; of: number } | undefined {
+  const plan = planReviewLessons(ideas);
+  const written = reviewLessonsOf(learn).map(({ ideaIds }) => ideaIds.join(" "));
+  const index = plan.findIndex((group) => !written.includes(group.join(" ")));
+  const group = plan[index];
+  return group === undefined ? undefined : { ideaIds: group, number: index + 1, of: plan.length };
+}
+
+// Finished: every idea's Lesson done, and every planned Review lesson written and done. Done-ness follows the Quiz
+// answers, so a Lesson written again has to be done again.
+export function isLearnFinished(learn: LearnProgress, ideas: readonly KeyIdea[]): boolean {
+  const reviews = reviewLessonsOf(learn);
+  return (
+    isReviewUnlocked(learn, ideas) && reviews.length === planReviewLessons(ideas).length && reviews.every(isLessonDone)
+  );
+}
+
 // The next Key idea to learn: the first, in learning order, without a done Lesson. Undefined once every idea's
 // Lesson is done.
 export function pickNextIdea(

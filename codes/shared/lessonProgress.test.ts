@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideasInLearningOrder, pickNextIdea } from "./lessonProgress";
+import { ideasInLearningOrder, isReviewUnlocked, nextReviewGroup, pickNextIdea } from "./lessonProgress";
 import type { GrillProgress, KeyIdea, LearnProgress, Lesson } from "./schemas";
 
 const ideas: KeyIdea[] = [1, 2, 3, 4].map((n) => ({ id: `i${n}`, title: `Idea ${n}`, description: "", sources: [] }));
@@ -62,5 +62,43 @@ describe("pickNextIdea", () => {
   it("picks nothing once every idea's Lesson is done, whatever the answers' rightness", () => {
     const allDone = learnWith(ideas.map(({ id }) => lessonOn(id, true)));
     expect(pickNextIdea(ideas, allDone, grill)).toBeUndefined();
+  });
+});
+
+describe("the Review lessons", () => {
+  const review = (ideaIds: string[], number: number, done: boolean): Lesson => ({
+    ...lessonOn(ideaIds[0]!, done),
+    number,
+    kind: "review",
+    ideaIds,
+  });
+  const allDone = ideas.map(({ id }) => lessonOn(id, true));
+
+  it("unlock only while every idea's Lesson is done", () => {
+    expect(isReviewUnlocked(learnWith(allDone), ideas)).toBe(true);
+    expect(isReviewUnlocked(learnWith([...allDone.slice(1), lessonOn("i1", false)]), ideas)).toBe(false);
+    expect(isReviewUnlocked(learnWith(allDone.slice(1)), ideas)).toBe(false);
+  });
+
+  it("come group by group, and stop once every planned group has one", () => {
+    const many: KeyIdea[] = Array.from({ length: 7 }, (_, index) => ({
+      id: `i${index + 1}`,
+      title: "",
+      description: "",
+      sources: [],
+    }));
+
+    expect(nextReviewGroup(learnWith([]), many)).toEqual({ ideaIds: ["i1", "i2", "i3", "i4"], number: 1, of: 2 });
+    expect(nextReviewGroup(learnWith([review(["i1", "i2", "i3", "i4"], 8, false)]), many)).toEqual({
+      ideaIds: ["i5", "i6", "i7"],
+      number: 2,
+      of: 2,
+    });
+    expect(
+      nextReviewGroup(
+        learnWith([review(["i1", "i2", "i3", "i4"], 8, false), review(["i5", "i6", "i7"], 9, false)]),
+        many,
+      ),
+    ).toBeUndefined();
   });
 });

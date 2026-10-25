@@ -281,6 +281,8 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("learnAcceptBriefing"), ideaId: z.string().optional() }),
   // Writes the Lesson on a Key idea that has none: `ideaId`'s, else the next one Learn picks.
   z.object({ type: z.literal("openLesson"), ideaId: z.string().optional() }),
+  // Writes the next Review lesson, once every idea's Lesson is done.
+  z.object({ type: z.literal("openReviewLesson") }),
   // Checks one Quiz question with no Claude call; the latest answer replaces any earlier one.
   z.object({
     type: z.literal("answerQuiz"),

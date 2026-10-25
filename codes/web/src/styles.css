@@ -566,6 +566,21 @@ button {
   margin-top: 12px;
 }
 
+.learn-reviews {
+  margin-top: 16px;
+}
+
+.learn-finished {
+  padding: 16px 20px;
+  border: 1px solid var(--good);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.learn-finished h2 {
+  margin: 0 0 8px;
+}
+
 .learn-sheets {
   display: flex;
   flex-direction: column;

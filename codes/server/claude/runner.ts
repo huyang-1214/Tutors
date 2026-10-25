@@ -75,6 +75,14 @@ export const stepContextSchemas = {
     // The ideas with a Lesson written so far, which this one may build on.
     lessonsDone: z.array(z.object({ ideaId: z.string(), title: z.string() })),
   }),
+  reviewLesson: z.object({
+    lessonNumber: z.number().int().positive(),
+    // This Review lesson's place among the planned ones, and how many there are.
+    reviewNumber: z.number().int().positive(),
+    reviewCount: z.number().int().positive(),
+    // The group of ideas it connects.
+    ideas: z.array(z.object({ id: z.string(), title: z.string() })).min(2),
+  }),
 };
 
 export type ClaudeStep = keyof typeof stepContextSchemas;
