@@ -38,7 +38,7 @@ export function SummaryScreen({
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
-      <SessionTopBar session={session} subtitle={heading} />
+      <SessionTopBar session={session} subtitle={heading} send={send} />
       <div className="summary">
         <ErrorBanner view={view} send={send} />
         <h2>{heading}</h2>

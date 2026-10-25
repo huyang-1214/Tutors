@@ -162,6 +162,7 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("updateBriefing"),
     ideas: z.array(z.object({ id: z.string().optional(), title: z.string(), description: z.string() })),
   }),
+  z.object({ type: z.literal("setModel"), model: modelSchema }),
   // `term` names the term as it stands; `newTerm` and `definition` replace it.
   z.object({ type: z.literal("editGlossaryTerm"), term: z.string(), newTerm: z.string(), definition: z.string() }),
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
