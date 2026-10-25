@@ -75,10 +75,7 @@ function markGlossaryTerms(
 ): string {
   const terms = [...glossary].sort((a, b) => b.term.length - a.term.length);
   for (const { term, definition } of terms) {
-    const pattern = new RegExp(
-      `(?<![\\p{L}\\p{N}_&#${open}])${escapeRegExp(escapeHtml(term))}(?![\\p{L}\\p{N}_])`,
-      "iu",
-    );
+    const pattern = termPattern(escapeRegExp(escapeHtml(term)), /\p{Script=Han}/u.test(term));
     let marked = false;
     html = html
       .split(/(<[^>]*>)/)
@@ -95,6 +92,15 @@ function markGlossaryTerms(
       .join("");
   }
   return html;
+}
+
+// A term with Han characters in it matches anywhere, since Chinese has no spaces between words. Any other term matches
+// only as whole words: no letter, digit or `_` just before or after it, Han characters aside, so "DNA" is found in
+// "里的DNA很" but "cycle" isn't in "bicycle".
+function termPattern(term: string, han: boolean): RegExp {
+  if (han) return new RegExp(`(?<![&#${open}])${term}`, "iv");
+  const wordCharacter = String.raw`[[\p{L}\p{N}_]--\p{Script=Han}]`;
+  return new RegExp(`(?<![&#${open}]|${wordCharacter})${term}(?!${wordCharacter})`, "iv");
 }
 
 // Plain text made safe to put in HTML, in an element or an attribute.
