@@ -8,6 +8,7 @@ import type { z } from "zod";
 import {
   grillProgressSchema,
   sessionSchema,
+  type CopyPrefill,
   type DamagedFolder,
   type DocumentView,
   type GrillProgress,
@@ -18,7 +19,7 @@ import {
   type SessionDocument,
   type SessionListItem,
 } from "../../shared/schemas";
-import { sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
+import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from "../../shared/sessionName";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -36,8 +37,10 @@ export type NewSession = {
   model: Model;
   startedWith: Mode;
   documents: DroppedDocument[];
-  // A Copy: the original Session's id and the names of its Documents to keep, copied from its folder.
-  copy?: { from: string; keptFileNames: string[] };
+  // A Copy: the original Session's id, and the names of its Documents to keep, copied from its folder. Kept
+  // Documents need the original.
+  copiedFrom: string | undefined;
+  keptFileNames: string[];
 };
 
 export type SessionStore = {
@@ -52,6 +55,8 @@ export type SessionStore = {
   // Deletes a Session: hidden from the lists (restorable), or with `deleteFolder` its folder and Claude's
   // transcripts for it gone for good.
   remove(sessionId: string, options: { deleteFolder: boolean }): Promise<void>;
+  // What "⧉ Copy as new session" fills the new-Session form with, from a Session not removed.
+  copyPrefill(sessionId: string): Promise<CopyPrefill>;
   // Brings a removed Session back, or copies a Session folder in from elsewhere. Returns its id.
   restore(request: RestoreRequest): Promise<string>;
   read(sessionId: string): Promise<Session>;
@@ -280,6 +285,17 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         await rm(transcripts, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
 
+    async copyPrefill(sessionId) {
+      const session = await readLive(sessionId);
+      return {
+        copiedFrom: session.id,
+        suggestedName: suggestCopyName(session.title, await existingFolderNames()),
+        directions: session.directions,
+        model: session.model,
+        files: session.files.map(({ name, sha256 }) => ({ name, sha256 })),
+      };
+    },
+
     async restore(request) {
       if ("externalFolder" in request) return copyIn(request.externalFolder);
       const { removedAt: _removedAt, ...session } = await read(request.sessionId);
@@ -345,11 +361,14 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
 
     async create(input) {
       // Everything is checked before anything is written, so a rejected Session leaves no trace.
+      if (input.copiedFrom === undefined && input.keptFileNames.length > 0) {
+        throw new DocumentError("Kept documents need the Session they were copied from.");
+      }
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
       const folder = sessionFolder(input.name);
-      const original = input.copy === undefined ? null : await readLive(input.copy.from);
-      const kept = original === null ? [] : await keptDocuments(original, input.copy?.keptFileNames ?? []);
+      const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
+      const kept = original === null ? [] : await keptDocuments(original, input.keptFileNames);
       // Kept Documents go through Ingest like dropped ones, so the batch checks and the conversion cache apply.
       const batch = await ingest.prepare([...kept, ...input.documents]);
       const now = new Date().toISOString();
