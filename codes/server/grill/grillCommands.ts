@@ -1,13 +1,27 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
-import type { GrillCommand } from "../../shared/schemas";
+import type { GrillCommand, GrillProgress, Session } from "../../shared/schemas";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError } from "../errors";
 import type { CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
-import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint } from "./rules";
+import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint, type RoundPlan } from "./rules";
 
 export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
+  // Claude writes the planned Round, following up on the earlier ones, and Grill moves on to it.
+  async function buildRound(sessionId: string, session: Session, grill: GrillProgress, plan: RoundPlan) {
+    const built = await tutor.buildRound({
+      session,
+      sessionFolder: store.sessionFolder(sessionId),
+      sdkSessionId: grill.sdkSessionId,
+      plan,
+      earlierRounds: grill.rounds,
+    });
+    const progress = applyGrillEvent(grill, session.ideas, { type: "roundBuilt", questions: built.questions });
+    await store.write({ ...session, glossary: built.glossary });
+    await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
+  }
+
   return async (sessionId, command, context) => {
     switch (command.type) {
       case "start": {
@@ -65,10 +79,20 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         }
 
         context.setBusy("Building Round 1…");
-        const built = await tutor.buildRound({ session, sessionFolder, sdkSessionId, plan });
-        const progress = applyGrillEvent(grill, session.ideas, { type: "roundBuilt", questions: built.questions });
-        await store.write({ ...session, glossary: built.glossary });
-        await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
+        await buildRound(sessionId, session, { ...grill, sdkSessionId }, plan);
+        return;
+      }
+
+      case "nextRound": {
+        const grill = await store.readGrill(sessionId);
+        // The rules plan Round 1 at the Briefing for acceptBriefing; only that command may start it.
+        if (grill === null || grill.stage === "briefing") {
+          throw new GrillRuleError("Start Grill from the Briefing first.");
+        }
+        const session = await store.read(sessionId);
+        const plan = planNextRound(grill, session.ideas);
+        context.setBusy("Building the next round…");
+        await buildRound(sessionId, session, grill, plan);
         return;
       }
 

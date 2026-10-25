@@ -125,6 +125,30 @@ describe("planning a normal Round", () => {
       slots: slots.map(([ideaId, level]) => ({ ideaIds: [ideaId], level })),
     });
   });
+
+  it("builds the next Round after the earlier ones, numbering its Questions r<round>q<n> and keeping every standing", () => {
+    const before = activeWith([
+      ["understood", 4],
+      ["partial", 3],
+      ["missed", 1],
+    ]);
+
+    const progress = applyGrillEvent(before, idsUpTo(3), { type: "roundBuilt", questions: ["Q three", "Q two"] });
+
+    expect(progress.stage).toBe("active");
+    expect(progress.ideaProgress).toEqual(before.ideaProgress);
+    expect(progress.rounds).toEqual([
+      ...before.rounds,
+      {
+        number: 2,
+        kind: "normal",
+        questions: [
+          { id: "r2q1", text: "Q three", ideaIds: ["i3"], level: 1, hints: [], gaveUp: false },
+          { id: "r2q2", text: "Q two", ideaIds: ["i2"], level: 3, hints: [], gaveUp: false },
+        ],
+      },
+    ]);
+  });
 });
 
 // Grill in Round 1 with its one Question open, on i1 at the given Level, after the given Hints.

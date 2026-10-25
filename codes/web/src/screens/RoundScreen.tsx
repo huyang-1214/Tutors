@@ -1,4 +1,5 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import { isQuestionClosed } from "../../../shared/grillLimits";
 import { locationLabel } from "../../../shared/locations";
 import type { GrillProgress, KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
@@ -21,6 +22,11 @@ export function RoundScreen({
   const { session } = view;
   const [panelShown, setPanelShown] = useState(true);
   const round = grill.rounds.at(-1);
+  // A new Round opens at its first Question, not where the last one was scrolled to.
+  const centre = useRef<HTMLElement>(null);
+  useEffect(() => {
+    centre.current?.scrollTo({ top: 0 });
+  }, [round?.number]);
   const understood = grill.ideaProgress.filter(({ status }) => status === "understood").length;
   const understoodOfAll = `${understood}/${session.ideas.length}`;
   return (
@@ -31,7 +37,7 @@ export function RoundScreen({
         </button>
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
-        <section className="round-centre">
+        <section ref={centre} className="round-centre">
           <ErrorBanner view={view} send={send} />
           {round !== undefined && (
             <>
@@ -46,6 +52,19 @@ export function RoundScreen({
                   send={send}
                 />
               ))}
+              {round.questions.every(isQuestionClosed) && (
+                <div className="round-actions">
+                  {view.busy?.command.type === "nextRound" && <span className="muted">⏳ {view.busy.message}</span>}
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={view.busy !== null}
+                    onClick={() => send({ type: "nextRound" })}
+                  >
+                    Next round →
+                  </button>
+                </div>
+              )}
             </>
           )}
         </section>

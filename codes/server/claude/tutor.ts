@@ -1,8 +1,8 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
-import { maxHints } from "../../shared/grillLimits";
+import { countedVerdict, maxHints } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
-import type { GlossaryTerm, KeyIdea, Level, Question, Session, SourceLocation } from "../../shared/schemas";
+import type { GlossaryTerm, KeyIdea, Level, Question, Round, Session, SourceLocation } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
 import {
@@ -79,7 +79,8 @@ export type Explained = {
 export type GrillTutor = {
   brief(call: TutorCall): Promise<Briefed>;
   findSources(call: ConversationCall & { ideas: readonly KeyIdea[] }): Promise<FoundSources>;
-  buildRound(call: ConversationCall & { plan: RoundPlan }): Promise<BuiltRound>;
+  // `earlierRounds` are Grill's Rounds so far: each idea asked before is followed up from a new angle.
+  buildRound(call: ConversationCall & { plan: RoundPlan; earlierRounds: readonly Round[] }): Promise<BuiltRound>;
   grade(call: ConversationCall & { question: Question; answer: string }): Promise<Graded>;
   // The next Hint for the Question, more detailed than the ones it already has.
   hint(call: ConversationCall & { question: Question }): Promise<Hinted>;
@@ -144,7 +145,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
       return { sources: reply.ideas, sdkSessionId: conversation };
     },
 
-    async buildRound({ session, sessionFolder, sdkSessionId, plan }) {
+    async buildRound({ session, sessionFolder, sdkSessionId, plan, earlierRounds }) {
       const slots = plan.slots.map((slot, index) => ({
         number: index + 1,
         level: slot.level,
@@ -164,7 +165,10 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
           `Step: round ${plan.number}.`,
           "Write exactly one question per numbered slot, at its level.",
           "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
-          ...slots.flatMap(({ number, level, ideas }) => [`${number}. ${levelLabel(level)}`, ...ideas.map(ideaLine)]),
+          ...slots.flatMap(({ number, level, ideas }) => [
+            `${number}. ${levelLabel(level)}`,
+            ...ideas.flatMap((idea) => [ideaLine(idea), ...askedBeforeLines(idea.id, earlierRounds)]),
+          ]),
           glossaryLine(session),
           "Return the questions with their slot number and text.",
         ].join("\n"),
@@ -299,6 +303,25 @@ function directionsLine(session: Session): string {
 
 function ideaLine({ id, title, description }: KeyIdea): string {
   return `- ${id}: ${title}. ${description}`;
+}
+
+// Every closed Question on the idea so far, oldest first, with the learner's Answer and the idea's Verdict as counted.
+function askedBeforeLines(ideaId: string, rounds: readonly Round[]): string[] {
+  return rounds.flatMap(({ questions }) =>
+    questions.flatMap((question) => {
+      const verdict = question.verdicts?.find((judged) => judged.ideaId === ideaId)?.verdict;
+      if (verdict === undefined) return [];
+      const answer = question.answer === undefined ? "I don't know" : oneLine(question.answer);
+      return [
+        `Asked before on ${ideaId}: "${oneLine(question.text)}". Answer: "${answer}" (${countedVerdict(verdict, question)}).`,
+      ];
+    }),
+  );
+}
+
+// Keeps a learner's or Claude's text on its prompt line.
+function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
 }
 
 function levelLabel(level: Level): string {

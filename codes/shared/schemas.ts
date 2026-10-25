@@ -160,6 +160,7 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("answer"), questionId: z.string(), answer: z.string() }),
   z.object({ type: z.literal("hint"), questionId: z.string() }),
   z.object({ type: z.literal("giveUp"), questionId: z.string() }),
+  z.object({ type: z.literal("nextRound") }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

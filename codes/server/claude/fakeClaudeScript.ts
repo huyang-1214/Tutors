@@ -28,9 +28,10 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
       };
     case "buildRound":
       return {
+        // Later Rounds say "another" thing, standing in for a follow-up from a new angle.
         questions: request.context.slots.map(({ number, ideas }) => ({
           number,
-          text: `In a sentence, what is one thing the documents say about “${ideas.map(({ title }) => title).join("” and “")}”?`,
+          text: `In a sentence, what is ${request.context.round === 1 ? "one" : "another"} thing the documents say about “${ideas.map(({ title }) => title).join("” and “")}”?`,
         })),
       };
     case "grade": {
