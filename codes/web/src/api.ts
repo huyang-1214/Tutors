@@ -9,6 +9,7 @@ import {
   removedSessionsSchema,
   sessionsFoldersSchema,
   sessionViewSchema,
+  settingsSchema,
   type CopyPrefill,
   type DocumentCheck,
   type DocumentCheckRequest,
@@ -20,6 +21,7 @@ import {
   type SessionsFolderChange,
   type SessionsFolders,
   type SessionView,
+  type Settings,
 } from "../../shared/schemas";
 
 export class ApiError extends Error {}
@@ -52,6 +54,19 @@ export function changeSessionsFolders(change: SessionsFolderChange): Promise<Ses
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(change),
+  });
+}
+
+export function fetchSettings(): Promise<Settings> {
+  return request("/api/settings", settingsSchema);
+}
+
+// Saves the Settings; a refusal throws ApiError with the server's message.
+export function saveSettings(settings: Settings): Promise<Settings> {
+  return request("/api/settings", settingsSchema, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(settings),
   });
 }
 

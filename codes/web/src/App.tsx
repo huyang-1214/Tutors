@@ -4,6 +4,7 @@ import { useRoute } from "./router";
 import { HomePage } from "./screens/HomePage";
 import { LearnPage } from "./screens/LearnPage";
 import { SessionPage } from "./screens/SessionPage";
+import { SettingsPage } from "./screens/SettingsPage";
 import { useDarkMode } from "./useDarkMode";
 
 export function App(): ReactElement {
@@ -13,7 +14,9 @@ export function App(): ReactElement {
     <div className={dark ? "app dark" : "app"}>
       <AppNavigator />
       <main className="app-content">
-        {route.page === "home" ? (
+        {route.page === "settings" ? (
+          <SettingsPage />
+        ) : route.page === "home" ? (
           // A new key per Mode and copied Session, so the form starts over from that Session's prefill.
           <HomePage key={`${route.mode}-${route.copyFrom ?? "new"}`} mode={route.mode} copyFrom={route.copyFrom} />
         ) : route.mode === "learn" ? (

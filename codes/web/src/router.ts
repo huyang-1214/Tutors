@@ -3,10 +3,14 @@
 import { useEffect, useState } from "react";
 import type { Mode } from "../../shared/schemas";
 
-// Every page belongs to a Mode. The home's `copyFrom` names the Session its form copies ("Copy as new session"); a
-// Learn Session page's `ideaId` is the Key idea to open (`?idea=`).
+// Every page but Settings belongs to a Mode. The home's `copyFrom` names the Session its form copies ("Copy as new
+// session"); a Learn Session page's `ideaId` is the Key idea to open (`?idea=`).
 export type Route =
-  { page: "home"; mode: Mode; copyFrom?: string } | { page: "session"; mode: Mode; sessionId: string; ideaId?: string };
+  | { page: "home"; mode: Mode; copyFrom?: string }
+  | { page: "session"; mode: Mode; sessionId: string; ideaId?: string }
+  | { page: "settings"; mode: null };
+
+export const settingsPath = "/settings";
 
 export function navigate(path: string): void {
   if (path === location.pathname + location.search) return;
@@ -55,8 +59,8 @@ export function forgetSession(sessionId: string): void {
   }
 }
 
-// Where a left-bar Mode button goes: from another Mode, back to the last Session visited in this one; within the
-// Mode, or with nothing remembered, to its home.
+// Where a left-bar Mode button goes: from another Mode or Settings, back to the last Session visited in this one;
+// within the Mode, or with nothing remembered, to its home.
 export function modeButtonPath(mode: Mode, route: Route): string {
   const remembered = lastSessions.get(mode);
   if (route.mode !== mode && remembered !== undefined) return sessionPagePath(remembered, mode);
@@ -65,6 +69,7 @@ export function modeButtonPath(mode: Mode, route: Route): string {
 
 // The old Learn paths (`/learn`, `/sessions/<id>/learn`), from before Learn was the default, still open Learn.
 function parseRoute(pathname: string, search: string): Route {
+  if (/^\/settings\/?$/.test(pathname)) return { page: "settings", mode: null };
   const params = new URLSearchParams(search);
   const session = /^\/sessions\/([^/]+)(\/grill|\/learn)?\/?$/.exec(pathname);
   if (session?.[1] !== undefined) {
