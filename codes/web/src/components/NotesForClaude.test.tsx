@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Note, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import { LanguageProvider } from "../language";
 import { NotesForClaude, type NoteDraft } from "./NotesForClaude";
 
 afterEach(cleanup);
@@ -133,6 +134,45 @@ describe("Notes for Claude", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("A note.");
+  });
+
+  it("is in Chinese with 中文 selected, the editor included", async () => {
+    render(
+      <LanguageProvider initial="zh">
+        <NotesForClaude
+          session={sessionWith([note("n1", "第 7 张幻灯片写的是 0.3。"), note("n2", "多讲河流。", "i2")])}
+          busy={null}
+          send={async () => null}
+          draft={{ text: "" }}
+          onDraft={() => {}}
+          firstIdeaId="i1"
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("heading", { name: "给 Claude 的备注" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "＋ 添加" })).toBeTruthy();
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual(["第 7 张幻灯片写的是 0.3。所有课✎🗑", "多讲河流。仅限：Rain✎🗑"]);
+    expect(screen.getAllByTitle("编辑这条备注")).toHaveLength(2);
+    expect(screen.getAllByTitle("删除这条备注")).toHaveLength(2);
+    expect(screen.getByRole("textbox", { name: "给 Claude 的备注" })).toBeTruthy();
+    const options = [...(screen.getByRole("combobox", { name: /^适用于/ }) as HTMLSelectElement).options].map(
+      ({ textContent }) => textContent,
+    );
+    expect(options).toEqual(["所有课", "仅限：Evaporation", "仅限：Rain"]);
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+  });
+
+  it("says in Chinese that there are no notes yet", () => {
+    render(
+      <LanguageProvider initial="zh">
+        <NotesForClaude session={sessionWith([])} busy={null} send={async () => null} draft={null} onDraft={() => {}} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("还没有备注。")).toBeTruthy();
   });
 
   it("can't save, edit or delete while Claude is busy", () => {
