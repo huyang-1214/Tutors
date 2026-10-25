@@ -40,7 +40,8 @@ export function readSavedSessionsFolders(
   return { folders, currentFolder: listed ?? folders[0]!, settings };
 }
 
-// The settings object, or an empty one when the file is missing or isn't valid settings.
+// The settings object, or an empty one when the file is missing or isn't a JSON object. A known setting that doesn't
+// fit is dropped alone, so the defaults stand in for it and every other key is kept.
 function readSettings(settingsFile: string): Settings {
   let text: string;
   try {
@@ -49,12 +50,25 @@ function readSettings(settingsFile: string): Settings {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     throw error;
   }
+  let json: unknown;
   try {
-    return settingsSchema.parse(JSON.parse(text));
+    json = JSON.parse(text);
   } catch (error) {
-    console.error(`${settingsFile} isn't valid settings, so the default Sessions folder opens:`, error);
+    console.error(`${settingsFile} isn't JSON, so the default Sessions folder opens:`, error);
     return {};
   }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    console.error(`${settingsFile} isn't a JSON object, so the default Sessions folder opens.`);
+    return {};
+  }
+  const settings: Record<string, unknown> = { ...json };
+  for (const [key, schema] of Object.entries(settingsSchema.shape)) {
+    if (!schema.safeParse(settings[key]).success) {
+      console.error(`${settingsFile} has an unusable ${key}, so its default is used.`);
+      delete settings[key];
+    }
+  }
+  return settingsSchema.parse(settings);
 }
 
 // Windows compares folder paths without case.

@@ -296,6 +296,43 @@ describe("closing and reopening the app", () => {
     expect((await readHome(app)).sessions.map(({ id }: { id: string }) => id)).toEqual(["Water cycle"]);
   });
 
+  it("falls back on a saved list that isn't a list, keeping the other settings when it next saves", async () => {
+    harness = await createTestApp();
+    const home = harness.folders.sessionsFolder;
+    const study = otherPlace();
+    writeFileSync(harness.folders.settingsFile, JSON.stringify({ sessionsFolders: study, theme: "dark" }));
+
+    harness.restart();
+
+    expect((await readHome(harness)).sessionsFolders).toEqual({ folders: [home], currentFolder: home });
+    await changeFolders(harness, { type: "add", folder: study });
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
+      sessionsFolders: [home, study],
+      currentSessionsFolder: study,
+      theme: "dark",
+    });
+  });
+
+  it("falls back on a saved open folder that isn't a path, keeping the list and the other settings", async () => {
+    harness = await createTestApp();
+    const home = harness.folders.sessionsFolder;
+    const study = otherPlace();
+    writeFileSync(
+      harness.folders.settingsFile,
+      JSON.stringify({ sessionsFolders: [study, home], currentSessionsFolder: 42, theme: "dark" }),
+    );
+
+    harness.restart();
+
+    expect((await readHome(harness)).sessionsFolders).toEqual({ folders: [study, home], currentFolder: study });
+    await changeFolders(harness, { type: "select", folder: home });
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
+      sessionsFolders: [study, home],
+      currentSessionsFolder: home,
+      theme: "dark",
+    });
+  });
+
   it("opens the first listed folder when the saved open folder isn't listed", async () => {
     harness = await createTestApp();
     const study = otherPlace();
