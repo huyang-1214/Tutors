@@ -13,6 +13,7 @@ function briefRequest(overrides: Partial<ClaudeRequest> = {}): ClaudeRequest {
     sessionFolder: "C:\\sessions\\Water",
     model: "claude-opus-5-5",
     instructions: "# Learn & Grill",
+    effort: "high",
     ...overrides,
   } as ClaudeRequest;
 }
@@ -73,6 +74,7 @@ describe("scripted ClaudeRunner", () => {
       model: "claude-sonnet-5-5",
       sdkSessionId: "scripted-conversation-4",
       instructions: "# Learn & Grill",
+      effort: "high",
     });
 
     expect(reply).toEqual({ sdkSessionId: "scripted-conversation-4" });

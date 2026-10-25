@@ -34,6 +34,7 @@ function baseOptions(request: RequestBase): Options {
   return {
     cwd: request.sessionFolder,
     model: request.model,
+    effort: request.effort,
     ...(request.sdkSessionId === undefined ? {} : { resume: request.sdkSessionId }),
     settingSources: ["user"],
     skills: skillsByMode[request.mode],

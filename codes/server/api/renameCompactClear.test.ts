@@ -95,6 +95,7 @@ describe("compacting Grill's Claude conversation", () => {
         model: "claude-opus-5-5",
         sdkSessionId: "scripted-conversation-1",
         instructions: expect.stringMatching(/^# Learn & Grill\n\nYou are the examiner/),
+        effort: "high",
         // Start over (ticket 16) cancels a running Compact through it.
         signal: expect.any(AbortSignal),
       },

@@ -2,14 +2,18 @@
 // locations, run the step's checks, and retry once with the rejection appended before giving up.
 import type { z } from "zod";
 import type { GlossaryTerm } from "../../shared/schemas";
-import type { ClaudeRequest, ClaudeRunner, ClaudeStep, RequestBase, StepContext } from "./runner";
+import type { ClaudeRequest, ClaudeRunner, ClaudeStep, EffortLevel, RequestBase, StepContext } from "./runner";
 
 export class ClaudeReplyError extends Error {}
+
+// Every call the app makes, on any model: what Opus 5.5 ran at before the app set it, now independent of the learner's
+// Claude Code /effort choice.
+export const claudeEffort: EffortLevel = "high";
 
 // A check returns the problem with a reply, or null when it's fine.
 export type ReplyCheck<R> = (reply: R) => string | null;
 
-export type StepCall<S extends ClaudeStep, R> = RequestBase & {
+export type StepCall<S extends ClaudeStep, R> = Omit<RequestBase, "effort"> & {
   step: S;
   context: StepContext<S>;
   prompt: string;
@@ -36,7 +40,7 @@ export async function callStep<S extends ClaudeStep, R>(
       : call.prompt;
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
-    const result = await runner.run({ ...request, prompt, sdkSessionId } as ClaudeRequest);
+    const result = await runner.run({ ...request, prompt, sdkSessionId, effort: claudeEffort } as ClaudeRequest);
     // A cancelled call's reply is never used, nor retried.
     call.signal?.throwIfAborted();
     sdkSessionId = result.sdkSessionId;

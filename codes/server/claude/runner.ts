@@ -82,8 +82,12 @@ export type RequestBase = {
   sdkSessionId?: string;
   // The Mode's instruction file, appended to the system prompt.
   instructions: string;
+  // How hard Claude thinks. Always set, so the learner's own Claude Code effort setting never applies.
+  effort: EffortLevel;
   signal?: AbortSignal;
 };
+
+export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 
 export type StepRequest<S extends ClaudeStep> = RequestBase & {
   step: S;

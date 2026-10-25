@@ -28,6 +28,8 @@ describe("SDK ClaudeRunner (live)", () => {
       sessionFolder,
       model: "claude-sonnet-5-5",
       instructions: "You read documents in docs/ and reply with the JSON each message asks for.",
+      // Resuming is what this checks; low effort keeps it quick.
+      effort: "low",
     } satisfies Partial<ClaudeRequest>;
 
     const first = await runner.run({

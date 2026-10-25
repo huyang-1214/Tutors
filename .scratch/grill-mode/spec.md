@@ -238,6 +238,11 @@ Learn mode is a later spec; this spec delivers a complete, everyday-usable Grill
 - "↺ Start over" stays enabled while Claude is busy, like a Cancel button: story 95 needs it to cancel Grill's work in progress.
 - While Learn is hidden, the Start over dialog's Kept line drops the guide's ", and everything in Learn".
 
+### Models and effort (added after the build, 2026-10-25)
+
+- The model list is Opus 5.5 (still the default), Sonnet 5.5 and Fable 5.1, beyond the guide's two. Fable 5.1 costs more than twice Opus 5.5 per token, so it is never the default.
+- Every Claude call, Compact included, runs at `high` effort, set by the app. Without it the SDK applied the learner's own Claude Code `/effort` setting (loaded with the user settings for the skills), so a Session's depth changed with whatever was last chosen in Claude Code; Opus 5.5's own default is `medium`. Story 18's trade of depth for speed stays with the model choice.
+
 ## Testing Decisions
 
 - A good test drives behaviour through a public seam and asserts on what a learner or caller would observe (responses, views, files written, requests sent to the Claude seam), never on internal structure. Expected values come from the guide or literals, never recomputed the way the code computes them.

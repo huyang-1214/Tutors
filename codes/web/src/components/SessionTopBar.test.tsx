@@ -42,7 +42,11 @@ describe("the model select", () => {
     const { sent, settle, send } = heldSend();
     const { rerender } = render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
     expect(modelSelect().value).toBe("claude-opus-5-5");
-    expect([...modelSelect().options].map((option) => option.textContent)).toEqual(["Opus 5.5", "Sonnet 5.5"]);
+    expect([...modelSelect().options].map((option) => option.textContent)).toEqual([
+      "Opus 5.5",
+      "Sonnet 5.5",
+      "Fable 5.1",
+    ]);
 
     await userEvent.setup().selectOptions(modelSelect(), "Sonnet 5.5");
 
@@ -121,7 +125,7 @@ describe("the top bar", () => {
       </SessionTopBar>,
     );
     const actions = [...document.querySelectorAll(".top-bar-actions > *")].map((element) => element.textContent);
-    expect(actions.slice(0, 3)).toEqual(["↺ Start over", "⧉ Copy as new session", "Opus 5.5Sonnet 5.5"]);
+    expect(actions.slice(0, 3)).toEqual(["↺ Start over", "⧉ Copy as new session", "Opus 5.5Sonnet 5.5Fable 5.1"]);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
 

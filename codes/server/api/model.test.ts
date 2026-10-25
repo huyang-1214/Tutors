@@ -92,6 +92,17 @@ describe("switching the model", () => {
     expect(second?.model).toBe("claude-sonnet-5-5");
   });
 
+  it("offers Claude Fable 5.1, used from the next Claude call", async () => {
+    harness = await createTestApp();
+    const id = await atBriefing(harness);
+
+    const response = await sendCommand(harness, id, { type: "setModel", model: "claude-fable-5-1" });
+    expect(response.status).toBe(200);
+    await sendCommand(harness, id, { type: "acceptBriefing" });
+
+    expect(harness.runner.requestsFor("buildRound")[0]?.model).toBe("claude-fable-5-1");
+  });
+
   it("refuses a model the app doesn't offer", async () => {
     harness = await createTestApp();
     const id = await atBriefing(harness);
@@ -101,5 +112,22 @@ describe("switching the model", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid request." });
     expect((await readView(harness, id)).session.model).toBe("claude-opus-5-5");
+  });
+});
+
+describe("effort", () => {
+  // The app sets it on every call, so the learner's own Claude Code /effort choice never leaks into a Session.
+  it("asks every Claude step and Compact for high effort, on any model", async () => {
+    harness = await createTestApp();
+    const id = await atBriefing(harness);
+    await sendCommand(harness, id, { type: "setModel", model: "claude-sonnet-5-5" });
+    await sendCommand(harness, id, { type: "acceptBriefing" });
+    await sendCommand(harness, id, { type: "compact" });
+
+    expect(harness.runner.requests.map(({ step, effort }) => ({ step, effort }))).toEqual([
+      { step: "brief", effort: "high" },
+      { step: "buildRound", effort: "high" },
+    ]);
+    expect(harness.runner.compactRequests.map(({ effort }) => effort)).toEqual(["high"]);
   });
 });

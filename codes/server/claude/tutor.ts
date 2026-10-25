@@ -33,7 +33,7 @@ import {
   type SummarizeReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
-import { callStep, mergeGlossary } from "./stepCaller";
+import { callStep, claudeEffort, mergeGlossary } from "./stepCaller";
 
 export type TutorCall = {
   session: Session;
@@ -449,6 +449,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         model: session.model,
         sdkSessionId,
         instructions: grillInstructions,
+        effort: claudeEffort,
         signal,
       });
     },

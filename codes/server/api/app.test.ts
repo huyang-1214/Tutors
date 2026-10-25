@@ -36,6 +36,7 @@ describe("test harness", () => {
       sessionFolder: harness.folders.sessionsFolder,
       model: "claude-opus-5-5",
       instructions: "",
+      effort: "high",
     } satisfies ClaudeRequest;
 
     const fake = await harness.runner.run(brief);

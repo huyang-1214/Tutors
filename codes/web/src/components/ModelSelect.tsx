@@ -2,7 +2,11 @@
 import type { ReactElement } from "react";
 import { modelSchema, type Model } from "../../../shared/schemas";
 
-const modelLabels: Record<Model, string> = { "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5" };
+const modelLabels: Record<Model, string> = {
+  "claude-opus-5-5": "Opus 5.5",
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-fable-5-1": "Fable 5.1",
+};
 
 export function ModelSelect({
   value,
