@@ -14,6 +14,19 @@ export function isLessonDone(lesson: Lesson): boolean {
   return lesson.quiz.every((question) => question.chosenIndexes !== undefined);
 }
 
+// Learn's printable reference sheets, by their path in `learn/`. Each exists once a Lesson of its kind does: "Key ideas
+// at a glance" from idea Lessons, "How it all fits together" from Review lessons.
+export const referenceSheets = [
+  { path: "reference/key-ideas.html", title: "Key ideas at a glance", from: "idea" },
+  { path: "reference/how-it-all-fits.html", title: "How it all fits together", from: "review" },
+] as const;
+
+export type ReferenceSheet = (typeof referenceSheets)[number];
+
+export function writtenReferenceSheets(learn: LearnProgress): ReferenceSheet[] {
+  return referenceSheets.filter(({ from }) => learn.lessons.some(({ kind }) => kind === from));
+}
+
 // The Lesson on one Key idea, if it has been written.
 export function ideaLessonOf(learn: LearnProgress, ideaId: string): Lesson | undefined {
   return learn.lessons.find((lesson) => lesson.kind === "idea" && lesson.ideaIds[0] === ideaId);

@@ -133,6 +133,25 @@ describe("saved Lesson pages", () => {
   });
 });
 
+describe("the Key ideas sheet", () => {
+  it("isn't there before the first Lesson, then is served like the Lesson pages", async () => {
+    harness = await createTestApp();
+    harness.setReply("brief", () => briefReply);
+    harness.setReply("lesson", () => lessonReply);
+    await postSession(harness, { name: "Water cycle", files: [water, notes], startWith: "learn" });
+    await harness.whenIdle("Water cycle");
+
+    expect((await get(harness, "learn/reference/key-ideas.html")).status).toBe(404);
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const sheet = await get(harness, "learn/reference/key-ideas.html");
+    expect(sheet.status).toBe(200);
+    expect(sheet.headers.get("content-security-policy")).toBe(csp);
+    expect(await sheet.text()).toContain('<a href="../lessons/0001-why-water-rises.html">Idea 1</a>');
+  });
+});
+
 describe("Documents linked from saved pages", () => {
   it("are served as PDF or plain text, never sniffed into anything else", async () => {
     harness = await createTestApp();

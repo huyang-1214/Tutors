@@ -33,7 +33,8 @@ body {
     serif;
 }
 
-.lesson {
+.lesson,
+.sheet {
   max-width: 42rem;
   margin: 0 auto;
   padding: 3rem 1.25rem 4rem;
@@ -98,6 +99,30 @@ summary {
   cursor: pointer;
 }
 
+/* A reference sheet: each Lesson's entries, the label above its line. */
+dl {
+  margin: 0.5rem 0 0;
+}
+
+dt {
+  margin-top: 0.6rem;
+  font-weight: bold;
+}
+
+dd {
+  margin: 0.1rem 0 0;
+}
+
+.sheet section {
+  break-inside: avoid;
+}
+
+.sheets {
+  margin-top: 2.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 footer {
   margin-top: 3rem;
   padding-top: 1rem;
@@ -142,7 +167,8 @@ footer {
     --muted: #444;
   }
 
-  .lesson {
+  .lesson,
+  .sheet {
     max-width: none;
     padding: 0;
   }

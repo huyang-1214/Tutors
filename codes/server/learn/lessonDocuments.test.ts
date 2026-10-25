@@ -150,14 +150,82 @@ describe("a citation on a saved page", () => {
 });
 
 describe("Learn's saved files", () => {
-  it("are a page per Lesson and the shared stylesheet", () => {
+  it("are a page per Lesson, the Key ideas sheet once there is an idea Lesson, and the shared stylesheet", () => {
     const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2")]));
 
     expect([...files.keys()]).toEqual([
       "assets/lesson.css",
       "lessons/0001-lesson-i1.html",
       "lessons/0002-lesson-i2.html",
+      "reference/key-ideas.html",
     ]);
     expect(files.get("assets/lesson.css")).toContain(".glossary-term:hover .glossary-tip");
+  });
+
+  it("are only the stylesheet before any Lesson", () => {
+    expect([...renderLearnFiles(session, learnWith([])).keys()]).toEqual(["assets/lesson.css"]);
+  });
+
+  it("add How it all fits together once there is a Review lesson", () => {
+    const review: Lesson = { ...lesson(3, "i1"), kind: "review", ideaIds: ["i1", "i2"], fileName: "0003-review.html" };
+
+    const files = renderLearnFiles(session, learnWith([lesson(1, "i1"), lesson(2, "i2"), review]));
+
+    expect([...files.keys()]).toContain("reference/how-it-all-fits.html");
+  });
+});
+
+describe("the reference sheets", () => {
+  const withEntries = (number: number, ideaId: string, entries: { label: string; text: string }[]) =>
+    lesson(number, ideaId, { referenceEntries: entries });
+  const learn = learnWith([
+    // Written second-idea first: the sheet still follows Briefing order.
+    withEntries(1, "i2", [{ label: "Cloud", text: "Droplets of water in the sky." }]),
+    withEntries(2, "i1", [
+      { label: "Rate", text: "$R = V / t$" },
+      { label: "vapour", text: "Water as a gas." },
+    ]),
+  ]);
+  const files = renderLearnFiles(session, learn);
+
+  it("put each idea's entries under a link to its Lesson, in Briefing order, ready to print", () => {
+    const sheet = files.get("reference/key-ideas.html") ?? "";
+
+    expect(sheet).toContain("<title>Key ideas at a glance · Water &lt;cycle&gt; &amp; rain</title>");
+    expect(sheet).toContain('<link rel="stylesheet" href="../assets/lesson.css">');
+    expect(sheet).toContain('<main class="sheet">');
+    expect(sheet.indexOf("Evaporation")).toBeLessThan(sheet.indexOf("Clouds"));
+    expect(sheet).toContain('<h2><a href="../lessons/0002-lesson-i1.html">Evaporation</a></h2><dl><dt>Rate</dt>');
+    expect(sheet).toContain('<math xmlns="http://www.w3.org/1998/Math/MathML">');
+    expect(sheet).not.toMatch(/<script|\son\w+=/i);
+  });
+
+  it("are linked from every Lesson page", () => {
+    expect(files.get("lessons/0001-lesson-i2.html")).toContain(
+      '<p class="sheets">Reference: <a href="../reference/key-ideas.html">Key ideas at a glance</a></p>',
+    );
+  });
+
+  it("put each Review lesson's entries under a link to it, for How it all fits together", () => {
+    const review: Lesson = {
+      ...withEntries(3, "i1", [{ label: "Sun and clouds", text: "Evaporation feeds the clouds." }]),
+      kind: "review",
+      ideaIds: ["i1", "i2"],
+      fileName: "0003-review.html",
+      content: {
+        ...lesson(3, "i1").content,
+        title: "Up and back down",
+        referenceEntries: [{ label: "Sun and clouds", text: "Evaporation feeds the clouds." }],
+      },
+    };
+
+    const sheet = renderLearnFiles(session, learnWith([...learn.lessons, review])).get(
+      "reference/how-it-all-fits.html",
+    );
+
+    expect(sheet).toContain("<h1>How it all fits together</h1>");
+    expect(sheet).toContain(
+      '<h2><a href="../lessons/0003-review.html">Review lesson 1: Up and back down</a></h2><dl><dt>Sun and clouds</dt>',
+    );
   });
 });

@@ -1,11 +1,11 @@
 // Learn's saved files, rendered from the Session and Learn progress (pure): a standalone page per Lesson in
-// `learn/lessons/`, all sharing `learn/assets/lesson.css`. They hold no script, show maths as MathML so they need
-// nothing else to open offline, and link their citations to the Document copies by relative paths, which work both
-// through the app's routes and from disk.
+// `learn/lessons/` and the printable reference sheets in `learn/reference/`, all sharing `learn/assets/lesson.css`.
+// They hold no script, show maths as MathML so they need nothing else to open offline, and link their citations to
+// the Document copies by relative paths, which work both through the app's routes and from disk.
 import { readFileSync } from "node:fs";
 import { readAsItIs } from "../../shared/fileTypes";
 import { escapeHtml, renderMarkup } from "../../shared/lessonMarkup";
-import { ideaLessonOf } from "../../shared/lessonProgress";
+import { ideaLessonOf, writtenReferenceSheets, type ReferenceSheet } from "../../shared/lessonProgress";
 import { locationLabel } from "../../shared/locations";
 import type { LearnProgress, Lesson, Session, SourceLocation } from "../../shared/schemas";
 
@@ -18,6 +18,7 @@ const lessonCss = readFileSync(new URL("./lesson.css", import.meta.url), "utf8")
 export function renderLearnFiles(session: Session, learn: LearnProgress): LearnFiles {
   const files: LearnFiles = new Map([[lessonCssPath, lessonCss]]);
   for (const lesson of learn.lessons) files.set(`lessons/${lesson.fileName}`, renderLessonPage(session, learn, lesson));
+  for (const sheet of writtenReferenceSheets(learn)) files.set(sheet.path, renderReferenceSheet(session, learn, sheet));
   return files;
 }
 
@@ -25,9 +26,7 @@ export function renderLearnFiles(session: Session, learn: LearnProgress): LearnF
 // a recap, and its Quiz with each answer folded away under "Show answer" (the page runs no script to check one).
 export function renderLessonPage(session: Session, learn: LearnProgress, lesson: Lesson): string {
   const { content } = lesson;
-  const block = (text: string) => renderMarkup(text, session.glossary, { block: true, maths: "mathml" });
-  const inline = (text: string) => renderMarkup(text, session.glossary, { maths: "mathml" });
-  const plain = (text: string) => renderMarkup(text, [], { maths: "mathml" });
+  const { block, inline, plain } = renderers(session);
   const sources = (locations: readonly SourceLocation[]) =>
     locations.length === 0
       ? ""
@@ -40,6 +39,9 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
       ? []
       : [`<a href="${encodeURIComponent(built.fileName)}">${plain(idea.title)}</a>`];
   });
+  const sheets = writtenReferenceSheets(learn).map(
+    ({ path, title }) => `<a href="../${path}">${escapeHtml(title)}</a>`,
+  );
 
   const body = [
     buildsOn.length === 0 ? "" : `<p class="builds-on">Builds on: ${buildsOn.join(" · ")}</p>`,
@@ -61,24 +63,74 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
           `${block(question.explanation)}</details></li>`,
       )
       .join("")}</ol></section>`,
+    sheets.length === 0 ? "" : `<p class="sheets">Reference: ${sheets.join(" · ")}</p>`,
     `<footer>${escapeHtml(session.title)} · Lesson ${lesson.number} · Learn &amp; Grill</footer>`,
   ].join("\n");
 
+  return page(`${escapeHtml(content.title)} · ${escapeHtml(session.title)}`, "lesson", body);
+}
+
+// A printable sheet built from the Lessons' reference entries, each group headed by a link to its Lesson: the idea
+// Lessons in Briefing order ("Key ideas at a glance"), or the Review lessons in the order written ("How it all fits
+// together").
+export function renderReferenceSheet(session: Session, learn: LearnProgress, sheet: ReferenceSheet): string {
+  const { inline, plain } = renderers(session);
+  const lessons =
+    sheet.from === "idea"
+      ? session.ideas.flatMap(({ id }) => {
+          const lesson = ideaLessonOf(learn, id);
+          return lesson === undefined ? [] : [lesson];
+        })
+      : learn.lessons.filter(({ kind }) => kind === "review");
+  const headingOf = (lesson: Lesson, index: number) =>
+    sheet.from === "idea"
+      ? plain(session.ideas.find(({ id }) => id === lesson.ideaIds[0])?.title ?? lesson.content.title)
+      : `Review lesson ${index + 1}: ${plain(lesson.content.title)}`;
+
+  const body = [
+    `<h1>${escapeHtml(sheet.title)}</h1>`,
+    ...lessons.map(
+      (lesson, index) =>
+        `<section><h2><a href="../lessons/${encodeURIComponent(lesson.fileName)}">${headingOf(lesson, index)}</a></h2>` +
+        (lesson.content.referenceEntries.length === 0
+          ? ""
+          : `<dl>${lesson.content.referenceEntries
+              .map(({ label, text }) => `<dt>${inline(label)}</dt><dd>${inline(text)}</dd>`)
+              .join("")}</dl>`) +
+        "</section>",
+    ),
+    `<footer>${escapeHtml(session.title)} · Learn &amp; Grill</footer>`,
+  ].join("\n");
+
+  return page(`${escapeHtml(sheet.title)} · ${escapeHtml(session.title)}`, "sheet", body);
+}
+
+// The page around a body: one folder below `learn/`, so its stylesheet is `../assets/lesson.css`.
+function page(title: string, kind: "lesson" | "sheet", body: string): string {
   return [
     "<!doctype html>",
     '<html lang="en">',
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(content.title)} · ${escapeHtml(session.title)}</title>`,
+    `<title>${title}</title>`,
     `<link rel="stylesheet" href="../${lessonCssPath}">`,
     "</head>",
-    '<body><main class="lesson">',
+    `<body><main class="${kind}">`,
     body,
     "</main></body>",
     "</html>",
     "",
   ].join("\n");
+}
+
+// Claude text for a saved page: as a block or inline, with the glossary's tooltips, or plain (a link's text).
+function renderers(session: Session) {
+  return {
+    block: (text: string) => renderMarkup(text, session.glossary, { block: true, maths: "mathml" }),
+    inline: (text: string) => renderMarkup(text, session.glossary, { maths: "mathml" }),
+    plain: (text: string) => renderMarkup(text, [], { maths: "mathml" }),
+  };
 }
 
 // A citation as a link to the Document, relative to `learn/lessons/`: its PDF (the copy, or a Word or PowerPoint

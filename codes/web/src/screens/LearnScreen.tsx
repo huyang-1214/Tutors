@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf } from "../../../shared/grillLimits";
-import { ideaLessonOf, isLessonDone, pickNextIdea } from "../../../shared/lessonProgress";
+import { ideaLessonOf, isLessonDone, pickNextIdea, writtenReferenceSheets } from "../../../shared/lessonProgress";
 import { statusIcons } from "../../../shared/levels";
 import type { KeyIdea, LearnProgress, SessionCommand, SessionView } from "../../../shared/schemas";
+import { learnFilePath } from "../api";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { LessonView } from "../components/LessonView";
@@ -118,6 +119,13 @@ export function LearnScreen({
               Next lesson →
             </button>
           )}
+          <p className="learn-sheets">
+            {writtenReferenceSheets(learn).map(({ path, from }) => (
+              <a key={path} href={learnFilePath(session.id, path)} target="_blank" rel="noreferrer">
+                {from === "idea" ? "📄 Reference sheet" : "🧩 How it all fits together"}
+              </a>
+            ))}
+          </p>
         </aside>
         <section className="learn-centre">
           <ErrorBanner mode="learn" view={view} send={send} />

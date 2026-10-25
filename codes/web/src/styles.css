@@ -566,6 +566,13 @@ button {
   margin-top: 12px;
 }
 
+.learn-sheets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 16px 0 0;
+}
+
 .lesson-done-tag {
   color: var(--muted);
   font-size: 0.85em;

@@ -116,7 +116,6 @@ const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
 const learnFolder = "learn";
 const learnFile = join(learnFolder, "learn.json");
-const lessonsFolder = join(learnFolder, "lessons");
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents.
@@ -174,7 +173,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   };
 
   // Learn's saved pages, rendered afresh from the records, so a glossary edit or a rewritten Lesson reaches them. A
-  // page no Lesson has any more is removed.
+  // page no Lesson or sheet has any more is removed.
   const writeLearnFiles = async (folder: string, session: Session, learn: LearnProgress): Promise<void> => {
     const files = renderLearnFiles(session, learn);
     for (const [path, content] of files) {
@@ -182,9 +181,12 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       await mkdir(dirname(target), { recursive: true });
       await writeTextAtomically(target, content);
     }
-    const pages = (await orNullIfMissing(readdir(join(folder, lessonsFolder)))) ?? [];
-    for (const page of pages) {
-      if (!files.has(`lessons/${page}`)) await rm(join(folder, lessonsFolder, page), { force: true });
+    for (const pagesFolder of ["lessons", "reference"]) {
+      const pages = (await orNullIfMissing(readdir(join(folder, learnFolder, pagesFolder)))) ?? [];
+      for (const page of pages) {
+        if (!files.has(`${pagesFolder}/${page}`))
+          await rm(join(folder, learnFolder, pagesFolder, page), { force: true });
+      }
     }
   };
 
