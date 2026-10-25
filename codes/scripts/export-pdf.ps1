@@ -43,10 +43,12 @@ function Export-Word([string]$from, [string]$to) {
 }
 
 # PowerPoint is single-instance: it may already hold the learner's own decks, so it quits only if none were open.
-# Hidden slides are shown in memory, so page N of the PDF is slide N.
+# Hidden slides are shown in memory, so page N of the PDF is slide N. The macro setting is put back afterwards, so
+# a PowerPoint the learner already had open is left as it was.
 function Export-PowerPoint([string]$from, [string]$to) {
   $powerPoint = New-Object -ComObject PowerPoint.Application
   $openBefore = $powerPoint.Presentations.Count
+  $securityBefore = $powerPoint.AutomationSecurity
   $presentation = $null
   try {
     $powerPoint.AutomationSecurity = 3                       # msoAutomationSecurityForceDisable: no macros
@@ -59,6 +61,7 @@ function Export-PowerPoint([string]$from, [string]$to) {
   } finally {
     if ($null -ne $presentation) { $presentation.Close() }
     Release-Com $presentation
+    $powerPoint.AutomationSecurity = $securityBefore
     if ($openBefore -eq 0) { $powerPoint.Quit() }
     Release-Com $powerPoint
   }
