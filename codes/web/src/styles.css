@@ -227,7 +227,7 @@ button {
   margin-top: 12px;
 }
 
-.form-footer select {
+.model-select {
   padding: 6px;
   font: inherit;
   color: var(--text);
