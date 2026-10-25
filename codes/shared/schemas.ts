@@ -273,10 +273,12 @@ export const homeDataSchema = z.object({
 });
 export type HomeData = z.infer<typeof homeDataSchema>;
 
-// The dropped files the new-Session form asks about before Start, by name and content hash.
-export const documentCheckRequestSchema = z.object({
-  files: z.array(z.object({ name: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/) })),
-});
+// A file named with its content hash: what the new-Session form knows of a dropped or kept Document before Start.
+export const documentRefSchema = z.object({ name: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/) });
+export type DocumentRef = z.infer<typeof documentRefSchema>;
+
+// The dropped files the new-Session form asks about before Start.
+export const documentCheckRequestSchema = z.object({ files: z.array(documentRefSchema) });
 export type DocumentCheckRequest = z.infer<typeof documentCheckRequestSchema>;
 
 // Per dropped file: read as it is (`none`), already in the conversion cache, or still to convert; and any problem
@@ -319,6 +321,6 @@ export const copyPrefillSchema = z.object({
   suggestedName: z.string(),
   directions: z.string(),
   model: modelSchema,
-  files: z.array(z.object({ name: z.string(), sha256: z.string() })),
+  files: z.array(documentRefSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

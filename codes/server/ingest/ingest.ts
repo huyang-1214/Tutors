@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { documentTypeOf, isConverted, unsupportedTypeProblem } from "../../shared/fileTypes";
-import type { DocumentCheck, DocumentType, SessionDocument } from "../../shared/schemas";
+import type { DocumentCheck, DocumentRef, DocumentType, SessionDocument } from "../../shared/schemas";
 import { isWindowsReservedName } from "../../shared/sessionName";
 import { DocumentError } from "../errors";
 import { createConversionCache, type CachedConversion } from "./conversionCache";
@@ -23,7 +23,7 @@ export type IngestedBatch = {
 
 export type Ingest = {
   // Per file, whether it is read as it is, already converted (by content, under any name) or still to convert.
-  check(files: { name: string; sha256: string }[]): Promise<DocumentCheck[]>;
+  check(files: DocumentRef[]): Promise<DocumentCheck[]>;
   // Checks the whole batch, then converts what the cache doesn't hold yet. Nothing in a Session is written.
   prepare(dropped: DroppedDocument[]): Promise<IngestedBatch>;
 };

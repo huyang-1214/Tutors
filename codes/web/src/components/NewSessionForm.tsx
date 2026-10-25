@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
-import type { CopyPrefill, DocumentCheck, HomeData, Model } from "../../../shared/schemas";
+import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import { ApiError, checkDocuments, createSession } from "../api";
 import { navigate } from "../router";
@@ -195,7 +195,7 @@ export function NewSessionForm({
 
 // Asks the server about hashed files that need converting (only those can be in the cache already, or have a problem
 // the server knows of), and gives the change its answer makes to the form's files.
-async function checkFiles(toCheck: { key: number; name: string; sha256: string }[]): Promise<(drops: Drops) => Drops> {
+async function checkFiles(toCheck: (DocumentRef & { key: number })[]): Promise<(drops: Drops) => Drops> {
   if (toCheck.length === 0) return (drops) => drops;
   const checked = await checkDocuments(toCheck.map(({ name, sha256 }) => ({ name, sha256 }))).catch(() => null);
   return (drops) => toCheck.reduce((next, { key }, index) => withCheck(next, key, checked?.[index]), drops);
