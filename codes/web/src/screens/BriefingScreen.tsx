@@ -7,6 +7,7 @@ import { GlossaryList } from "../components/GlossaryList";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SimplerText } from "../components/SimplerText";
+import { StartOverButton } from "../components/StartOverDialog";
 
 // A Key idea as its card shows it. `key` stays the same once the server numbers an added idea, so the card keeps its
 // place and focus; `id` is absent until then.
@@ -78,7 +79,9 @@ export function BriefingScreen({
   const namedCount = cards.filter(hasTitle).length;
   return (
     <>
-      <SessionTopBar session={session} subtitle="Briefing" send={send} />
+      <SessionTopBar session={session} busy={view.busy} subtitle="Briefing" send={send}>
+        <StartOverButton view={view} send={send} />
+      </SessionTopBar>
       <div className="briefing">
         <ErrorBanner view={view} send={send} />
         <h2>Briefing</h2>

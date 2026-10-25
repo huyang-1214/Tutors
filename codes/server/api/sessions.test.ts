@@ -115,7 +115,7 @@ describe("creating a Session", () => {
     [[], "Add at least one document."],
     [
       [ok, { name: "slides.pptx", content: "x" }],
-      "slides.pptx can't be used: only PDF, TXT and MD files are supported.",
+      "slides.pptx can't be used: only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported.",
     ],
     [[ok, { name: "empty.txt", content: "" }], "empty.txt is empty."],
     [[ok, { name: "copy.md", content: "ok" }], "copy.md has the same content as ok.md."],

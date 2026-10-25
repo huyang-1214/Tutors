@@ -1,0 +1,164 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { createTestApp, postSession, type DroppedFile, type TestApp } from "./testApp";
+
+let harness: TestApp | undefined;
+afterEach(async () => {
+  await harness?.cleanup();
+  harness = undefined;
+});
+
+const word: DroppedFile = {
+  name: "water-cycle.docx",
+  content: new Uint8Array(readFileSync(join(import.meta.dirname, "..", "ingest", "fixtures", "water-cycle.docx"))),
+};
+const wordSha256 = "5d20b10208297436bdf9e596d2605d2d60a92d858225f75d85821874f2a62ddd";
+
+function checkDocuments(app: TestApp, body: unknown): Promise<Response> {
+  return app.request("/api/documents/check", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("checking dropped files before Start", () => {
+  it("says per file whether it is read as it is, already converted under any name, or still to convert", async () => {
+    harness = await createTestApp();
+    const files = [
+      { name: "Lecture notes.docx", sha256: wordSha256 },
+      { name: "paper.pdf", sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+    ];
+    const before = await (await checkDocuments(harness, { files })).json();
+
+    await postSession(harness, { name: "Water cycle", files: [word] });
+    const after = await checkDocuments(harness, { files });
+
+    expect(before).toEqual({
+      files: [
+        { name: "Lecture notes.docx", conversion: "needed" },
+        { name: "paper.pdf", conversion: "none" },
+      ],
+    });
+    expect(after.status).toBe(200);
+    expect(await after.json()).toEqual({
+      files: [
+        { name: "Lecture notes.docx", conversion: "cached" },
+        { name: "paper.pdf", conversion: "none" },
+      ],
+    });
+  });
+
+  it("names the problem of a file that can't be used", async () => {
+    harness = await createTestApp();
+
+    const response = await checkDocuments(harness, { files: [{ name: "slides.pptx", sha256: wordSha256 }] });
+
+    expect(await response.json()).toEqual({
+      files: [
+        {
+          name: "slides.pptx",
+          conversion: "none",
+          problem: "only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported",
+        },
+      ],
+    });
+  });
+
+  it.each([[{ files: [{ name: "a.docx", sha256: "not a hash" }] }], [{}], ["not json"]])(
+    "answers an invalid request with 400 (%#)",
+    async (body) => {
+      harness = await createTestApp();
+
+      const response = await checkDocuments(harness, body);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Invalid request." });
+    },
+  );
+});
+
+describe("a Session with converted Documents", () => {
+  it("keeps the original copy, its extracted text and both paths in the Session record", async () => {
+    harness = await createTestApp();
+
+    const response = await postSession(harness, { name: "Water cycle", files: [word] });
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).session.files).toEqual([
+      {
+        name: "water-cycle.docx",
+        type: "docx",
+        path: "docs/water-cycle.docx",
+        sha256: wordSha256,
+        extractedPath: "docs/extracted/water-cycle.docx.md",
+      },
+    ]);
+    const docs = join(harness.folders.sessionsFolder, "Water cycle", "docs");
+    expect(readdirSync(join(docs, "extracted"))).toEqual(["water-cycle.docx.md"]);
+    expect(readdirSync(harness.folders.cacheDir)).toEqual([`${wordSha256}-v2`]);
+  });
+
+  it("serves the extracted text to the viewer, and the original only as a download", async () => {
+    harness = await createTestApp();
+    const page = { name: "page.html", content: "<h1>Rain</h1><script>alert(1)</script>" };
+    await postSession(harness, { name: "Docs", files: [word, page] });
+
+    const text = await harness.request("/api/sessions/Docs/documents/water-cycle.docx?as=text");
+    const original = await harness.request("/api/sessions/Docs/documents/water-cycle.docx?as=original");
+    const html = await harness.request("/api/sessions/Docs/documents/page.html");
+    const htmlText = await harness.request("/api/sessions/Docs/documents/page.html?as=text");
+
+    expect(text.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await text.text()).toMatch(/^# Water cycle\n\nWater moves between the sea/);
+    expect(original.headers.get("content-type")).toBe("application/octet-stream");
+    expect(original.headers.get("content-disposition")).toBe(`attachment; filename*=UTF-8''water-cycle.docx`);
+    expect(original.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await original.arrayBuffer())).toEqual(word.content);
+    expect(html.headers.get("content-type")).toBe("application/octet-stream");
+    expect(html.headers.get("content-disposition")).toBe(`attachment; filename*=UTF-8''page.html`);
+    expect(await htmlText.text()).toBe("# Rain\n");
+  });
+
+  it("names the download by its Document name, encoded", async () => {
+    harness = await createTestApp();
+    await postSession(harness, { name: "Docs", files: [{ ...word, name: "Größe (v2).docx" }] });
+
+    const original = await harness.request(`/api/sessions/Docs/documents/${encodeURIComponent("Größe (v2).docx")}`);
+
+    expect(original.headers.get("content-disposition")).toBe(
+      `attachment; filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%28v2%29.docx`,
+    );
+  });
+
+  it("lists a converted Document to Claude by its extracted text in the Briefing prompt", async () => {
+    harness = await createTestApp();
+
+    await postSession(harness, { name: "Water cycle", files: [word, { name: "notes.txt", content: "Rain." }] });
+    await harness.whenIdle("Water cycle");
+
+    const [request] = harness.runner.requestsFor("brief");
+    expect(request?.prompt).toContain(
+      ["Documents:", "- water-cycle.docx: text docs/extracted/water-cycle.docx.md", "- notes.txt: docs/notes.txt"].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("rejects the whole batch with 400 when a file can't be converted, writing no Session", async () => {
+    harness = await createTestApp();
+
+    const response = await postSession(harness, {
+      name: "Broken",
+      files: [
+        { name: "ok.md", content: "ok" },
+        { name: "broken.xlsx", content: "not a workbook" },
+      ],
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "broken.xlsx couldn't be converted to text." });
+    expect(readdirSync(harness.folders.sessionsFolder)).toEqual([]);
+  });
+});

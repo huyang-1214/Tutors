@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
-import { createScriptedRunner, type ClaudeScript, type ScriptedRunner } from "../claude/scriptedRunner";
+import {
+  createScriptedRunner,
+  type ClaudeScript,
+  type CompactScript,
+  type ScriptedRunner,
+} from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
 
@@ -22,6 +27,8 @@ export type TestApp = {
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
+  // Replaces what /compact does (by default it keeps the conversation id) for the rest of the test.
+  setCompact(compact: CompactScript): void;
   // Resolves once every command queued for the Session has finished.
   whenIdle(sessionId: string): Promise<void>;
   // A new app on the same folders, as after closing and reopening the app.
@@ -43,7 +50,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   for (const folder of [folders.sessionsFolder, folders.cacheDir, folders.claudeConfigDir]) mkdirSync(folder);
 
   const replies = new Map<ClaudeStep, ClaudeScript>();
-  const runner = createScriptedRunner((request) => (replies.get(request.step) ?? fakeClaudeScript)(request));
+  let compact: CompactScript = () => {};
+  const runner = createScriptedRunner(
+    (request) => (replies.get(request.step) ?? fakeClaudeScript)(request),
+    (request) => compact(request),
+  );
   const exporter = createFakeOfficePdfExporter();
   const folderPicker = createFakeFolderPicker();
   const build = (): App =>
@@ -66,6 +77,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);
     },
+    setCompact(script) {
+      compact = script;
+    },
     whenIdle: (sessionId) => app.service.whenIdle(sessionId),
     restart() {
       app = build();
@@ -76,7 +90,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   };
 }
 
-export type DroppedFile = { name: string; content: string };
+export type DroppedFile = { name: string; content: string | Uint8Array<ArrayBuffer> };
 export type NewSessionForm = { name: string; directions?: string; model?: string; files: DroppedFile[] };
 
 // Posts the new-Session form as the web app does: multipart, with the dropped files under "files".

@@ -32,8 +32,10 @@
     - `createRoutes(store, service, sessionsFolders)` takes a third argument, the list for `HomeData`. The error
       mapping moved to the exported `answerError(error, c)` in `routes.ts`, used by both route modules;
       `SessionsFolderError` (new, `server/errors.ts`) → 400.
-    - `SessionService.hasQueuedCommands()`: a counter over every Session, raised in `run` and lowered when the
-      command settles (background `start` after a create counts).
+    - `SessionService.hasQueuedCommands()`: true while any Session's `pending` set (ticket 16's cancellation) is
+      non-empty, so the background `start` after a create counts and a cancelled command stops counting.
+    - After merging 12: the Ingest (conversion cache) is built once in `createApp` and handed to every
+      `openSessionsFolder`; `createRoutes(store, service, ingest, sessionsFolders)`.
   - **Settings and rules** (`server/settings/sessionsFolders.ts`): `readSavedSessionsFolders` (sync, at startup),
     `createSessionsFolderControl → { list, change, refuseIfLocked }`, `sessionsFolderLock(env)`, the `FolderPicker`
     seam with `createFakeFolderPicker` and `createWindowsFolderPicker`.

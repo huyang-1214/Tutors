@@ -1,13 +1,21 @@
 import { useRef, useState, type ReactElement } from "react";
-import type { HomeData, Model } from "../../../shared/schemas";
+import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
+import type { DocumentCheck, HomeData, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
-import { ApiError, createSession } from "../api";
+import { ApiError, checkDocuments, createSession } from "../api";
 import { navigate } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
 
-// A dropped file; sha256 is null while the browser is still hashing it (or couldn't, which is its problem).
-type DroppedFile = { key: number; file: File; sha256: string | null; problem: string | null };
+// A dropped file; sha256 is null while the browser is still hashing it (or couldn't, which is its problem), and
+// conversion is null until known: while hashing, then while the server checks a file that needs converting.
+type DroppedFile = {
+  key: number;
+  file: File;
+  sha256: string | null;
+  conversion: DocumentCheck["conversion"] | null;
+  problem: string | null;
+};
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
 export function NewSessionForm({ home, today = new Date() }: { home: HomeData; today?: Date }): ReactElement {
@@ -24,20 +32,32 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
   const firstFile = files[0];
   const name = typedName ?? (firstFile ? suggestSessionName(today, firstFile.file.name, home.takenNames) : "");
   const nameProblem = sessionNameProblem(name, home.takenNames);
-  const checking = files.some((dropped) => dropped.sha256 === null && dropped.problem === null);
+  const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
   const fileProblem = files.some((dropped) => dropped.problem !== null);
   const canStart = files.length > 0 && nameProblem === null && !checking && !fileProblem && !creating;
 
   const addFiles = async (added: File[]): Promise<void> => {
-    const entries = added.map((file) => ({
+    const entries: DroppedFile[] = added.map((file) => ({
       key: nextKey.current++,
       file,
       sha256: null,
+      conversion: null,
       problem: file.size === 0 ? "This file is empty." : null,
     }));
     setDrops((current) => ({ files: [...current.files, ...entries], leftOut: [] }));
     const hashes = await Promise.all(entries.map((entry) => sha256Of(entry.file).catch(() => null)));
     setDrops((current) => entries.reduce((next, entry, index) => withHash(next, entry.key, hashes[index]!), current));
+
+    // Only files that need converting can be in the cache already, or have a problem the server knows of.
+    const toCheck = entries.flatMap((entry, index) => {
+      const sha256 = hashes[index];
+      return sha256 !== null && sha256 !== undefined && entry.problem === null && needsConverting(entry.file)
+        ? [{ key: entry.key, name: entry.file.name, sha256 }]
+        : [];
+    });
+    if (toCheck.length === 0) return;
+    const checked = await checkDocuments(toCheck.map(({ name, sha256 }) => ({ name, sha256 }))).catch(() => null);
+    setDrops((current) => toCheck.reduce((next, { key }, index) => withCheck(next, key, checked?.[index]), current));
   };
 
   const start = async (): Promise<void> => {
@@ -77,7 +97,7 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
           {files.map((dropped) => (
             <li key={dropped.key}>
               <span>📄 {dropped.file.name}</span>
-              {dropped.sha256 === null && dropped.problem === null && <span className="tag">checking…</span>}
+              {dropped.problem === null && conversionTag(dropped.conversion)}
               <button
                 type="button"
                 className="link-button"
@@ -132,10 +152,43 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
           Start →
         </button>
       </div>
-      {creating && <p className="muted">⏳ Saving your documents…</p>}
+      {creating && <p className="muted">⏳ {creatingMessage(files)}</p>}
       {createError !== null && <p className="problem">{createError}</p>}
     </form>
   );
+}
+
+function needsConverting(file: File): boolean {
+  const type = documentTypeOf(file.name);
+  return type !== null && isConverted(type);
+}
+
+function conversionTag(conversion: DroppedFile["conversion"]): ReactElement | null {
+  if (conversion === null) return <span className="tag">checking…</span>;
+  if (conversion === "cached") return <span className="tag">✓ already converted</span>;
+  if (conversion === "needed") return <span className="tag">will be converted</span>;
+  return null;
+}
+
+// "Converting 2 new files, reusing 1…", or just saving when nothing needs converting.
+function creatingMessage(files: DroppedFile[]): string {
+  const converting = files.filter((dropped) => dropped.conversion === "needed").length;
+  const reusing = files.filter((dropped) => dropped.conversion === "cached").length;
+  if (converting === 0) return "Saving your documents…";
+  const newFiles = `Converting ${converting} new ${converting === 1 ? "file" : "files"}`;
+  return reusing === 0 ? `${newFiles}…` : `${newFiles}, reusing ${reusing}…`;
+}
+
+// Records the server's check of a file. A failed check (no answer) counts as "will be converted".
+function withCheck(drops: Drops, key: number, check: DocumentCheck | undefined): Drops {
+  return {
+    ...drops,
+    files: drops.files.map((dropped) =>
+      dropped.key === key
+        ? { ...dropped, conversion: check?.conversion ?? "needed", problem: dropped.problem ?? check?.problem ?? null }
+        : dropped,
+    ),
+  };
 }
 
 // Records a finished hash, or leaves the file out when an earlier one has the same content.
@@ -157,7 +210,9 @@ function withHash(drops: Drops, key: number, sha256: string | null): Drops {
       ],
     };
   }
-  return { ...drops, files: drops.files.map((f) => (f.key === key ? { ...f, sha256 } : f)) };
+  // A file read as it is needs no check; one to convert waits for the server's.
+  const conversion = needsConverting(dropped.file) ? null : "none";
+  return { ...drops, files: drops.files.map((f) => (f.key === key ? { ...f, sha256, conversion } : f)) };
 }
 
 async function sha256Of(file: File): Promise<string> {

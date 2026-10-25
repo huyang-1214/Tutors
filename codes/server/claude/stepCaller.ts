@@ -20,17 +20,25 @@ export type StepCall<S extends ClaudeStep, R> = RequestBase & {
   checkReply?: ReplyCheck<R>;
   // Quality: a reply failing it earns one retry, then is accepted.
   softCheckReply?: ReplyCheck<R>;
+  // What Claude must know of the Session when the Mode has no conversation (after Start over, say): sent with the
+  // first prompt of the new one.
+  freshContext?: string;
 };
 
 export async function callStep<S extends ClaudeStep, R>(
   runner: ClaudeRunner,
   call: StepCall<S, R>,
 ): Promise<{ reply: R; sdkSessionId: string }> {
-  const { fileNames, checkReply, softCheckReply, ...request } = call;
-  let prompt = call.prompt;
+  const { fileNames, checkReply, softCheckReply, freshContext, ...request } = call;
+  let prompt =
+    call.sdkSessionId === undefined && freshContext !== undefined
+      ? withFreshContext(call.prompt, freshContext)
+      : call.prompt;
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
     const result = await runner.run({ ...request, prompt, sdkSessionId } as ClaudeRequest);
+    // A cancelled call's reply is never used, nor retried.
+    call.signal?.throwIfAborted();
     sdkSessionId = result.sdkSessionId;
 
     const parsed = call.replySchema.safeParse(result.output);
@@ -50,10 +58,15 @@ export async function callStep<S extends ClaudeStep, R>(
     }
 
     if (attempt === 2) throw new ClaudeReplyError(`Claude's ${call.step} reply was invalid twice: ${problem}`);
-    call.signal?.throwIfAborted();
     // The retry continues the conversation the first attempt started, so the step prompt alone is enough.
     prompt = `${call.prompt}\n\nYour previous reply was rejected: ${problem}\nReply again with valid JSON for this step.`;
   }
+}
+
+// The context goes before the prompt, except after one starting with a skill command (/wait-what), which must stay
+// first for the skill to run.
+function withFreshContext(prompt: string, freshContext: string): string {
+  return prompt.startsWith("/") ? `${prompt}\n\n${freshContext}` : `${freshContext}\n${prompt}`;
 }
 
 // Claude cites `docs/extracted/deck.pptx.md`, `docs/SPEC.pdf`…: every `file` field in a reply is mapped back to the

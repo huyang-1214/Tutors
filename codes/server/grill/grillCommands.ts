@@ -17,10 +17,17 @@ import {
 
 export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
   // Claude writes the planned Round, following up on the earlier ones, and Grill moves on to it.
-  async function buildRound(sessionId: string, session: Session, grill: GrillProgress, plan: RoundPlan) {
+  async function buildRound(
+    sessionId: string,
+    session: Session,
+    grill: GrillProgress,
+    plan: RoundPlan,
+    signal: AbortSignal,
+  ) {
     const built = await tutor.buildRound({
       session,
       sessionFolder: store.sessionFolder(sessionId),
+      signal,
       sdkSessionId: grill.sdkSessionId,
       plan,
       earlierRounds: grill.rounds,
@@ -36,6 +43,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
     const summarized = await tutor.summarize({
       session,
       sessionFolder: store.sessionFolder(sessionId),
+      signal: context.signal,
       sdkSessionId: grill.sdkSessionId,
       grill,
     });
@@ -49,7 +57,11 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         if ((await store.readGrill(sessionId)) !== null) return;
         const session = await store.read(sessionId);
         context.setBusy("Reading documents…");
-        const briefed = await tutor.brief({ session, sessionFolder: store.sessionFolder(sessionId) });
+        const briefed = await tutor.brief({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+        });
         await store.write({
           ...session,
           briefing: { summary: briefed.summary },
@@ -82,7 +94,13 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         );
         if (added.length > 0) {
           context.setBusy("Looking for your ideas in the documents…");
-          const found = await tutor.findSources({ session, sessionFolder, sdkSessionId, ideas: added });
+          const found = await tutor.findSources({
+            session,
+            sessionFolder,
+            sdkSessionId,
+            ideas: added,
+            signal: context.signal,
+          });
           sdkSessionId = found.sdkSessionId;
           const sourcesOf = new Map(found.sources.map(({ ideaId, sources }) => [ideaId, sources]));
           session = await store.write({
@@ -99,7 +117,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         }
 
         context.setBusy("Building Round 1…");
-        await buildRound(sessionId, session, { ...grill, sdkSessionId }, plan);
+        await buildRound(sessionId, session, { ...grill, sdkSessionId }, plan, context.signal);
         return;
       }
 
@@ -112,7 +130,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const session = await store.read(sessionId);
         const plan = planNextRound(grill, session.ideas);
         context.setBusy(plan.kind === "final" ? "Building the Final round…" : "Building the next round…");
-        await buildRound(sessionId, session, grill, plan);
+        await buildRound(sessionId, session, grill, plan, context.signal);
         return;
       }
 
@@ -136,6 +154,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const graded = await tutor.grade({
           session,
           sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
           sdkSessionId: grill.sdkSessionId,
           question,
           answer,
@@ -171,6 +190,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const hinted = await tutor.hint({
           session,
           sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
           sdkSessionId: grill.sdkSessionId,
           question,
         });
@@ -193,6 +213,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const explained = await tutor.explain({
           session,
           sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
           sdkSessionId: grill.sdkSessionId,
           question,
         });
@@ -218,6 +239,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const answered = await tutor.answerSideQuestion({
           session,
           sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
           sdkSessionId: grill.sdkSessionId,
           question,
           openQuestions: grill.rounds.flatMap((round) => round.questions).filter((open) => !isQuestionClosed(open)),
@@ -242,6 +264,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const simplified = await tutor.simplify({
           session,
           sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
           sdkSessionId: grill.sdkSessionId,
           text,
         });
@@ -268,6 +291,43 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
             break;
         }
         await store.writeGrill(sessionId, progress);
+        return;
+      }
+
+      // Back to the saved Briefing with no Claude call: the service has cancelled Grill's other commands already.
+      case "startOver": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        const session = await store.read(sessionId);
+        // Deleted first, so a Start over that fails is retried whole and never leaves a transcript behind.
+        if (grill.sdkSessionId !== undefined) await store.deleteTranscript(sessionId, grill.sdkSessionId);
+        await store.writeGrill(sessionId, applyGrillEvent(grill, session.ideas, { type: "startedOver" }));
+        return;
+      }
+
+      case "compact": {
+        const grill = await store.readGrill(sessionId);
+        if (grill?.sdkSessionId === undefined) {
+          throw new GrillRuleError("Grill has no Claude conversation to compact yet.");
+        }
+        const session = await store.read(sessionId);
+        context.setBusy("Compacting Claude's memory of this Grill…");
+        const compacted = await tutor.compact({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: grill.sdkSessionId,
+        });
+        await store.writeGrill(sessionId, { ...grill, sdkSessionId: compacted.sdkSessionId });
+        return;
+      }
+
+      // Only the panel empties: Claude's conversation still holds the answers until a Compact. The simpler versions
+      // go with their answers, and a simplify sent from a page that still shows them names an answer no longer there.
+      case "clearSideQuestions": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        await store.writeGrill(sessionId, { ...grill, sideQuestions: [] });
         return;
       }
     }

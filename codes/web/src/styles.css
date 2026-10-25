@@ -851,3 +851,75 @@ button {
   cursor: default;
   opacity: 0.55;
 }
+
+/* Rename, Clear and Compact */
+.rename-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-form .text-input {
+  width: 22em;
+}
+
+.side-questions-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.side-questions-header h3 {
+  margin-right: auto;
+}
+
+.side-clear-confirm {
+  align-items: center;
+}
+
+.side-compacting {
+  margin: 0;
+}
+
+/* Dialogs: a centred card on the overlay. The danger button confirms what can't be undone. */
+.dialog {
+  box-sizing: border-box;
+  width: min(520px, 92vw);
+  padding: 18px 22px;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.danger-button {
+  padding: 8px 18px;
+  background: var(--bad);
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.danger-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.app.dark .danger-button {
+  color: #15181e;
+}

@@ -8,6 +8,7 @@ import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
+import { createIngest, type Ingest } from "./ingest/ingest";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
@@ -41,6 +42,8 @@ export type App = { hono: Hono; readonly service: SessionService; readonly store
 type OpenSessionsFolder = { store: SessionStore; service: SessionService; app: Hono };
 
 export function createApp(deps: AppDeps): App {
+  // The conversion cache belongs to the app, not to a Sessions folder, so it outlives a switch.
+  const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
   let open: OpenSessionsFolder | undefined;
   const control = createSessionsFolderControl({
     settingsFile: deps.folders.settingsFile,
@@ -48,7 +51,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, () => control.list());
+      open = openSessionsFolder(folder, deps, ingest, () => control.list());
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -76,8 +79,13 @@ export function createApp(deps: AppDeps): App {
 }
 
 // Builds the open Sessions folder's app; a switch builds a new one and drops the old.
-function openSessionsFolder(folder: string, deps: AppDeps, sessionsFolders: () => SessionsFolders): OpenSessionsFolder {
-  const store = createSessionStore(folder);
+function openSessionsFolder(
+  folder: string,
+  deps: AppDeps,
+  ingest: Ingest,
+  sessionsFolders: () => SessionsFolders,
+): OpenSessionsFolder {
+  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest);
   const shared = createSharedCommands(store);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner));
   const service = createSessionService(store, (sessionId, command, context) => {
@@ -87,7 +95,7 @@ function openSessionsFolder(folder: string, deps: AppDeps, sessionsFolders: () =
       : grill(sessionId, grillCommandSchema.parse(command), context);
   });
   const app = new Hono();
-  app.route("/", createRoutes(store, service, sessionsFolders));
+  app.route("/", createRoutes(store, service, ingest, sessionsFolders));
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
   return { store, service, app };
 }

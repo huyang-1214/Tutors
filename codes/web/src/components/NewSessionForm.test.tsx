@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewSessionForm } from "./NewSessionForm";
 
 afterEach(cleanup);
@@ -76,7 +76,9 @@ describe("new-Session form", () => {
     await user.click(screen.getByRole("button", { name: "remove" }));
 
     expect(screen.getByText("copy.md has the same content as notes.txt, so it was left out.")).toBeTruthy();
-    expect(screen.getByText("slides.pptx: only PDF, TXT and MD files are supported")).toBeTruthy();
+    expect(
+      screen.getByText("slides.pptx: only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported"),
+    ).toBeTruthy();
     expect(screen.queryByText("📄 copy.md")).toBeNull();
     expect(screen.queryByText("📄 notes.txt")).toBeNull();
     expect(start.disabled).toBe(true);
@@ -90,5 +92,98 @@ describe("new-Session form", () => {
 
     expect(await screen.findByText("📁 C:\\Study\\sessions\\Mine\\")).toBeTruthy();
     expect(nameInput.value).toBe("Mine");
+  });
+});
+
+describe("converted documents on the new-Session form", () => {
+  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const xyz = "3608bca1e44ea6c4d268eb6db02260269892c0b42b86bbf1e77a6fa16c3c9282";
+  // The check endpoint's answer for each file asked about, by name; every other request waits forever.
+  const checks: { name: string; conversion: string; problem?: string }[] = [];
+  const asked: unknown[] = [];
+  let answerCheck: (response: Response) => void = () => {};
+
+  beforeEach(() => {
+    checks.length = 0;
+    asked.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string, init?: RequestInit) => {
+        if (path !== "/api/documents/check") return new Promise(() => {});
+        asked.push(JSON.parse(String(init?.body)));
+        return new Promise<Response>((resolve) => (answerCheck = resolve));
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answer = (files: typeof checks): void => answerCheck(Response.json({ files }));
+
+  it("shows checking… until the server answers, then whether each converted file is already converted", async () => {
+    const { start, drop } = renderForm();
+
+    await drop(new File(["abc"], "lecture.docx"), new File(["xyz"], "rain.xlsx"), new File(["def"], "notes.txt"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+
+    expect(asked).toEqual([
+      {
+        files: [
+          { name: "lecture.docx", sha256: abc },
+          { name: "rain.xlsx", sha256: xyz },
+        ],
+      },
+    ]);
+    expect(screen.getAllByText("checking…")).toHaveLength(2);
+    expect(start.disabled).toBe(true);
+
+    answer([
+      { name: "lecture.docx", conversion: "cached" },
+      { name: "rain.xlsx", conversion: "needed" },
+    ]);
+
+    expect(await screen.findByText("✓ already converted")).toBeTruthy();
+    expect(screen.getByText("will be converted")).toBeTruthy();
+    expect(screen.queryByText("checking…")).toBeNull();
+    expect(start.disabled).toBe(false);
+  });
+
+  it("treats a failed check as will be converted", async () => {
+    const { start, drop } = renderForm();
+
+    await drop(new File(["abc"], "lecture.docx"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    answerCheck(new Response("down", { status: 500 }));
+
+    expect(await screen.findByText("will be converted")).toBeTruthy();
+    expect(start.disabled).toBe(false);
+  });
+
+  it("shows a problem the check finds on a file and disables Start", async () => {
+    const { start, drop } = renderForm();
+
+    await drop(new File(["abc"], "lecture.docx"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    answer([{ name: "lecture.docx", conversion: "needed", problem: "Word isn't installed" }]);
+
+    expect(await screen.findByText("Word isn't installed")).toBeTruthy();
+    expect(start.disabled).toBe(true);
+  });
+
+  it.each([
+    [["needed", "needed", "cached"], "⏳ Converting 2 new files, reusing 1…"],
+    [["needed", "cached", "cached"], "⏳ Converting 1 new file, reusing 2…"],
+    [["needed", "needed", "needed"], "⏳ Converting 3 new files…"],
+    [["cached", "cached", "cached"], "⏳ Saving your documents…"],
+  ])("says what it converts and reuses while creating (%j)", async (conversions, message) => {
+    const { user, start, drop } = renderForm();
+    const names = ["a.docx", "b.csv", "c.html"];
+
+    await drop(...names.map((name, index) => new File([`content ${index}`], name)));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    answer(names.map((name, index) => ({ name, conversion: conversions[index]! })));
+    await waitFor(() => expect(start.disabled).toBe(false));
+    await user.click(start);
+
+    expect(screen.getByText(message)).toBeTruthy();
   });
 });

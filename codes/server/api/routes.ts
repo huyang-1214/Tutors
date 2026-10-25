@@ -3,9 +3,11 @@ import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { ZodError } from "zod";
 import {
+  documentCheckRequestSchema,
   documentViewSchema,
   newSessionFieldsSchema,
   sessionCommandSchema,
+  type DocumentChecks,
   type HomeData,
   type SessionEvent,
   type SessionsFolders,
@@ -18,6 +20,7 @@ import {
   SessionNotFoundError,
   SessionsFolderError,
 } from "../errors";
+import type { Ingest } from "../ingest/ingest";
 import type { SessionService } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 
@@ -25,9 +28,16 @@ import type { SessionStore } from "../sessions/store";
 export function createRoutes(
   store: SessionStore,
   service: SessionService,
+  ingest: Ingest,
   sessionsFolders: () => SessionsFolders,
 ): Hono {
   const api = new Hono();
+
+  // Outside /api/sessions/, so no Session name collides with it.
+  api.post("/api/documents/check", async (c) => {
+    const { files } = documentCheckRequestSchema.parse(await c.req.json().catch(() => null));
+    return c.json({ files: await ingest.check(files) } satisfies DocumentChecks);
+  });
 
   api.get("/api/sessions", async (c) => {
     const { sessions, damagedFolders } = await store.list();
@@ -84,9 +94,14 @@ export function createRoutes(
   api.get("/api/sessions/:id/documents/:fileName", async (c) => {
     const view = documentViewSchema.parse(c.req.query("as") ?? "original");
     const document = await store.readDocument(c.req.param("id"), c.req.param("fileName"), view);
-    return new Response(document.bytes, {
-      headers: { "content-type": document.contentType, "x-content-type-options": "nosniff" },
-    });
+    const headers: Record<string, string> = {
+      "content-type": document.contentType,
+      "x-content-type-options": "nosniff",
+    };
+    if ("downloadName" in document) {
+      headers["content-disposition"] = `attachment; filename*=UTF-8''${rfc5987(document.downloadName)}`;
+    }
+    return new Response(document.bytes, { headers });
   });
 
   api.onError(answerError);
@@ -106,4 +121,9 @@ export function answerError(error: Error, c: Context): Response {
   if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
   console.error(error);
   return c.json({ error: "Something went wrong on the server." }, 500);
+}
+
+// A file name as an RFC 5987 header value: percent-encoded UTF-8, quotes, brackets and stars included.
+function rfc5987(name: string): string {
+  return encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
