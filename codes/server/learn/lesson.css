@@ -1,0 +1,153 @@
+/* Learn & Grill: the stylesheet every saved Lesson page shares (learn/assets/lesson.css). Pages run no script, so
+   glossary tooltips open on hover or focus with CSS alone. Light by default, dark when the system is, plain on paper. */
+
+:root {
+  --bg: #fdfcf9;
+  --text: #1f2328;
+  --muted: #5b6470;
+  --line: #d9d4c7;
+  --accent: #b5470b;
+  --soft: #f3efe4;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181d;
+    --text: #e6e2d8;
+    --muted: #9aa3ad;
+    --line: #343a44;
+    --accent: #f08a4b;
+    --soft: #20252d;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    17px/1.65 Georgia,
+    "Iowan Old Style",
+    "Palatino Linotype",
+    serif;
+}
+
+.lesson {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+}
+
+h1 {
+  margin: 0.5rem 0 1rem;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 2.25rem 0 0.5rem;
+  font-size: 1.3rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+.builds-on,
+.sources,
+footer {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.sources a,
+.sources .citation {
+  margin-right: 0.75rem;
+}
+
+.why {
+  font-size: 1.05rem;
+}
+
+math[display="block"] {
+  margin: 1rem 0;
+}
+
+.quiz ol {
+  padding-left: 1.25rem;
+}
+
+.quiz li + li {
+  margin-top: 1.25rem;
+}
+
+.choices li + li {
+  margin-top: 0;
+}
+
+details {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--line);
+  background: var(--soft);
+}
+
+summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+/* A glossary term's definition, shown on hover or keyboard focus. */
+.glossary-term {
+  position: relative;
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.glossary-tip {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 1.6em;
+  width: max-content;
+  max-width: 20rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1.4;
+}
+
+.glossary-term:hover .glossary-tip,
+.glossary-term:focus .glossary-tip {
+  display: block;
+}
+
+@media print {
+  :root {
+    --bg: #fff;
+    --text: #000;
+    --muted: #444;
+  }
+
+  .lesson {
+    max-width: none;
+    padding: 0;
+  }
+
+  section {
+    break-inside: avoid;
+  }
+}

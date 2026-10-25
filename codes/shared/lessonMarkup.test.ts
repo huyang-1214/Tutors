@@ -158,6 +158,21 @@ describe("block text", () => {
     expect(renderMarkup("$$5$$")).not.toContain("katex-display");
   });
 
+  it("renders maths as MathML alone when asked, for pages opened without KaTeX's styles", () => {
+    const html = renderMarkup("Area $\\pi r^2$\n\n$$R = \\frac{V}{t}$$", [], { block: true, maths: "mathml" });
+
+    expect(html).toContain('<math xmlns="http://www.w3.org/1998/Math/MathML">');
+    expect(html).toContain('<math xmlns="http://www.w3.org/1998/Math/MathML" display="block">');
+    expect(html).not.toContain("katex-html");
+  });
+
+  it("renders a glossary definition's maths as MathML too, when asked", () => {
+    const html = renderMarkup("The rate.", [{ term: "rate", definition: "It is $V/t$." }], { maths: "mathml" });
+
+    expect(html).toContain('<span class="glossary-tip" role="tooltip">It is <span class="katex"><math');
+    expect(html).not.toContain("katex-html");
+  });
+
   it("still leaves dollar amounts as text", () => {
     expect(block("$5 and $10")).toBe("<p>$5 and $10</p>");
   });

@@ -12,17 +12,21 @@ const close = "";
 export type MarkupOptions = {
   // Block text: paragraphs, lists and display maths, as a Lesson's text has.
   block?: boolean;
+  // Maths as KaTeX's HTML (styled by its CSS and fonts, in the app), or as MathML alone, which a browser shows with
+  // nothing else loaded (saved pages, opened offline).
+  maths?: "html" | "mathml";
 };
 
 export function renderMarkup(
   text: string,
   glossary: readonly GlossaryTerm[] = [],
-  { block = false }: MarkupOptions = {},
+  { block = false, maths: mathsOutput = "html" }: MarkupOptions = {},
 ): string {
   const parked: string[] = [];
   const park = (html: string): string => `${open}${parked.push(html) - 1}${close}`;
+  const output = mathsOutput === "mathml" ? "mathml" : "htmlAndMathml";
   const maths = (tex: string, displayMode: boolean): string =>
-    park(katex.renderToString(unescapeHtml(tex), { displayMode, throwOnError: false, trust: false }));
+    park(katex.renderToString(unescapeHtml(tex), { displayMode, output, throwOnError: false, trust: false }));
 
   let html = escapeHtml(text.replaceAll(open, "").replaceAll(close, ""));
   // Display maths first, so its `$$` never reads as two inline `$`. It may run over several lines.
@@ -34,7 +38,7 @@ export function renderMarkup(
     .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "<em>$1</em>");
   if (block) html = blocks(html);
-  html = markGlossaryTerms(html, glossary, park);
+  html = markGlossaryTerms(html, glossary, park, (definition) => renderMarkup(definition, [], { maths: mathsOutput }));
   return html.replace(new RegExp(`${open}(\\d+)${close}`, "g"), (_match, index: string) => parked[Number(index)] ?? "");
 }
 
@@ -62,8 +66,13 @@ function blocks(html: string): string {
 }
 
 // Longest terms first, so "water cycle" wins over "water". Only text between tags is searched, and a term never
-// starts inside an escaped character such as `&amp;`.
-function markGlossaryTerms(html: string, glossary: readonly GlossaryTerm[], park: (html: string) => string): string {
+// starts inside an escaped character such as `&amp;`. `define` renders a term's definition for its tooltip.
+function markGlossaryTerms(
+  html: string,
+  glossary: readonly GlossaryTerm[],
+  park: (html: string) => string,
+  define: (definition: string) => string,
+): string {
   const terms = [...glossary].sort((a, b) => b.term.length - a.term.length);
   for (const { term, definition } of terms) {
     const pattern = new RegExp(
@@ -79,7 +88,7 @@ function markGlossaryTerms(html: string, glossary: readonly GlossaryTerm[], park
           marked = true;
           return park(
             `<abbr class="glossary-term" tabindex="0">${shown}` +
-              `<span class="glossary-tip" role="tooltip">${renderMarkup(definition)}</span></abbr>`,
+              `<span class="glossary-tip" role="tooltip">${define(definition)}</span></abbr>`,
           );
         });
       })
@@ -88,7 +97,8 @@ function markGlossaryTerms(html: string, glossary: readonly GlossaryTerm[], park
   return html;
 }
 
-function escapeHtml(text: string): string {
+// Plain text made safe to put in HTML, in an element or an attribute.
+export function escapeHtml(text: string): string {
   return text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

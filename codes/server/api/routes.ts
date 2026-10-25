@@ -27,7 +27,7 @@ import {
 } from "../errors";
 import type { Ingest } from "../ingest/ingest";
 import type { SessionService } from "../sessions/service";
-import type { SessionStore } from "../sessions/store";
+import type { DocumentContent, SessionStore } from "../sessions/store";
 
 // The routes about the open Sessions folder's Sessions. `sessionsFolders` is the folders list the home shows.
 export function createRoutes(
@@ -128,14 +128,27 @@ export function createRoutes(
   api.get("/api/sessions/:id/documents/:fileName", async (c) => {
     const view = documentViewSchema.parse(c.req.query("as") ?? "original");
     const document = await store.readDocument(c.req.param("id"), c.req.param("fileName"), view);
-    const headers: Record<string, string> = {
-      "content-type": document.contentType,
-      "x-content-type-options": "nosniff",
-    };
-    if ("downloadName" in document) {
-      headers["content-disposition"] = `attachment; filename*=UTF-8''${rfc5987(document.downloadName)}`;
-    }
-    return new Response(document.bytes, { headers });
+    return new Response(document.bytes, { headers: documentHeaders(document) });
+  });
+
+  // A saved Learn page or its stylesheet. The page is Claude's text, so it may run nothing and load nothing but its
+  // own stylesheet. Each folder stays a path segment, so the page's relative links resolve.
+  api.get("/api/sessions/:id/learn/:path{.+}", async (c) => {
+    const file = await store.readLearnFile(c.req.param("id"), c.req.param("path"));
+    return new Response(file.bytes, {
+      headers: {
+        "content-type": file.contentType,
+        "content-security-policy":
+          "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  });
+
+  // A Document copy, its text or its PDF export, as a saved Learn page's citations link to it.
+  api.get("/api/sessions/:id/docs/:path{.+}", async (c) => {
+    const document = await store.readDocsFile(c.req.param("id"), c.req.param("path"));
+    return new Response(document.bytes, { headers: documentHeaders(document) });
   });
 
   api.onError(answerError);
@@ -160,6 +173,18 @@ export function answerError(error: Error, c: Context): Response {
   if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
   console.error(error);
   return c.json({ error: "Something went wrong on the server." }, 500);
+}
+
+// A Document is only ever viewed as a PDF or plain text, never sniffed into anything else; any other file downloads.
+function documentHeaders(document: DocumentContent): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": document.contentType,
+    "x-content-type-options": "nosniff",
+  };
+  if ("downloadName" in document) {
+    headers["content-disposition"] = `attachment; filename*=UTF-8''${rfc5987(document.downloadName)}`;
+  }
+  return headers;
 }
 
 // A file name as an RFC 5987 header value: percent-encoded UTF-8, quotes, brackets and stars included.

@@ -116,6 +116,12 @@ export function sessionEventsPath(sessionId: string): string {
   return `${sessionPath(sessionId)}/events`;
 }
 
+// A saved Learn file, by its path in `learn/`. Each folder stays a real path segment, so the page's relative links
+// (to other Lessons, its stylesheet and the Documents) resolve.
+export function learnFilePath(sessionId: string, path: string): string {
+  return `${sessionPath(sessionId)}/learn/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 // A Document as the source viewer opens it: the copy as dropped, its text, or its PDF.
 export function documentPath(sessionId: string, fileName: string, as: DocumentView): string {
   return `${sessionPath(sessionId)}/documents/${encodeURIComponent(fileName)}?as=${as}`;

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { ideaLessonOf } from "../../../shared/lessonProgress";
 import type { LearnProgress, Lesson, Session } from "../../../shared/schemas";
+import { learnFilePath } from "../api";
 import { MathText } from "./MathText";
 import { SourceLink } from "./SourceViewer";
 
@@ -90,7 +91,12 @@ export function LessonView({
           ))}
         </ol>
       </section>
-      <footer className="lesson-footer muted">Anything unclear? Ask Claude on the right.</footer>
+      <footer className="lesson-footer muted">
+        Anything unclear? Ask Claude on the right. ·{" "}
+        <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">
+          Open as a page
+        </a>
+      </footer>
     </article>
   );
 }

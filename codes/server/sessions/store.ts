@@ -39,6 +39,7 @@ import {
   writeTextAtomically,
 } from "../files";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
+import { renderLearnFiles } from "../learn/lessonDocuments";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -81,7 +82,13 @@ export type SessionStore = {
   writeGrill(sessionId: string, grill: GrillProgress): Promise<void>;
   // Learn progress, or null before Learn has started.
   readLearn(sessionId: string): Promise<LearnProgress | null>;
+  // Saves Learn progress and renders Learn's saved pages from it (as does `write`, for the glossary they show).
   writeLearn(sessionId: string, learn: LearnProgress): Promise<void>;
+  // A saved Learn page or its stylesheet, by its path in `learn/`; anything else there is not found.
+  readLearnFile(sessionId: string, path: string): Promise<ServedFile>;
+  // A file in `docs/` (a Document copy, its text or its PDF), by its path there, as saved pages link to them. Only
+  // PDF and plain text are viewed; anything else is a download.
+  readDocsFile(sessionId: string, path: string): Promise<DocumentContent>;
   // The Session folder's path: Claude's working directory for this Session.
   sessionFolder(sessionId: string): string;
   // A Document as the source viewer opens it, found by its name in the Session record, never by a path from a
@@ -97,11 +104,18 @@ export type DocumentContent =
   | { bytes: Uint8Array<ArrayBuffer>; contentType: "application/pdf" | "text/plain; charset=utf-8" }
   | { bytes: Uint8Array<ArrayBuffer>; contentType: "application/octet-stream"; downloadName: string };
 
+export type ServedFile = {
+  bytes: Uint8Array<ArrayBuffer>;
+  contentType: "text/html; charset=utf-8" | "text/css; charset=utf-8";
+};
+
 const recordFile = "session.json";
 const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
-const learnFile = join("learn", "learn.json");
+const learnFolder = "learn";
+const learnFile = join(learnFolder, "learn.json");
+const lessonsFolder = join(learnFolder, "lessons");
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents.
@@ -156,6 +170,21 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     const path = join(folder, summaryFile);
     if (grill?.summary === undefined) await rm(path, { force: true });
     else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
+  };
+
+  // Learn's saved pages, rendered afresh from the records, so a glossary edit or a rewritten Lesson reaches them. A
+  // page no Lesson has any more is removed.
+  const writeLearnFiles = async (folder: string, session: Session, learn: LearnProgress): Promise<void> => {
+    const files = renderLearnFiles(session, learn);
+    for (const [path, content] of files) {
+      const target = join(folder, learnFolder, path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeTextAtomically(target, content);
+    }
+    const pages = (await orNullIfMissing(readdir(join(folder, lessonsFolder)))) ?? [];
+    for (const page of pages) {
+      if (!files.has(`lessons/${page}`)) await rm(join(folder, lessonsFolder, page), { force: true });
+    }
   };
 
   // The bytes of the original's Documents a Copy keeps, found by name in its record and read from its folder, under
@@ -244,6 +273,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       if (records.learn !== null) {
         const { sdkSessionId: _sdkSessionId, ...learn } = records.learn;
         await writeJsonAtomically(join(folder, learnFile), learnProgressSchema.parse(learn));
+        await writeLearnFiles(folder, session, learn);
       }
     } catch (error) {
       await rm(folder, { recursive: true, force: true });
@@ -322,8 +352,10 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const saved = { ...session, updatedAt: new Date().toISOString() };
       const folder = sessionFolder(session.id);
       await writeRecord(folder, saved);
-      // The Summary file shows the glossary and Key ideas too.
+      // The Summary file and Learn's pages show the glossary and Key ideas too.
       await writeSummaryFile(folder, saved, await readGrill(session.id));
+      const learn = await readLearn(session.id);
+      if (learn !== null) await writeLearnFiles(folder, saved, learn);
       return saved;
     },
 
@@ -342,10 +374,40 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     readLearn,
 
     async writeLearn(sessionId, learn) {
-      await read(sessionId);
-      const path = join(sessionFolder(sessionId), learnFile);
+      const session = await read(sessionId);
+      const folder = sessionFolder(sessionId);
+      const path = join(folder, learnFile);
       await mkdir(dirname(path), { recursive: true });
-      await writeJsonAtomically(path, learnProgressSchema.parse(learn));
+      const parsed = learnProgressSchema.parse(learn);
+      await writeJsonAtomically(path, parsed);
+      await writeLearnFiles(folder, session, parsed);
+    },
+
+    async readLearnFile(sessionId, path) {
+      await readLive(sessionId);
+      const folder = resolve(sessionFolder(sessionId), learnFolder);
+      const file = resolve(folder, path);
+      const contentType = /\.html$/i.test(file)
+        ? "text/html; charset=utf-8"
+        : /\.css$/i.test(file)
+          ? "text/css; charset=utf-8"
+          : null;
+      if (contentType === null || !isInside(folder, file)) throw new DocumentNotFoundError();
+      const bytes = await orNullIfMissing(readFile(file));
+      if (bytes === null) throw new DocumentNotFoundError();
+      return { bytes, contentType };
+    },
+
+    async readDocsFile(sessionId, path) {
+      await readLive(sessionId);
+      const folder = resolve(sessionFolder(sessionId), "docs");
+      const file = resolve(folder, path);
+      if (!isInside(folder, file)) throw new DocumentNotFoundError();
+      const bytes = await orNullIfMissing(readFile(file));
+      if (bytes === null) throw new DocumentNotFoundError();
+      if (/\.pdf$/i.test(file)) return { bytes, contentType: "application/pdf" };
+      if (/\.(md|txt)$/i.test(file)) return { bytes, contentType: "text/plain; charset=utf-8" };
+      return { bytes, contentType: "application/octet-stream", downloadName: basename(file) };
     },
 
     async readDocument(sessionId, fileName, view) {
