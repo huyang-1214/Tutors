@@ -394,6 +394,15 @@ export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
 export const settingsSchema = z.object({ language: languageSchema });
 export type Settings = z.infer<typeof settingsSchema>;
 
+// settings.json, as the Settings store reads and writes it: other keys are kept as they are, so a newer app's settings
+// survive this one saving.
+export const settingsFileSchema = z.looseObject({
+  sessionsFolders: z.array(z.string()).optional(),
+  currentSessionsFolder: z.string().optional(),
+  language: languageSchema.optional(),
+});
+export type SettingsFile = z.infer<typeof settingsFileSchema>;
+
 // What the Windows folder picker returned: the chosen folder, or null when the learner cancelled.
 export const pickedFolderSchema = z.object({ folder: z.string().nullable() });
 export type PickedFolder = z.infer<typeof pickedFolderSchema>;

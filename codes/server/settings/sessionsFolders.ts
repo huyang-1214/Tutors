@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { SessionsFolderChange, SessionsFolders } from "../../shared/schemas";
+import type { SessionsFolderChange, SessionsFolders, SettingsFile } from "../../shared/schemas";
 import { SessionsFolderError } from "../errors";
 import { errnoCode, isFullPath, lookUpFolder } from "../files";
 import { encodedCommand, PowerShellError, runPowerShell } from "../powerShell";
-import type { SettingsFile, SettingsStore } from "./settingsStore";
+import type { SettingsStore } from "./settingsStore";
 
 // The Sessions folder the environment fixes, and the reason the bar shows for it.
 export type SessionsFolderLock = { folder: string; reason: string };

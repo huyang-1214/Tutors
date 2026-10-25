@@ -1,17 +1,8 @@
 // The Settings store: the only reader and writer of the settings file. It reads the file once, at startup, holds the
 // settings in memory and writes each change through a temp file, so a crash never leaves half a file.
 import { readFileSync } from "node:fs";
-import { z } from "zod";
-import { languageSchema, type Language } from "../../shared/schemas";
+import { settingsFileSchema, type Language, type SettingsFile } from "../../shared/schemas";
 import { errnoCode, writeJsonAtomically } from "../files";
-
-// settings.json: other keys are kept as they are, so a newer app's settings survive this one saving.
-const settingsFileSchema = z.looseObject({
-  sessionsFolders: z.array(z.string()).optional(),
-  currentSessionsFolder: z.string().optional(),
-  language: languageSchema.optional(),
-});
-export type SettingsFile = z.infer<typeof settingsFileSchema>;
 
 export type SettingsStore = {
   // A copy of the settings as they are now.

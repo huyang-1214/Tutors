@@ -34,7 +34,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
 
 ```
 <repo>/
-  settings.json              # Sessions folders list (gitignored)
+  settings.json              # the Settings (Language) and the Sessions folders list (gitignored)
   sessions/                  # default Sessions folder (gitignored)
   codes/
     package.json  start.bat  vite.config.ts  vitest.config.ts  vitest.live.config.ts
@@ -48,6 +48,10 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       modes.ts               # mode names, command-type map per mode, isBriefingEditable
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
       lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
+      words.ts               # countWords: a Han character is one word, any other run of non-spaces one
+      strings/               # the app's own text, an English and a Chinese dictionary per area:
+                             # labels, shell, home, briefing, grill, learn, server; index.ts has
+                             # stringsFor(language), languageNames, languageTags
     server/
       main.ts                # wires real adapters, starts server, opens browser
       composeGrillTutor.ts   # builds everything for one Sessions folder; switching rebuilds
@@ -58,10 +62,11 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
       sessions/              # store.ts, service.ts (queue), sharedCommands.ts, markdown.ts
       ingest/                # ingest.ts, converters.ts, officePdfExporter.ts
-      settings/              # sessionsFolders.ts (+ Windows folder picker)
-      api/                   # routes.ts, testApp.ts (test harness), *.test.ts
+      settings/              # settingsStore.ts (the only settings.json reader/writer),
+                             # sessionsFolders.ts (+ Windows folder picker)
+      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, testApp.ts (test harness), *.test.ts
     web/                     # Vite root
-      index.html  src/{main.tsx, router.ts, api.ts, useSession.ts, useDarkMode.ts, styles.css}
+      index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, styles.css}
       src/screens/  src/components/
 ```
 
@@ -88,7 +93,9 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 | **ClaudeRunner** (seam) | `run(request) → {output, sdkSessionId}`, `compact(request)` | `sdkRunner` (real) or `scriptedRunner` (tests, `dev:fake`). |
 | **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
 | **SessionService** | `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. |
-| **sessionsFolders** | `readSavedSessionsFolders`, `createSessionsFolderControl → {list, change}`, `createWindowsFolderPicker` | settings.json, folder checks, switching. |
+| **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so a Language save and a folder save never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. |
+| **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` | The saved list (through the SettingsStore), folder checks, switching. |
+| **strings** | `stringsFor(language) → {labels, shell, home, briefing, grill, learn, server}`; web: `useStrings()`, `useLanguage()`, `<LanguageProvider>` | Every user-facing string in English and Chinese; the Chinese dictionaries are typed against the English, so a missing one fails the typecheck. Strings with values are functions. |
 | **api** | Hono app | Thin: parse with zod, call module, map errors. |
 
 ### Command flow (every Claude-backed action)
@@ -101,6 +108,9 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 
 ### Sessions folder switching
 `composeGrillTutor` builds store + service + routes for one Sessions folder (`openSessionsFolder`). An outer Hono app forwards every request to the open one (`open.app.fetch(req.raw, env)`). `change()` refuses while `service.hasQueuedCommands()`. The returned `service` and `store` are getters (tests use them).
+
+### The Language getter
+`createApp` builds one SettingsStore and passes `settings.language` (a getter, `() => Language`, never a value) to everything that writes for the learner: the SessionStore (Summary file, Learn's saved pages, Session name rules' messages), the shared, Grill and Learn command handlers (busy messages, rename's name messages) and both Tutors (the Language instruction appended to each step's instructions). Each reads it at the moment it is used, so a switch takes effect from the next call or write with no restart; a running call finishes in the Language it started with.
 
 ## 2.4 On disk
 
@@ -180,9 +190,9 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 
 ### settings.json (repo root)
 ```json
-{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions" }
+{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions", "language": "zh" }
 ```
-Parsed with a loose zod object (other keys kept). Saved atomically. Defaults to `[<repo>/sessions]`.
+Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the SettingsStore only. Saved atomically. Folders default to `[<repo>/sessions]`; a missing or invalid `language` means `"en"`.
 - **add:** absolute path only ("Give the folder's full path, e.g. D:\Study\Sessions"); refuse a folder containing `session.json` ("one Session's own folder"); create it; check it's writable; add and open.
 - **select:** must be listed and still exist ("… no longer exists. Remove it from the list, or add it again.").
 - **remove:** forget only; never the last ("The list needs at least one folder."); removing the open one opens the first remaining.
@@ -211,6 +221,8 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `POST /api/documents/check` | `{ files:[{name, sha256}] }` | per file `conversion: none\|cached\|needed`, `problem?` |
 | `POST /api/sessions-folders` | `{type:"select"\|"add"\|"remove", folder}` | `SessionsFolders { folders, currentFolder, lockedReason? }` |
 | `POST /api/sessions-folders/browse` | | `{ folder: string \| null }` |
+| `GET /api/settings` | | `Settings { language: "en"\|"zh" }` |
+| `PUT /api/settings` | `{ language }` | `Settings` after saving; an invalid value is 400 "Invalid request." |
 
 Errors: `{ error: string }`. `SessionNotFoundError` → 404; name, document, invalid-folder, sessions-folder errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
 
