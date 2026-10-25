@@ -108,7 +108,7 @@ describe("📘 Learn this", () => {
     expect(learnThis()).toEqual(["📘 Learn this"]);
     await userEvent.setup().click(screen.getByRole("button", { name: "📘 Learn this" }));
 
-    expect(location.pathname + location.search).toBe("/sessions/Water%20cycle/learn?idea=i1");
+    expect(location.pathname + location.search).toBe("/sessions/Water%20cycle?idea=i1");
     history.replaceState(null, "", "/");
   });
 

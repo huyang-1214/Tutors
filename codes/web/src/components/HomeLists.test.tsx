@@ -78,7 +78,7 @@ describe("the home lists", () => {
 
     await user.click(screen.getByRole("button", { name: "⧉ copy" }));
 
-    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle%20%C2%B7%20v2");
+    expect(location.pathname + location.search).toBe("/grill?copyFrom=Water%20cycle%20%C2%B7%20v2");
   });
 
   it("opens a Session from its Continue item or its title", async () => {
@@ -86,10 +86,10 @@ describe("the home lists", () => {
     render(<HomeLists mode="grill" home={homeWith(playing)} />);
 
     await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
-    expect(location.pathname).toBe("/sessions/Tides");
+    expect(location.pathname).toBe("/sessions/Tides/grill");
 
     await user.click(screen.getByRole("button", { name: "Ice" }));
-    expect(location.pathname).toBe("/sessions/Ice");
+    expect(location.pathname).toBe("/sessions/Ice/grill");
   });
 
   it("says there are no sessions yet, and offers nothing to continue", () => {
@@ -165,7 +165,7 @@ describe("the home lists", () => {
     expect([...picker.options].map((option) => option.textContent)).toEqual(["Lessons · Learn 2/6 lessons"]);
     await user.click(screen.getByRole("button", { name: "🔥 Start Grill" }));
 
-    expect(location.pathname).toBe("/sessions/Lessons");
+    expect(location.pathname).toBe("/sessions/Lessons/grill");
   });
 
   it("opens the Restore dialog from beside Recent sessions, even with no Sessions", async () => {
@@ -224,9 +224,9 @@ describe("the Learn home lists", () => {
       "▶ Continue Rivers · Learn 3/5 lessons · Grill Round 3 · 2/5 understood",
     ]);
     await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
-    expect(location.pathname).toBe("/sessions/Tides/learn");
+    expect(location.pathname).toBe("/sessions/Tides");
     await user.click(screen.getAllByRole("button", { name: "⧉ copy" })[0] as HTMLElement);
-    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
   });
 
   it("offers to learn a Session begun in Grill, opening its Learn page", async () => {
@@ -239,7 +239,7 @@ describe("the Learn home lists", () => {
     ]);
     await user.click(screen.getByRole("button", { name: "📘 Start Learn" }));
 
-    expect(location.pathname).toBe("/sessions/Clouds/learn");
+    expect(location.pathname).toBe("/sessions/Clouds");
   });
 
   it("offers no picker on a Copy's home", () => {

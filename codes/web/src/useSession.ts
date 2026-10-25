@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { sessionEventSchema, type Mode, type SessionCommand, type SessionView } from "../../shared/schemas";
 import { fetchSessionView, problemOf, sendCommand, sessionEventsPath } from "./api";
-import { forgetSession, navigate, rememberSession } from "./router";
+import { forgetSession, homePath, navigate, rememberSession } from "./router";
 
 export type LiveSession = {
   view: SessionView | null;
@@ -36,7 +36,7 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
       if (event.data.type === "removed") {
         events.close();
         forgetSession(sessionId);
-        navigate("/");
+        navigate(homePath(mode));
         return;
       }
       setView(event.data.view);

@@ -150,7 +150,7 @@ describe("the top bar", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
 
-    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/grill?copyFrom=Water%20cycle");
     history.replaceState(null, "", "/");
   });
 
@@ -159,7 +159,7 @@ describe("the top bar", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "📘 Learn" }));
 
-    expect(location.pathname).toBe("/sessions/Water%20cycle/learn");
+    expect(location.pathname).toBe("/sessions/Water%20cycle");
     history.replaceState(null, "", "/");
   });
 
@@ -169,11 +169,11 @@ describe("the top bar", () => {
 
     expect(screen.getByRole("button", { name: "← Learn" }).title).toBe("Back to Learn home");
     await user.click(screen.getByRole("button", { name: "🔥 Grill" }));
-    expect(location.pathname).toBe("/sessions/Water%20cycle");
+    expect(location.pathname).toBe("/sessions/Water%20cycle/grill");
     await user.click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
-    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
     await user.click(screen.getByRole("button", { name: "← Learn" }));
-    expect(location.pathname).toBe("/learn");
+    expect(location.pathname).toBe("/");
     history.replaceState(null, "", "/");
   });
 });

@@ -14,19 +14,20 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+// Learn is the default Mode: it has the bare paths, and Grill's add `/grill`.
 export function homePath(mode: Mode): string {
-  return mode === "grill" ? "/" : "/learn";
+  return mode === "learn" ? "/" : "/grill";
 }
 
 // The Session's page in a Mode; in Learn, opening the Key idea `ideaId` when given.
-export function sessionPagePath(sessionId: string, mode: Mode = "grill", ideaId?: string): string {
+export function sessionPagePath(sessionId: string, mode: Mode, ideaId?: string): string {
   const path = `/sessions/${encodeURIComponent(sessionId)}`;
-  if (mode === "grill") return path;
-  return ideaId === undefined ? `${path}/learn` : `${path}/learn?idea=${encodeURIComponent(ideaId)}`;
+  if (mode === "grill") return `${path}/grill`;
+  return ideaId === undefined ? path : `${path}?idea=${encodeURIComponent(ideaId)}`;
 }
 
 // The Mode's home with its form copying this Session.
-export function copyPagePath(sessionId: string, mode: Mode = "grill"): string {
+export function copyPagePath(sessionId: string, mode: Mode): string {
   return `${homePath(mode)}?copyFrom=${encodeURIComponent(sessionId)}`;
 }
 
@@ -62,13 +63,14 @@ export function modeButtonPath(mode: Mode, route: Route): string {
   return homePath(mode);
 }
 
+// The old Learn paths (`/learn`, `/sessions/<id>/learn`), from before Learn was the default, still open Learn.
 function parseRoute(pathname: string, search: string): Route {
   const params = new URLSearchParams(search);
-  const session = /^\/sessions\/([^/]+)(\/learn)?\/?$/.exec(pathname);
+  const session = /^\/sessions\/([^/]+)(\/grill|\/learn)?\/?$/.exec(pathname);
   if (session?.[1] !== undefined) {
     try {
       const sessionId = decodeURIComponent(session[1]);
-      if (session[2] === undefined) return { page: "session", mode: "grill", sessionId };
+      if (session[2] === "/grill") return { page: "session", mode: "grill", sessionId };
       const ideaId = params.get("idea");
       return ideaId === null || ideaId === ""
         ? { page: "session", mode: "learn", sessionId }
@@ -77,7 +79,7 @@ function parseRoute(pathname: string, search: string): Route {
       // A malformed id falls through to the home page.
     }
   }
-  const mode: Mode = /^\/learn\/?$/.test(pathname) ? "learn" : "grill";
+  const mode: Mode = /^\/grill\/?$/.test(pathname) ? "grill" : "learn";
   const copyFrom = params.get("copyFrom");
   return copyFrom === null || copyFrom === "" ? { page: "home", mode } : { page: "home", mode, copyFrom };
 }

@@ -140,7 +140,7 @@ describe("the Restore dialog", () => {
     await user.click(within(rows()[0] as HTMLElement).getByRole("button", { name: "Restore" }));
 
     expect(calls.at(-1)).toEqual({ url: "/api/restore", method: "POST", body: { sessionId: "Water cycle" } });
-    expect(location.pathname).toBe("/sessions/Water%20cycle");
+    expect(location.pathname).toBe("/sessions/Water%20cycle/grill");
   });
 
   it("restores from another folder and opens the copy", async () => {
@@ -158,7 +158,7 @@ describe("the Restore dialog", () => {
       method: "POST",
       body: { externalFolder: "D:\\backup\\Media granularity" },
     });
-    expect(location.pathname).toBe("/sessions/Media%20granularity");
+    expect(location.pathname).toBe("/sessions/Media%20granularity/grill");
   });
 
   it.each<[string, Response | null, string]>([
