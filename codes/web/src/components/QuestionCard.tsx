@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { countedVerdict, isQuestionClosed, maxHints, wasQuestionMissed } from "../../../shared/grillLimits";
 import type { Question, Session, SessionView } from "../../../shared/schemas";
 import { navigate, sessionPagePath } from "../router";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
@@ -22,6 +23,7 @@ export function QuestionCard({
   busy: SessionView["busy"];
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().grill;
   const [answer, setAnswer] = useState("");
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
@@ -39,15 +41,17 @@ export function QuestionCard({
   return (
     <article className="question-card">
       <p className="question-text">
-        <strong>Q{number}</strong> <LevelTag level={question.level} />{" "}
+        <strong>{strings.questionNumber(number)}</strong> <LevelTag level={question.level} />{" "}
         <MathText text={question.text} glossary={session.glossary} />
       </p>
       <p className="question-ideas muted">
-        {ideas.length === 1 ? "Idea:" : "Ideas:"} <MathText text={ideas.join(", ")} glossary={session.glossary} />
+        {strings.ideasLabel(ideas.length)}
+        <MathText text={ideas.join(strings.ideaSeparator)} glossary={session.glossary} />
       </p>
       {question.hints.map((hint, index) => (
         <p key={index} className="question-hint">
-          💡 Hint {index + 1}: <MathText text={hint} glossary={session.glossary} />
+          {strings.hintLabel(index + 1)}
+          <MathText text={hint} glossary={session.glossary} />
         </p>
       ))}
       {closed ? (
@@ -66,8 +70,8 @@ export function QuestionCard({
           <textarea
             className="text-input"
             rows={4}
-            placeholder="Your answer, in your own words…"
-            aria-label={`Your answer to Q${number}`}
+            placeholder={strings.answerPlaceholder}
+            aria-label={strings.answerLabel(number)}
             value={answer}
             onChange={(event) => setAnswer(event.target.value)}
           />
@@ -75,17 +79,17 @@ export function QuestionCard({
             <button
               type="button"
               disabled={busy !== null || hintsLeft === 0}
-              title={hintsLeft > 0 ? "Each hint is more detailed" : "No hints left: answer, or say you don't know"}
+              title={hintsLeft > 0 ? strings.hintTitle : strings.noHintsTitle}
               onClick={() => send({ type: "hint", questionId: question.id })}
             >
-              Hint ({hintsLeft} left)
+              {strings.hintButton(hintsLeft)}
             </button>
             <button
               type="button"
               disabled={busy !== null}
               onClick={() => send({ type: "giveUp", questionId: question.id })}
             >
-              I don't know
+              {strings.giveUpButton}
             </button>
             <button
               type="button"
@@ -93,7 +97,7 @@ export function QuestionCard({
               disabled={busy !== null || answer.trim() === ""}
               onClick={() => send({ type: "answer", questionId: question.id, answer })}
             >
-              Submit
+              {strings.submitButton}
             </button>
           </div>
           {busyHere?.command.type === "hint" && <p className="muted">⏳ {busyHere.message}</p>}
@@ -106,6 +110,7 @@ export function QuestionCard({
 // "📘 Learn this" under a missed Question: a link per idea not judged correct (every idea when the Answer was right
 // only after a Hint) to that idea's Lesson in Learn, named when the Question tests several ideas.
 function LearnThis({ question, session }: { question: Question; session: Session }): ReactElement | null {
+  const strings = useStrings().grill;
   if (!wasQuestionMissed(question)) return null;
   const missed = (question.verdicts ?? []).filter(({ verdict }) => countedVerdict(verdict, question) !== "correct");
   const several = question.ideaIds.length > 1;
@@ -121,11 +126,13 @@ function LearnThis({ question, session }: { question: Question; session: Session
             className="link-button"
             onClick={() => navigate(sessionPagePath(session.id, "learn", ideaId))}
           >
-            📘 Learn this
-            {several && (
+            {several ? (
               <>
-                : <MathText text={title} />
+                {strings.learnThisIdea}
+                <MathText text={title} />
               </>
+            ) : (
+              strings.learnThis
             )}
           </button>
         );
@@ -136,9 +143,10 @@ function LearnThis({ question, session }: { question: Question; session: Session
 
 // The learner's Answer as sent; a Give up shows as "— I don't know —".
 function AnswerEcho({ answer, session }: { answer: string | undefined; session: Session }): ReactElement {
+  const strings = useStrings().grill;
   return (
     <p className="question-answer">
-      {answer === undefined ? "— I don't know —" : <MathText text={answer} glossary={session.glossary} />}
+      {answer === undefined ? strings.gaveUpAnswer : <MathText text={answer} glossary={session.glossary} />}
     </p>
   );
 }

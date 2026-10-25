@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { countedVerdict } from "../../../shared/grillLimits";
 import type { Question, Session, SessionView, Verdict } from "../../../shared/schemas";
+import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { VerdictBadge } from "./levels";
 import { MathText } from "./MathText";
@@ -23,6 +24,7 @@ export function Feedback({
   busy: SessionView["busy"];
   send: LiveSession["send"];
 }): ReactElement {
+  const strings = useStrings().grill;
   const hinted = question.hints.length > 0;
   const verdicts = question.verdicts ?? [];
   // A correct Answer after a Hint counts as partial, so it is coloured as one.
@@ -41,7 +43,7 @@ export function Feedback({
                 <MathText text={titleOf(ideaId)} glossary={session.glossary} />
               </>
             )}
-            {verdict === "correct" && hinted && " (with a hint, so it counts as partial)"}
+            {verdict === "correct" && hinted && strings.correctWithHint}
           </span>
         ))}
       </p>
