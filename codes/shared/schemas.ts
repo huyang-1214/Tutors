@@ -7,8 +7,8 @@ export type Model = z.infer<typeof modelSchema>;
 export const modeSchema = z.enum(["grill", "learn"]);
 export type Mode = z.infer<typeof modeSchema>;
 
-// The Document types accepted so far; the converted types arrive with the conversion cache.
-export const documentTypeSchema = z.enum(["pdf", "txt", "md"]);
+// The Document types accepted so far, in the order the drop box lists them; PPTX arrives with ticket 13.
+export const documentTypeSchema = z.enum(["pdf", "docx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
 export const sessionDocumentSchema = z.object({
@@ -218,6 +218,24 @@ export const homeDataSchema = z.object({
   sessionsRoot: z.string(),
 });
 export type HomeData = z.infer<typeof homeDataSchema>;
+
+// The dropped files the new-Session form asks about before Start, by name and content hash.
+export const documentCheckRequestSchema = z.object({
+  files: z.array(z.object({ name: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/) })),
+});
+export type DocumentCheckRequest = z.infer<typeof documentCheckRequestSchema>;
+
+// Per dropped file: read as it is (`none`), already in the conversion cache, or still to convert; and any problem
+// that stops it being used.
+export const documentCheckSchema = z.object({
+  name: z.string(),
+  conversion: z.enum(["none", "cached", "needed"]),
+  problem: z.string().optional(),
+});
+export type DocumentCheck = z.infer<typeof documentCheckSchema>;
+
+export const documentChecksSchema = z.object({ files: z.array(documentCheckSchema) });
+export type DocumentChecks = z.infer<typeof documentChecksSchema>;
 
 // The fields of the new-Session form, sent as multipart alongside the dropped files.
 export const newSessionFieldsSchema = z.object({

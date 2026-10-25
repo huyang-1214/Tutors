@@ -61,7 +61,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   };
 }
 
-export type DroppedFile = { name: string; content: string };
+export type DroppedFile = { name: string; content: string | Uint8Array<ArrayBuffer> };
 export type NewSessionForm = { name: string; directions?: string; model?: string; files: DroppedFile[] };
 
 // Posts the new-Session form as the web app does: multipart, with the dropped files under "files".

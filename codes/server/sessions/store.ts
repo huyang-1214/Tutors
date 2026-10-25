@@ -1,9 +1,9 @@
 // SessionStore: the only module touching Session folders. Every record read or written is checked against the
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { documentTypeOf, unsupportedTypeProblem } from "../../shared/fileTypes";
+import { isConverted } from "../../shared/fileTypes";
 import type { z } from "zod";
 import {
   grillProgressSchema,
@@ -15,11 +15,10 @@ import {
   type Session,
   type SessionDocument,
 } from "../../shared/schemas";
-import { isWindowsReservedName, sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
-import { DocumentError, DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import { sessionNameFormatProblem, sessionNameProblem } from "../../shared/sessionName";
+import { DocumentNotFoundError, SessionNameError, SessionNotFoundError } from "../errors";
+import type { DroppedDocument, Ingest } from "../ingest/ingest";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
-
-export type DroppedDocument = { fileName: string; bytes: Uint8Array };
 
 export type NewSession = {
   name: string;
@@ -44,21 +43,22 @@ export type SessionStore = {
   // The Session folder's path: Claude's working directory for this Session.
   sessionFolder(sessionId: string): string;
   // A Document as the source viewer opens it, found by its name in the Session record, never by a path from a
-  // request. Only PDF or plain text, so no Document ever runs as a web page.
+  // request. Only PDF or plain text are viewed; any other original is a download, so no Document ever runs as a
+  // web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
 };
 
-export type DocumentContent = {
-  bytes: Uint8Array<ArrayBuffer>;
-  contentType: "application/pdf" | "text/plain; charset=utf-8";
-};
+export type DocumentContent =
+  | { bytes: Uint8Array<ArrayBuffer>; contentType: "application/pdf" | "text/plain; charset=utf-8" }
+  | { bytes: Uint8Array<ArrayBuffer>; contentType: "application/octet-stream"; downloadName: string };
 
 const recordFile = "session.json";
 const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
 
-export function createSessionStore(sessionsFolder: string): SessionStore {
+// Ingest checks, converts and writes a new Session's Documents.
+export function createSessionStore(sessionsFolder: string, ingest: Ingest): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
   const sessionFolder = (sessionId: string): string => {
     if (sessionNameFormatProblem(sessionId) !== null) throw new SessionNotFoundError();
@@ -148,9 +148,15 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       const path = resolve(folder, relativePath);
       // The record is data on disk too: a path in it must still land inside the Session folder.
       if (!path.startsWith(folder + sep)) throw new DocumentNotFoundError();
+      const bytes = await readFile(path);
       // The pdf view is always a PDF: the copy itself, or a Word or PowerPoint Document's PDF export.
-      const isPdf = view === "pdf" || (view === "original" && document.type === "pdf");
-      return { bytes: await readFile(path), contentType: isPdf ? "application/pdf" : "text/plain; charset=utf-8" };
+      if (view === "pdf" || (view === "original" && document.type === "pdf")) {
+        return { bytes, contentType: "application/pdf" };
+      }
+      if (view === "original" && isConverted(document.type)) {
+        return { bytes, contentType: "application/octet-stream", downloadName: document.name };
+      }
+      return { bytes, contentType: "text/plain; charset=utf-8" };
     },
 
     async create(input) {
@@ -158,7 +164,7 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
       const folder = sessionFolder(input.name);
-      const copies = planDocumentCopies(input.documents);
+      const batch = await ingest.prepare(input.documents);
       const now = new Date().toISOString();
       const session = sessionSchema.parse({
         id: input.name,
@@ -168,7 +174,7 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
         model: input.model,
         directions: input.directions,
         startedWith: input.startedWith,
-        files: copies.map((copy) => copy.document),
+        files: batch.documents,
       });
 
       await mkdir(sessionsFolder, { recursive: true });
@@ -182,8 +188,7 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
         );
       }
       try {
-        await mkdir(join(folder, "docs"));
-        for (const copy of copies) await writeFile(join(folder, copy.document.path), copy.bytes);
+        await batch.writeInto(folder);
         await writeRecord(folder, session);
       } catch (error) {
         await rm(folder, { recursive: true, force: true });
@@ -194,53 +199,15 @@ export function createSessionStore(sessionsFolder: string): SessionStore {
   };
 }
 
-// PDF, TXT and MD need no conversion: the copy itself is their text or their PDF.
+// PDF, TXT and MD need no conversion: the copy itself is their text or their PDF. Any other type is viewed only
+// through its extracted text and PDF export.
 function viewPath(document: SessionDocument, view: DocumentView): string | undefined {
   if (view === "original") return document.path;
-  if (view === "text") return document.extractedPath ?? (document.type === "pdf" ? undefined : document.path);
-  return document.pdfExportPath ?? (document.type === "pdf" ? document.path : undefined);
-}
-
-type DocumentCopy = { document: SessionDocument; bytes: Uint8Array };
-
-// Names and checks the copies of a dropped batch. One unsupported, empty or duplicate file rejects the whole batch.
-function planDocumentCopies(dropped: DroppedDocument[]): DocumentCopy[] {
-  if (dropped.length === 0) throw new DocumentError("Add at least one document.");
-  const usedNames = new Set<string>();
-  const nameByHash = new Map<string, string>();
-  return dropped.map(({ fileName, bytes }) => {
-    const safeName = safeDocumentName(fileName);
-    const type = documentTypeOf(safeName);
-    if (type === null) throw new DocumentError(`${safeName} can't be used: ${unsupportedTypeProblem}.`);
-    if (bytes.length === 0) throw new DocumentError(`${safeName} is empty.`);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const sameContent = nameByHash.get(sha256);
-    if (sameContent !== undefined) throw new DocumentError(`${safeName} has the same content as ${sameContent}.`);
-    nameByHash.set(sha256, safeName);
-    const name = unusedName(safeName, usedNames);
-    usedNames.add(name.toLowerCase());
-    return { document: { name, type, path: `docs/${name}`, sha256 }, bytes };
-  });
-}
-
-// The base name only, without characters Windows forbids, trailing dots or spaces, or a reserved device name.
-function safeDocumentName(fileName: string): string {
-  const name = (fileName.split(/[\\/]/).pop() ?? "")
-    // eslint-disable-next-line no-control-regex -- control characters are exactly what must go
-    .replace(/[\u0000-\u001f<>:"|?*]/g, "_")
-    .replace(/[ .]+$/, "");
-  if (name === "") return "_";
-  return isWindowsReservedName(name) ? `_${name}` : name;
-}
-
-// `name (2).ext`, `name (3).ext`… when the name is already used (case-insensitively, as Windows compares).
-function unusedName(name: string, usedNames: ReadonlySet<string>): string {
-  const dot = name.lastIndexOf(".");
-  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-  for (let copy = 1; ; copy++) {
-    const candidate = copy === 1 ? name : `${stem} (${copy})${extension}`;
-    if (!usedNames.has(candidate.toLowerCase())) return candidate;
+  if (view === "text") {
+    const readAsItIs = document.type === "txt" || document.type === "md";
+    return document.extractedPath ?? (readAsItIs ? document.path : undefined);
   }
+  return document.pdfExportPath ?? (document.type === "pdf" ? document.path : undefined);
 }
 
 // A damaged record is the server's problem, not a bad request.

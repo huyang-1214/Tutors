@@ -11,6 +11,7 @@ import type {
   Question,
   Round,
   Session,
+  SessionDocument,
   SourceLocation,
 } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
@@ -141,7 +142,7 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
           "Step: briefing.",
           directionsLine(session),
           "Documents:",
-          ...session.files.map((document) => `- ${document.name}: ${document.path}`),
+          ...session.files.map(documentLine),
           "Read every document, then return:",
           "- summary: 3 to 6 sentences on what the documents are about and why they matter, for a newcomer, shaped by the directions.",
           "- ideas: 5 to 12 key ideas the learner must understand, most important first for the directions. Each has a title, a one-sentence description and at least one source location.",
@@ -427,6 +428,17 @@ function questionLine(question: Question): string {
 function directionsLine(session: Session): string {
   const directions = session.directions.trim();
   return `Directions from the learner: ${directions === "" ? "(none given: cover the documents' main ideas)" : directions}`;
+}
+
+// Where Claude reads a Document (guide §3.3): its extracted text, and its PDF export when it has one, or else the copy
+// itself (PDF, TXT, MD). The fresh-conversation prefix lists Documents the same way.
+export function documentLine(document: SessionDocument): string {
+  if (document.extractedPath === undefined) return `- ${document.name}: ${document.path}`;
+  const pdf =
+    document.pdfExportPath === undefined
+      ? ""
+      : `; PDF ${document.pdfExportPath} (open it only for pages with equations, charts or images)`;
+  return `- ${document.name}: text ${document.extractedPath}${pdf}`;
 }
 
 function ideaLine({ id, title, description }: KeyIdea): string {

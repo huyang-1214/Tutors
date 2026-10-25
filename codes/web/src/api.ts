@@ -2,8 +2,11 @@
 import type { z } from "zod";
 import {
   apiErrorSchema,
+  documentChecksSchema,
   homeDataSchema,
   sessionViewSchema,
+  type DocumentCheck,
+  type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
   type SessionCommand,
@@ -32,6 +35,16 @@ export function fetchHomeData(): Promise<HomeData> {
 // Multipart: the dropped files under "files", plus the form's fields.
 export function createSession(form: FormData): Promise<SessionView> {
   return request("/api/sessions", sessionViewSchema, { method: "POST", body: form });
+}
+
+// Per dropped file, whether it is read as it is, already converted or still to convert, and any problem with it.
+export async function checkDocuments(files: DocumentCheckRequest["files"]): Promise<DocumentCheck[]> {
+  const checked = await request("/api/documents/check", documentChecksSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ files } satisfies DocumentCheckRequest),
+  });
+  return checked.files;
 }
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {

@@ -6,6 +6,7 @@ import { createRoutes } from "./api/routes";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
+import { createIngest } from "./ingest/ingest";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
@@ -30,7 +31,8 @@ export type AppDeps = {
 export type App = { hono: Hono; service: SessionService };
 
 export function createApp(deps: AppDeps): App {
-  const store = createSessionStore(deps.folders.sessionsFolder);
+  const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
+  const store = createSessionStore(deps.folders.sessionsFolder, ingest);
   const shared = createSharedCommands(store);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner));
   const service = createSessionService(store, (sessionId, command, context) => {
@@ -40,7 +42,7 @@ export function createApp(deps: AppDeps): App {
       : grill(sessionId, grillCommandSchema.parse(command), context);
   });
   const hono = new Hono();
-  hono.route("/", createRoutes(store, service));
+  hono.route("/", createRoutes(store, service, ingest));
   hono.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
   if (deps.webRoot !== undefined) {
     hono.use("*", serveStatic({ root: deps.webRoot }));
