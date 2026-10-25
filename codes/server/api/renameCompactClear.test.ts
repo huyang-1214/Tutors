@@ -46,6 +46,8 @@ describe("renaming a Session", () => {
     harness.restart();
     expect((await readView(harness, id)).session.title).toBe("The water cycle, again");
     expect(readdirSync(harness.folders.sessionsFolder)).toEqual(["Water cycle"]);
+    const home = await (await harness.request("/api/sessions")).json();
+    expect(home.sessions).toMatchObject([{ id: "Water cycle", title: "The water cycle, again" }]);
     expect(harness.runner.requests).toHaveLength(1);
   });
 
