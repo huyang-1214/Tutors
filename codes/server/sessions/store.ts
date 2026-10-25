@@ -2,7 +2,7 @@
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { isConverted } from "../../shared/fileTypes";
+import { isConverted, readAsItIs } from "../../shared/fileTypes";
 import type { z } from "zod";
 import {
   grillProgressSchema,
@@ -330,7 +330,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       if (!isInside(folder, path)) throw new DocumentNotFoundError();
       const bytes = await readFile(path);
       // The pdf view is always a PDF: the copy itself, or a Word or PowerPoint Document's PDF export.
-      if (view === "pdf" || (view === "original" && document.type === "pdf")) {
+      if (view === "pdf" || (view === "original" && readAsItIs(document.type) === "pdf")) {
         return { bytes, contentType: "application/pdf" };
       }
       if (view === "original" && isConverted(document.type)) {
@@ -396,15 +396,13 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   };
 }
 
-// PDF, TXT and MD need no conversion: the copy itself is their text or their PDF. Any other type is viewed only
+// A type read as it is needs no conversion: the copy itself is its text or its PDF. Any other type is viewed only
 // through its extracted text and PDF export.
 function viewPath(document: SessionDocument, view: DocumentView): string | undefined {
   if (view === "original") return document.path;
-  if (view === "text") {
-    const readAsItIs = document.type === "txt" || document.type === "md";
-    return document.extractedPath ?? (readAsItIs ? document.path : undefined);
-  }
-  return document.pdfExportPath ?? (document.type === "pdf" ? document.path : undefined);
+  const copyView = readAsItIs(document.type);
+  if (view === "text") return document.extractedPath ?? (copyView === "text" ? document.path : undefined);
+  return document.pdfExportPath ?? (copyView === "pdf" ? document.path : undefined);
 }
 
 // Claude keeps a working directory's transcripts in `<config>/projects/<the path with every character other than a

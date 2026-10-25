@@ -5,9 +5,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { isOfficeDocumentType } from "../../shared/fileTypes";
 import { documentTypeSchema, type DocumentType } from "../../shared/schemas";
 import { renameWithRetries } from "../files";
-import { isOfficeDocumentType } from "./officePdfExporter";
 
 // What an entry holds: the text, and the PDF export for Word and PowerPoint (null for every other type).
 export type CachedConversion = { text: string; pdf: Uint8Array | null };

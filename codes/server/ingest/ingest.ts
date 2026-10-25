@@ -4,13 +4,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { documentTypeOf, isConverted, unsupportedTypeProblem } from "../../shared/fileTypes";
+import { documentTypeOf, isConverted, isOfficeDocumentType, unsupportedTypeProblem } from "../../shared/fileTypes";
 import type { DocumentCheck, DocumentRef, DocumentType, SessionDocument } from "../../shared/schemas";
 import { isWindowsReservedName } from "../../shared/sessionName";
 import { DocumentError } from "../errors";
 import { createConversionCache, type CachedConversion } from "./conversionCache";
 import { convertToText } from "./converters";
-import { isOfficeDocumentType, type OfficePdfExporter } from "./officePdfExporter";
+import type { OfficePdfExporter } from "./officePdfExporter";
 
 export type DroppedDocument = { fileName: string; bytes: Uint8Array };
 

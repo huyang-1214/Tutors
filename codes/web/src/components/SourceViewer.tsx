@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { readAsItIs } from "../../../shared/fileTypes";
 import { locationLabel } from "../../../shared/locations";
 import type { Session, SourceLocation } from "../../../shared/schemas";
 import { ApiError, documentPath, fetchDocumentText } from "../api";
@@ -51,7 +52,7 @@ function SourceViewer({
   let body: ReactElement;
   if (sessionDocument === undefined) {
     body = <p className="muted">This document isn't in the session.</p>;
-  } else if (sessionDocument.type === "pdf" || sessionDocument.pdfExportPath !== undefined) {
+  } else if (readAsItIs(sessionDocument.type) === "pdf" || sessionDocument.pdfExportPath !== undefined) {
     const src = documentPath(session.id, sessionDocument.name, "pdf") + (page === undefined ? "" : `#page=${page}`);
     body = <iframe className="source-pdf" src={src} title={locationLabel(location)} />;
   } else {
