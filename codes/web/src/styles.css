@@ -811,3 +811,32 @@ button {
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
+
+/* Rename, Clear and Compact */
+.rename-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-form .text-input {
+  width: 22em;
+}
+
+.side-questions-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.side-questions-header h3 {
+  margin-right: auto;
+}
+
+.side-clear-confirm {
+  align-items: center;
+}
+
+.side-compacting {
+  margin: 0;
+}

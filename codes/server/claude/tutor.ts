@@ -127,6 +127,8 @@ export type GrillTutor = {
   simplify(call: ConversationCall & { text: string }): Promise<Simplified>;
   // The Summary of Grill's progress: written once Grill has finished, or as the Summary so far.
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
+  // Runs /compact on Grill's conversation and returns the conversation id to keep.
+  compact(call: TutorCall & { sdkSessionId: string }): Promise<{ sdkSessionId: string }>;
 };
 
 export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
@@ -416,6 +418,17 @@ export function createGrillTutor(runner: ClaudeRunner): GrillTutor {
         },
         sdkSessionId: conversation,
       };
+    },
+
+    // Not a step: no prompt of its own, no reply schema and no retry.
+    async compact({ session, sessionFolder, sdkSessionId }) {
+      return runner.compact({
+        mode: "grill",
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        instructions: grillInstructions,
+      });
     },
   };
 }

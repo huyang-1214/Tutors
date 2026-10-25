@@ -166,6 +166,8 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
   // `term` names the term as it stands; `newTerm` and `definition` replace it.
   z.object({ type: z.literal("editGlossaryTerm"), term: z.string(), newTerm: z.string(), definition: z.string() }),
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
+  // Changes the shown title only; the Session id and its folder keep their name.
+  z.object({ type: z.literal("renameSession"), title: z.string() }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 
@@ -188,6 +190,10 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("writeSummary") }),
   z.object({ type: z.literal("sideQuestion"), question: z.string() }),
   z.object({ type: z.literal("simplify"), target: simplifyTargetSchema }),
+  // Shrinks Grill's Claude conversation so later calls stay small.
+  z.object({ type: z.literal("compact") }),
+  // Empties the Side question panel; Claude's memory of the answers stays.
+  z.object({ type: z.literal("clearSideQuestions") }),
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 

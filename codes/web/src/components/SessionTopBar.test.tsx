@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Session, SessionCommand } from "../../../shared/schemas";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Session, SessionCommand, SessionView } from "../../../shared/schemas";
 import { AppNavigator } from "./AppNavigator";
 import { SessionTopBar } from "./SessionTopBar";
 
@@ -39,7 +39,7 @@ const modelSelect = (): HTMLSelectElement => screen.getByRole("combobox", { name
 describe("the model select", () => {
   it("shows the chosen model at once while the switch waits its turn on the server", async () => {
     const { sent, settle, send } = heldSend();
-    const { rerender } = render(<SessionTopBar session={session} subtitle="Round 1" send={send} />);
+    const { rerender } = render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
     expect(modelSelect().value).toBe("claude-opus-5-5");
     expect([...modelSelect().options].map((option) => option.textContent)).toEqual(["Opus 5.5", "Sonnet 5.5"]);
 
@@ -48,16 +48,18 @@ describe("the model select", () => {
     expect(sent).toEqual([{ type: "setModel", model: "claude-sonnet-5-5" }]);
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
     // A view published while Claude is still working carries the old model.
-    rerender(<SessionTopBar session={{ ...session }} subtitle="Round 1" send={send} />);
+    rerender(<SessionTopBar session={{ ...session }} busy={null} subtitle="Round 1" send={send} />);
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
-    rerender(<SessionTopBar session={{ ...session, model: "claude-sonnet-5-5" }} subtitle="Round 1" send={send} />);
+    rerender(
+      <SessionTopBar session={{ ...session, model: "claude-sonnet-5-5" }} busy={null} subtitle="Round 1" send={send} />,
+    );
     await act(async () => settle[0]?.());
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
   });
 
   it("goes back to the Session's model when the switch doesn't reach the server", async () => {
     const { settle, send } = heldSend();
-    render(<SessionTopBar session={session} subtitle="Round 1" send={send} />);
+    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
 
     await userEvent.setup().selectOptions(modelSelect(), "Sonnet 5.5");
     await act(async () => settle[0]?.());
@@ -67,7 +69,7 @@ describe("the model select", () => {
 
   it("keeps showing the latest choice when an earlier switch lands", async () => {
     const { sent, settle, send } = heldSend();
-    render(<SessionTopBar session={session} subtitle="Round 1" send={send} />);
+    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
     const user = userEvent.setup();
 
     await user.selectOptions(modelSelect(), "Sonnet 5.5");
@@ -89,7 +91,7 @@ describe("the theme toggle", () => {
     render(
       <>
         <AppNavigator />
-        <SessionTopBar session={session} subtitle="Round 1" send={heldSend().send} />
+        <SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send} />
       </>,
     );
     screen.getByRole("button", { name: "🌙 Dark mode" });
@@ -104,10 +106,93 @@ describe("the theme toggle", () => {
 
 describe("the top bar", () => {
   it("leads home, shows the title with its Directions, and has no End button", () => {
-    render(<SessionTopBar session={session} subtitle="Round 1" send={heldSend().send} />);
+    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
 
     expect(screen.getByRole("button", { name: "← Grill" }).title).toBe("Back to Grill home");
     expect(screen.getByText("Water cycle").title).toBe("🔒 Directions: Focus on rain.");
     expect(screen.queryByRole("button", { name: /End/ })).toBeNull();
+  });
+});
+
+const renamedView: SessionView = { session, grill: null, busy: null, error: null };
+
+// `reply` is what the server sends back: the view as renamed, or null when it refused or didn't respond.
+function renderBar(busy: SessionView["busy"] = null, reply: () => SessionView | null = () => renamedView) {
+  const sent: SessionCommand[] = [];
+  const send = vi.fn(async (command: SessionCommand) => {
+    sent.push(command);
+    return reply();
+  });
+  render(<SessionTopBar session={session} busy={busy} subtitle="Round 1" send={send} />);
+  return { user: userEvent.setup(), sent };
+}
+
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+
+describe("✏ Rename", () => {
+  it("names the folder that keeps its name", () => {
+    renderBar();
+
+    expect(button("✏ Rename").title).toBe("Change the name shown in the app; the folder keeps its name (Water cycle)");
+  });
+
+  it("sends the new title and closes once the server takes it", async () => {
+    const { user, sent } = renderBar();
+
+    await user.click(button("✏ Rename"));
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    expect(input.value).toBe("Water cycle");
+    expect(input.maxLength).toBe(60);
+    await user.clear(input);
+    await user.type(input, "Rain and rivers");
+    await user.click(button("Save"));
+
+    expect(sent).toEqual([{ type: "renameSession", title: "Rain and rivers" }]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("sends nothing when the title is unchanged", async () => {
+    const { user, sent } = renderBar();
+
+    await user.click(button("✏ Rename"));
+    await user.type(screen.getByRole("textbox"), " {Enter}");
+
+    expect(sent).toEqual([]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("cancels on Escape or Cancel", async () => {
+    const { user, sent } = renderBar();
+
+    await user.click(button("✏ Rename"));
+    await user.type(screen.getByRole("textbox"), " again{Escape}");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(button("✏ Rename"));
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Water cycle");
+    await user.click(button("Cancel"));
+
+    expect(sent).toEqual([]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("keeps the input open when the server refuses the title", async () => {
+    const { user } = renderBar(null, () => null);
+
+    await user.click(button("✏ Rename"));
+    await user.type(screen.getByRole("textbox"), " again{Enter}");
+
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Water cycle again");
+  });
+
+  it("can't save a blank title, or while Claude is busy", async () => {
+    const { user } = renderBar();
+    await user.click(button("✏ Rename"));
+    await user.clear(screen.getByRole("textbox"));
+    expect(button("Save").disabled).toBe(true);
+    cleanup();
+
+    const busy = renderBar({ command: { type: "nextRound" }, message: "Building the next round…" });
+    await busy.user.click(button("✏ Rename"));
+    expect(button("Save").disabled).toBe(true);
   });
 });

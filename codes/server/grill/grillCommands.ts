@@ -270,6 +270,31 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         await store.writeGrill(sessionId, progress);
         return;
       }
+
+      case "compact": {
+        const grill = await store.readGrill(sessionId);
+        if (grill?.sdkSessionId === undefined) {
+          throw new GrillRuleError("Grill has no Claude conversation to compact yet.");
+        }
+        const session = await store.read(sessionId);
+        context.setBusy("Compacting Claude's memory of this Grill…");
+        const compacted = await tutor.compact({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          sdkSessionId: grill.sdkSessionId,
+        });
+        await store.writeGrill(sessionId, { ...grill, sdkSessionId: compacted.sdkSessionId });
+        return;
+      }
+
+      // Only the panel empties: Claude's conversation still holds the answers until a Compact. The simpler versions
+      // go with their answers, and a simplify sent from a page that still shows them names an answer no longer there.
+      case "clearSideQuestions": {
+        const grill = await store.readGrill(sessionId);
+        if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
+        await store.writeGrill(sessionId, { ...grill, sideQuestions: [] });
+        return;
+      }
     }
   };
 }
