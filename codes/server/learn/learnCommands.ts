@@ -1,0 +1,101 @@
+// Learn's command handlers. Each reads the records, checks what Learn allows, says what Claude is doing, calls the
+// Learn Tutor and saves the result.
+import type { LearnCommand, LearnProgress, LearnSimplifyTarget, Session } from "../../shared/schemas";
+import type { LearnTutor } from "../claude/learnTutor";
+import { LearnRuleError } from "../errors";
+import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
+import type { CommandHandler } from "../sessions/service";
+import type { SessionStore } from "../sessions/store";
+
+export function createLearnCommands(store: SessionStore, tutor: LearnTutor): CommandHandler<LearnCommand> {
+  return async (sessionId, command, context) => {
+    switch (command.type) {
+      case "learnStart": {
+        // Already started (a second tab, or a Retry racing the first start): nothing to do.
+        if ((await store.readLearn(sessionId)) !== null) return;
+        const session = await store.read(sessionId);
+        const atBriefing: LearnProgress = { stage: "briefing", sideQuestions: [] };
+        // Grill wrote the Briefing: Learn opens at it with no Claude call, and its first call starts its conversation.
+        if (session.briefing !== undefined) {
+          await store.writeLearn(sessionId, atBriefing);
+          return;
+        }
+        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context);
+        await store.writeLearn(sessionId, { ...atBriefing, sdkSessionId });
+        return;
+      }
+
+      case "learnAcceptBriefing": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("The Briefing isn't written yet.");
+        if (learn.stage !== "briefing") throw new LearnRuleError("Learn has already gone past its Briefing.");
+        const session = await store.read(sessionId);
+        if (command.ideaId !== undefined && !session.ideas.some(({ id }) => id === command.ideaId)) {
+          throw new LearnRuleError(`There is no key idea ${command.ideaId}.`);
+        }
+        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn.sdkSessionId, context);
+        const progress = { ...learn, sdkSessionId: looked.sdkSessionId };
+        // Learn stays at the Briefing so the learner can keep or remove what wasn't found.
+        if (!looked.allFound) {
+          await store.writeLearn(sessionId, progress);
+          return;
+        }
+        // Past its Briefing, Learn locks the Key ideas.
+        await store.writeLearn(sessionId, { ...progress, stage: "active" });
+        return;
+      }
+
+      // "Say that again, simpler": the simpler version is kept on the text it restates.
+      case "learnSimplify": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        const session = await store.read(sessionId);
+        const { target } = command;
+        const text = textToSimplify(session, learn, target);
+        context.setBusy("Simplifying…");
+        const simplified = await tutor.simplify({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: learn.sdkSessionId,
+          text,
+        });
+        // Learn's first kept conversation must start with /teach, which can't share a prompt with /wait-what: with
+        // no conversation of Learn's yet (Grill wrote the Briefing), this one is a one-off, forgotten at once.
+        let progress = learn;
+        if (learn.sdkSessionId === undefined) await store.deleteTranscript(sessionId, simplified.sdkSessionId);
+        else progress = { ...learn, sdkSessionId: simplified.sdkSessionId };
+        switch (target.kind) {
+          // `text` is the Briefing summary, shared with Grill.
+          case "briefing":
+            await store.write({ ...session, briefing: { summary: text, simplerSummary: simplified.simpler } });
+            break;
+          case "sideAnswer":
+            progress = {
+              ...progress,
+              sideQuestions: progress.sideQuestions.map((asked, index) =>
+                index === target.sideQuestionIndex ? { ...asked, simpler: simplified.simpler } : asked,
+              ),
+            };
+            break;
+        }
+        await store.writeLearn(sessionId, progress);
+        return;
+      }
+    }
+  };
+}
+
+// The text "Say that again, simpler" restates, or a rule error before any Claude call.
+function textToSimplify(session: Session, learn: LearnProgress, target: LearnSimplifyTarget): string {
+  switch (target.kind) {
+    case "briefing":
+      if (session.briefing === undefined) throw new LearnRuleError("The Briefing isn't written yet.");
+      return session.briefing.summary;
+    case "sideAnswer": {
+      const asked = learn.sideQuestions[target.sideQuestionIndex];
+      if (asked === undefined) throw new LearnRuleError("There is no such Side question.");
+      return asked.answer;
+    }
+  }
+}

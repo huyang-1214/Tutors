@@ -21,6 +21,7 @@ function item(id: string, fields: Partial<SessionListItem>): SessionListItem {
     roundCount: 0,
     understoodCount: 0,
     ideaCount: 0,
+    lessonsDoneCount: 0,
     modes: ["grill"],
     ...fields,
   };
@@ -46,7 +47,7 @@ const playing = [
 
 describe("the home lists", () => {
   it("offers to continue every Session in progress, with its progress", () => {
-    render(<HomeLists home={homeWith(playing)} />);
+    render(<HomeLists mode="grill" home={homeWith(playing)} />);
 
     const continues = screen.getAllByRole("button", { name: /^▶ Continue/ });
     expect(continues.map((button) => button.textContent)).toEqual([
@@ -58,7 +59,7 @@ describe("the home lists", () => {
   });
 
   it("lists every Session under Recent sessions with its date, stage chip and progress", () => {
-    render(<HomeLists home={homeWith(playing)} />);
+    render(<HomeLists mode="grill" home={homeWith(playing)} />);
 
     expect(screen.getByRole("heading", { name: "Recent sessions" })).toBeTruthy();
     const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
@@ -73,7 +74,7 @@ describe("the home lists", () => {
 
   it("opens the Copy form for a Session from its “⧉ copy”", async () => {
     const user = userEvent.setup();
-    render(<HomeLists home={homeWith([item("Water cycle · v2", { stage: "finished" })])} />);
+    render(<HomeLists mode="grill" home={homeWith([item("Water cycle · v2", { stage: "finished" })])} />);
 
     await user.click(screen.getByRole("button", { name: "⧉ copy" }));
 
@@ -82,7 +83,7 @@ describe("the home lists", () => {
 
   it("opens a Session from its Continue item or its title", async () => {
     const user = userEvent.setup();
-    render(<HomeLists home={homeWith(playing)} />);
+    render(<HomeLists mode="grill" home={homeWith(playing)} />);
 
     await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
     expect(location.pathname).toBe("/sessions/Tides");
@@ -92,7 +93,7 @@ describe("the home lists", () => {
   });
 
   it("says there are no sessions yet, and offers nothing to continue", () => {
-    render(<HomeLists home={homeWith([])} />);
+    render(<HomeLists mode="grill" home={homeWith([])} />);
 
     expect(screen.getByText("No sessions yet.")).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /^▶ Continue/ })).toEqual([]);
@@ -101,6 +102,7 @@ describe("the home lists", () => {
   it("shows each damaged folder with its problem", () => {
     render(
       <HomeLists
+        mode="grill"
         home={homeWith(
           [item("Ice", { stage: "finished", roundCount: 5, understoodCount: 4, ideaCount: 4 })],
           [{ folder: "Broken", problem: "session.json is missing." }],
@@ -113,7 +115,7 @@ describe("the home lists", () => {
   });
 
   it("lists only Sessions begun in Grill", () => {
-    render(<HomeLists home={homeWith([item("Lessons", { stage: "reading", modes: ["learn"] })])} />);
+    render(<HomeLists mode="grill" home={homeWith([item("Lessons", { stage: "reading", modes: ["learn"] })])} />);
 
     expect(screen.getByText("No sessions yet.")).toBeTruthy();
   });
@@ -129,7 +131,7 @@ describe("the home lists", () => {
     );
     const onChanged = vi.fn();
     const user = userEvent.setup();
-    render(<HomeLists home={homeWith(playing)} onChanged={onChanged} />);
+    render(<HomeLists mode="grill" home={homeWith(playing)} onChanged={onChanged} />);
 
     const tides = screen.getAllByRole("listitem").find((row) => row.textContent?.startsWith("Tides")) as HTMLElement;
     await user.click(within(tides).getByRole("button", { name: "🗑 delete" }));
@@ -141,18 +143,108 @@ describe("the home lists", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("offers to grill a Session begun in Learn", async () => {
+    const user = userEvent.setup();
+    render(
+      <HomeLists
+        mode="grill"
+        home={homeWith([
+          item("Water cycle", { stage: "active", roundCount: 2, understoodCount: 1, ideaCount: 5 }),
+          item("Lessons", {
+            stage: "briefing",
+            learnStage: "active",
+            lessonsDoneCount: 2,
+            ideaCount: 6,
+            modes: ["learn"],
+          }),
+        ])}
+      />,
+    );
+
+    const picker = screen.getByRole("combobox", { name: "Or grill a session you began in Learn" }) as HTMLSelectElement;
+    expect([...picker.options].map((option) => option.textContent)).toEqual(["Lessons · Learn 2/6 lessons"]);
+    await user.click(screen.getByRole("button", { name: "🔥 Start Grill" }));
+
+    expect(location.pathname).toBe("/sessions/Lessons");
+  });
+
   it("opens the Restore dialog from beside Recent sessions, even with no Sessions", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ sessions: [] }))),
     );
     const user = userEvent.setup();
-    render(<HomeLists home={homeWith([])} />);
+    render(<HomeLists mode="grill" home={homeWith([])} />);
 
     await user.click(screen.getByRole("button", { name: "↺ Restore" }));
 
     expect(screen.getByRole("dialog", { name: "↺ Restore a session" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "✕" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the Learn home lists", () => {
+  const learning = [
+    item("Water cycle", { stage: "reading", modes: ["learn"] }),
+    item("Tides", { stage: "briefing", learnStage: "briefing", ideaCount: 6, modes: ["learn"] }),
+    item("Rivers", {
+      stage: "active",
+      roundCount: 3,
+      understoodCount: 2,
+      ideaCount: 5,
+      learnStage: "active",
+      lessonsDoneCount: 3,
+      modes: ["grill", "learn"],
+    }),
+    item("Ice", { stage: "briefing", learnStage: "finished", lessonsDoneCount: 4, ideaCount: 4, modes: ["learn"] }),
+    item("Clouds", { stage: "finished", roundCount: 5, understoodCount: 4, ideaCount: 4, modes: ["grill"] }),
+  ];
+
+  it("lists Learn's Sessions with Learn's stage chip, and both Modes' progress", () => {
+    render(<HomeLists mode="learn" home={homeWith(learning)} />);
+
+    const rows = screen.getAllByRole("listitem").filter((row) => row.closest(".recent-sessions") !== null);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Water cycle · 2026-10-24 · Reading · Reading documents · ⧉ copy · 🗑 delete",
+      "Tides · 2026-10-24 · In progress · Learn: Briefing · ⧉ copy · 🗑 delete",
+      "Rivers · 2026-10-24 · In progress · Learn 3/5 lessons · Grill Round 3 · 2/5 understood · ⧉ copy · 🗑 delete",
+      "Ice · 2026-10-24 · Finished · Learn 4/4 lessons · finished · ⧉ copy · 🗑 delete",
+    ]);
+  });
+
+  it("offers to continue every Session in progress in Learn, on its Learn page", async () => {
+    const user = userEvent.setup();
+    render(<HomeLists mode="learn" home={homeWith(learning)} />);
+
+    const continues = screen.getAllByRole("button", { name: /^▶ Continue/ });
+    expect(continues.map((button) => button.textContent)).toEqual([
+      "▶ Continue Water cycle · Reading documents",
+      "▶ Continue Tides · Learn: Briefing",
+      "▶ Continue Rivers · Learn 3/5 lessons · Grill Round 3 · 2/5 understood",
+    ]);
+    await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
+    expect(location.pathname).toBe("/sessions/Tides/learn");
+    await user.click(screen.getAllByRole("button", { name: "⧉ copy" })[0] as HTMLElement);
+    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
+  });
+
+  it("offers to learn a Session begun in Grill, opening its Learn page", async () => {
+    const user = userEvent.setup();
+    render(<HomeLists mode="learn" home={homeWith(learning)} />);
+
+    const picker = screen.getByRole("combobox", { name: "Or learn a session you began in Grill" }) as HTMLSelectElement;
+    expect([...picker.options].map((option) => option.textContent)).toEqual([
+      "Clouds · Grill Round 5 · 4/4 understood",
+    ]);
+    await user.click(screen.getByRole("button", { name: "📘 Start Learn" }));
+
+    expect(location.pathname).toBe("/sessions/Clouds/learn");
+  });
+
+  it("offers no picker on a Copy's home", () => {
+    render(<HomeLists mode="learn" home={homeWith(learning)} copying />);
+
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

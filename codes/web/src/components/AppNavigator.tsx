@@ -1,22 +1,31 @@
 import type { ReactElement } from "react";
+import type { Mode } from "../../../shared/schemas";
 import { modeButtonPath, navigate, useRoute } from "../router";
 import { useDarkMode } from "../useDarkMode";
 
-// The left bar. Learn's button arrives with the Learn spec.
+const modeButtons: { mode: Mode; label: string; title: string }[] = [
+  { mode: "learn", label: "📘 Learn", title: "Learn: lessons on your documents" },
+  { mode: "grill", label: "🔥 Grill", title: "Grill: questions until you understand" },
+];
+
+// The left bar: a button per Mode, the current one active.
 export function AppNavigator(): ReactElement {
   const [dark, setDark] = useDarkMode();
   const route = useRoute();
   return (
     <nav className="app-navigator">
       <div className="app-title">Tutors</div>
-      <button
-        type="button"
-        className="nav-button active"
-        title="Grill: questions until you understand"
-        onClick={() => navigate(modeButtonPath("grill", route))}
-      >
-        🔥 Grill
-      </button>
+      {modeButtons.map(({ mode, label, title }) => (
+        <button
+          key={mode}
+          type="button"
+          className={route.mode === mode ? "nav-button active" : "nav-button"}
+          title={title}
+          onClick={() => navigate(modeButtonPath(mode, route))}
+        >
+          {label}
+        </button>
+      ))}
       <div className="nav-bottom">
         <button type="button" className="nav-button" onClick={() => setDark(!dark)}>
           {dark ? "☀️ Light mode" : "🌙 Dark mode"}

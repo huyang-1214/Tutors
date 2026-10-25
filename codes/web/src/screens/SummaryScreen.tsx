@@ -32,11 +32,16 @@ export function SummaryScreen({
   const writing = view.busy?.command.type === "writeSummary" ? view.busy : null;
   return (
     <>
-      <SessionTopBar session={view.session} busy={view.busy} subtitle={heading} send={send}>
-        <StartOverButton view={view} send={send} />
-      </SessionTopBar>
+      <SessionTopBar
+        mode="grill"
+        session={view.session}
+        busy={view.busy}
+        subtitle={heading}
+        send={send}
+        startOver={<StartOverButton view={view} send={send} />}
+      />
       <div className="summary">
-        <ErrorBanner view={view} send={send} />
+        <ErrorBanner mode="grill" view={view} send={send} />
         <h2>{heading}</h2>
         <div className="summary-actions">
           {finished ? (

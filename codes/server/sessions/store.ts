@@ -6,11 +6,14 @@ import { isConverted, readAsItIs } from "../../shared/fileTypes";
 import type { z } from "zod";
 import {
   grillProgressSchema,
+  learnProgressSchema,
+  modeSchema,
   sessionSchema,
   type CopyPrefill,
   type DamagedFolder,
   type DocumentView,
   type GrillProgress,
+  type LearnProgress,
   type Mode,
   type Model,
   type RestoreRequest,
@@ -76,6 +79,9 @@ export type SessionStore = {
   readGrill(sessionId: string): Promise<GrillProgress | null>;
   // Saves Grill progress and renders its Summary file, or removes it when Grill has no Summary.
   writeGrill(sessionId: string, grill: GrillProgress): Promise<void>;
+  // Learn progress, or null before Learn has started.
+  readLearn(sessionId: string): Promise<LearnProgress | null>;
+  writeLearn(sessionId: string, learn: LearnProgress): Promise<void>;
   // The Session folder's path: Claude's working directory for this Session.
   sessionFolder(sessionId: string): string;
   // A Document as the source viewer opens it, found by its name in the Session record, never by a path from a
@@ -95,6 +101,7 @@ const recordFile = "session.json";
 const glossaryFile = "GLOSSARY.md";
 const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
+const learnFile = join("learn", "learn.json");
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents.
@@ -132,6 +139,12 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     return text === null ? null : parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
   };
 
+  const readLearn = async (sessionId: string): Promise<LearnProgress | null> => {
+    await read(sessionId);
+    const text = await readIfThere(join(sessionFolder(sessionId), learnFile));
+    return text === null ? null : parseRecord(learnProgressSchema, text, `The Learn progress of “${sessionId}”`);
+  };
+
   // The record and the glossary file rendered from it, written together on every save.
   const writeRecord = async (folder: string, session: Session): Promise<void> => {
     await writeJsonAtomically(join(folder, recordFile), sessionSchema.parse(session));
@@ -165,10 +178,11 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
     if (sessionNameFormatProblem(folder) !== null) return { problem: "the folder name can't be a Session's name." };
     const records = await readRecords(sessionFolder(folder));
     if ("problem" in records) return records;
-    const { session, grill } = records;
+    const { session, grill, learn } = records;
     if (session.id.toLowerCase() !== folder.toLowerCase()) {
       return { problem: `${recordFile} belongs to “${session.id}”, not to this folder.` };
     }
+    const started = modeSchema.options.filter((mode) => (mode === "grill" ? grill : learn) !== null);
     return {
       id: folder,
       title: session.title,
@@ -178,9 +192,10 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       roundCount: grill?.rounds.length ?? 0,
       understoodCount: grill?.ideaProgress.filter(({ status }) => status === "understood").length ?? 0,
       ideaCount: session.ideas.length,
-      // Learn's own progress arrives with the Learn spec; until then only Grill can have started.
+      ...(learn === null ? {} : { learnStage: learn.stage }),
+      lessonsDoneCount: 0,
       modes:
-        grill !== null ? ["grill"] : session.startedWith !== undefined ? [session.startedWith] : ["grill", "learn"],
+        started.length > 0 ? started : session.startedWith !== undefined ? [session.startedWith] : modeSchema.options,
       ...(session.removedAt === undefined ? {} : { removedAt: session.removedAt }),
     };
   };
@@ -225,6 +240,10 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         const { sdkSessionId: _sdkSessionId, ...grill } = records.grill;
         await writeJsonAtomically(join(folder, grillFile), grillProgressSchema.parse(grill));
         await writeSummaryFile(folder, session, grill);
+      }
+      if (records.learn !== null) {
+        const { sdkSessionId: _sdkSessionId, ...learn } = records.learn;
+        await writeJsonAtomically(join(folder, learnFile), learnProgressSchema.parse(learn));
       }
     } catch (error) {
       await rm(folder, { recursive: true, force: true });
@@ -318,6 +337,15 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const parsed = grillProgressSchema.parse(grill);
       await writeJsonAtomically(path, parsed);
       await writeSummaryFile(folder, session, parsed);
+    },
+
+    readLearn,
+
+    async writeLearn(sessionId, learn) {
+      await read(sessionId);
+      const path = join(sessionFolder(sessionId), learnFile);
+      await mkdir(dirname(path), { recursive: true });
+      await writeJsonAtomically(path, learnProgressSchema.parse(learn));
     },
 
     async readDocument(sessionId, fileName, view) {
@@ -419,21 +447,25 @@ async function transcriptsFolder(claudeConfigDir: string, workingDirectory: stri
 // A Session folder's records, anywhere on disk, or the first thing that keeps them from being used.
 async function readRecords(
   folder: string,
-): Promise<{ session: Session; grill: GrillProgress | null } | { problem: string }> {
+): Promise<{ session: Session; grill: GrillProgress | null; learn: LearnProgress | null } | { problem: string }> {
   let recordText: string | null;
   let grillText: string | null;
+  let learnText: string | null;
   try {
     recordText = await readIfThere(join(folder, recordFile));
     grillText = await readIfThere(join(folder, grillFile));
+    learnText = await readIfThere(join(folder, learnFile));
   } catch (error) {
     return { problem: `its files can't be read (${errnoCode(error) ?? "unknown error"}).` };
   }
   if (recordText === null) return { problem: `${recordFile} is missing.` };
   const record = listedRecord(sessionSchema, recordText, recordFile);
   if ("problem" in record) return record;
-  const progress = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
-  if (progress !== null && "problem" in progress) return progress;
-  return { session: record.data, grill: progress?.data ?? null };
+  const grill = grillText === null ? null : listedRecord(grillProgressSchema, grillText, "grill/grill.json");
+  if (grill !== null && "problem" in grill) return grill;
+  const learn = learnText === null ? null : listedRecord(learnProgressSchema, learnText, "learn/learn.json");
+  if (learn !== null && "problem" in learn) return learn;
+  return { session: record.data, grill: grill?.data ?? null, learn: learn?.data ?? null };
 }
 
 // The first of a Session record's Document files that is missing from its folder, or lies outside it.

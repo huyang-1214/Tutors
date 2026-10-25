@@ -23,6 +23,7 @@ function viewWith(sideQuestions: GrillProgress["sideQuestions"], busy: SessionVi
       notes: [],
     },
     grill: { stage: "active", sdkSessionId: "c1", ideaProgress: [], rounds: [], sideQuestions },
+    learn: null,
     busy,
     error: null,
   };

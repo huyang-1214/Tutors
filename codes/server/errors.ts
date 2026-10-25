@@ -41,5 +41,8 @@ export class RuleError extends Error {}
 // Breaks a Grill rule (guide §1.3).
 export class GrillRuleError extends RuleError {}
 
+// Breaks a Learn rule (guide §1.3).
+export class LearnRuleError extends RuleError {}
+
 // Breaks a rule shared by both Modes, such as editing Key ideas once a Mode is past its Briefing.
 export class SessionRuleError extends RuleError {}

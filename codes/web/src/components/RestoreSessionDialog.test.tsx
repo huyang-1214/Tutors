@@ -21,6 +21,7 @@ function removed(id: string, fields: Partial<SessionListItem>): SessionListItem 
     roundCount: 2,
     understoodCount: 1,
     ideaCount: 5,
+    lessonsDoneCount: 0,
     modes: ["grill"],
     removedAt: "2026-10-25T09:00:00.000Z",
     ...fields,
@@ -42,6 +43,7 @@ function viewOf(id: string): SessionView {
       notes: [],
     },
     grill: null,
+    learn: null,
     busy: null,
     error: null,
   };
@@ -72,7 +74,7 @@ function stubServer(list: Response | null, restore: Response | null = null): Cal
 
 function renderDialog() {
   const onClose = vi.fn();
-  render(<RestoreSessionDialog sessionsRoot="C:\Study\sessions" onClose={onClose} />);
+  render(<RestoreSessionDialog mode="grill" sessionsRoot="C:\Study\sessions" onClose={onClose} />);
   return { user: userEvent.setup(), onClose };
 }
 

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { Model, Session, SessionView } from "../../../shared/schemas";
+import type { Mode, Model, Session, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
-import { copyPagePath, navigate } from "../router";
+import { copyPagePath, homePath, navigate, sessionPagePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import type { LiveSession } from "../useSession";
 import { ModelSelect } from "./ModelSelect";
@@ -10,19 +10,29 @@ import { ModelSelect } from "./ModelSelect";
 // or didn't respond.
 type Send = LiveSession["send"];
 
-// The bar on every Session screen: "✏ Rename" by the title; on the right the screen's own buttons and "↺ Start over"
-// (passed in by the screens), "⧉ Copy as new session", then the model select and the theme toggle.
+const otherMode = {
+  grill: { mode: "learn", label: "📘 Learn", title: "Learn: lessons on your documents" },
+  learn: { mode: "grill", label: "🔥 Grill", title: "Grill: questions until you understand" },
+} as const;
+
+// The bar on every Session screen of `mode`: "← <Mode>" home and "✏ Rename" by the title; on the right the screen's
+// own buttons, the switch to the other Mode, "↺ Start over" (both passed in by the screens), "⧉ Copy as new session",
+// then the model select and the theme toggle.
 export function SessionTopBar({
+  mode,
   session,
   busy,
   subtitle,
   send,
+  startOver,
   children,
 }: {
+  mode: Mode;
   session: Session;
   busy: SessionView["busy"];
   subtitle: string;
   send: Send;
+  startOver?: ReactNode;
   children?: ReactNode;
 }): ReactElement {
   const [dark, setDark] = useDarkMode();
@@ -39,10 +49,17 @@ export function SessionTopBar({
     if (choice === choices.current) setChosen(null);
   };
 
+  const modeName = mode === "grill" ? "Grill" : "Learn";
+  const other = otherMode[mode];
   return (
     <header className="session-top-bar">
-      <button type="button" className="link-button" title="Back to Grill home" onClick={() => navigate("/")}>
-        ← Grill
+      <button
+        type="button"
+        className="link-button"
+        title={`Back to ${modeName} home`}
+        onClick={() => navigate(homePath(mode))}
+      >
+        ← {modeName}
       </button>
       <RenameTitle session={session} busy={busy} send={send}>
         <span className="session-title" title={`🔒 Directions: ${directions}`}>
@@ -51,7 +68,16 @@ export function SessionTopBar({
       </RenameTitle>
       <div className="top-bar-actions">
         {children}
-        <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id))}>
+        <button
+          type="button"
+          className="link-button"
+          title={other.title}
+          onClick={() => navigate(sessionPagePath(session.id, other.mode))}
+        >
+          {other.label}
+        </button>
+        {startOver}
+        <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id, mode))}>
           ⧉ Copy as new session
         </button>
         <ModelSelect value={chosen ?? session.model} onChange={(model) => void switchModel(model)} />

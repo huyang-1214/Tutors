@@ -86,6 +86,7 @@ describe("the home list", () => {
         roundCount: 0,
         understoodCount: 0,
         ideaCount: 0,
+        lessonsDoneCount: 0,
         modes: ["grill"],
       },
     ]);

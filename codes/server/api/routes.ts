@@ -2,6 +2,7 @@
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z, ZodError } from "zod";
+import { startCommandOf } from "../../shared/modes";
 import {
   documentCheckRequestSchema,
   documentViewSchema,
@@ -71,13 +72,10 @@ export function createRoutes(
       keptFileNames: z.array(z.string()).parse(form.getAll("keptFileNames")),
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
-    // Learn's start arrives with the Learn spec.
     // A Session deleted while its Briefing is written is no failure.
-    if (fields.startWith === "grill") {
-      service.run(session.id, { type: "start" }).catch((error: unknown) => {
-        if (!(error instanceof SessionNotFoundError)) console.error(error);
-      });
-    }
+    service.run(session.id, startCommandOf(fields.startWith)).catch((error: unknown) => {
+      if (!(error instanceof SessionNotFoundError)) console.error(error);
+    });
     return c.json(await service.view(session.id), 201);
   });
 

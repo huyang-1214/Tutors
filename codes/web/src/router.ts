@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import type { Mode } from "../../shared/schemas";
 
-// The home's `copyFrom` names the Session its form copies ("Copy as new session").
-export type Route = { page: "home"; copyFrom?: string } | { page: "session"; sessionId: string };
+// Every page belongs to a Mode. The home's `copyFrom` names the Session its form copies ("Copy as new session"); a
+// Learn Session page's `ideaId` is the Key idea to open (`?idea=`).
+export type Route =
+  { page: "home"; mode: Mode; copyFrom?: string } | { page: "session"; mode: Mode; sessionId: string; ideaId?: string };
 
 export function navigate(path: string): void {
   if (path === location.pathname + location.search) return;
@@ -12,13 +14,20 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-export function sessionPagePath(sessionId: string): string {
-  return `/sessions/${encodeURIComponent(sessionId)}`;
+export function homePath(mode: Mode): string {
+  return mode === "grill" ? "/" : "/learn";
 }
 
-// The Grill home with its form copying this Session.
-export function copyPagePath(sessionId: string): string {
-  return `/?copyFrom=${encodeURIComponent(sessionId)}`;
+// The Session's page in a Mode; in Learn, opening the Key idea `ideaId` when given.
+export function sessionPagePath(sessionId: string, mode: Mode = "grill", ideaId?: string): string {
+  const path = `/sessions/${encodeURIComponent(sessionId)}`;
+  if (mode === "grill") return path;
+  return ideaId === undefined ? `${path}/learn` : `${path}/learn?idea=${encodeURIComponent(ideaId)}`;
+}
+
+// The Mode's home with its form copying this Session.
+export function copyPagePath(sessionId: string, mode: Mode = "grill"): string {
+  return `${homePath(mode)}?copyFrom=${encodeURIComponent(sessionId)}`;
 }
 
 export function useRoute(): Route {
@@ -46,28 +55,29 @@ export function forgetSession(sessionId: string): void {
 }
 
 // Where a left-bar Mode button goes: from another Mode, back to the last Session visited in this one; within the
-// Mode, or with nothing remembered, to its home. Only Grill exists until the Learn spec, so for now that is always
-// the Grill home.
+// Mode, or with nothing remembered, to its home.
 export function modeButtonPath(mode: Mode, route: Route): string {
   const remembered = lastSessions.get(mode);
-  if (routeMode(route) !== mode && remembered !== undefined) return sessionPagePath(remembered);
-  return mode === "grill" ? "/" : "/learn";
-}
-
-// Every page is Grill's until the Learn routes arrive.
-function routeMode(_route: Route): Mode {
-  return "grill";
+  if (route.mode !== mode && remembered !== undefined) return sessionPagePath(remembered, mode);
+  return homePath(mode);
 }
 
 function parseRoute(pathname: string, search: string): Route {
-  const sessionId = /^\/sessions\/([^/]+)\/?$/.exec(pathname)?.[1];
-  if (sessionId !== undefined) {
+  const params = new URLSearchParams(search);
+  const session = /^\/sessions\/([^/]+)(\/learn)?\/?$/.exec(pathname);
+  if (session?.[1] !== undefined) {
     try {
-      return { page: "session", sessionId: decodeURIComponent(sessionId) };
+      const sessionId = decodeURIComponent(session[1]);
+      if (session[2] === undefined) return { page: "session", mode: "grill", sessionId };
+      const ideaId = params.get("idea");
+      return ideaId === null || ideaId === ""
+        ? { page: "session", mode: "learn", sessionId }
+        : { page: "session", mode: "learn", sessionId, ideaId };
     } catch {
       // A malformed id falls through to the home page.
     }
   }
-  const copyFrom = new URLSearchParams(search).get("copyFrom");
-  return copyFrom === null || copyFrom === "" ? { page: "home" } : { page: "home", copyFrom };
+  const mode: Mode = /^\/learn\/?$/.test(pathname) ? "learn" : "grill";
+  const copyFrom = params.get("copyFrom");
+  return copyFrom === null || copyFrom === "" ? { page: "home", mode } : { page: "home", mode, copyFrom };
 }

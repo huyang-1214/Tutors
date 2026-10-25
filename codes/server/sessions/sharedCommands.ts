@@ -1,4 +1,5 @@
 // Commands either Mode sends, about the Session itself rather than one Mode's progress.
+import { modeLockingIdeas } from "../../shared/modes";
 import type { GlossaryTerm, KeyIdea, SharedCommand } from "../../shared/schemas";
 import { maxSessionNameLength } from "../../shared/sessionName";
 import { SessionRuleError } from "../errors";
@@ -10,13 +11,13 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
     switch (command.type) {
       case "updateBriefing": {
         const session = await store.read(sessionId);
-        const grill = await store.readGrill(sessionId);
-        if (session.briefing === undefined || grill === null) {
-          throw new SessionRuleError("The Briefing isn't written yet.");
-        }
+        if (session.briefing === undefined) throw new SessionRuleError("The Briefing isn't written yet.");
         // Progress is earned on the Key ideas as they stand once a Mode leaves its Briefing.
-        if (grill.stage !== "briefing") {
-          throw new SessionRuleError("The key ideas are locked: Grill has gone past its Briefing.");
+        const locking = modeLockingIdeas(await store.readGrill(sessionId), await store.readLearn(sessionId));
+        if (locking !== null) {
+          throw new SessionRuleError(
+            `The key ideas are locked: ${locking === "grill" ? "Grill" : "Learn"} has gone past its Briefing.`,
+          );
         }
         const ideas = editedIdeas(session.ideas, command.ideas);
         if (ideas.length === 0) throw new SessionRuleError("Keep at least one key idea.");

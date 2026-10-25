@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe("the Grill home", () => {
   it("opens with the Sessions folder bar and the new-Session form", async () => {
-    render(<HomePage />);
+    render(<HomePage mode="grill" />);
 
     expect(await screen.findByText("📁 Sessions folder:")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("What do you want to understand today?");
@@ -43,7 +43,7 @@ describe("the Grill home", () => {
   });
 
   it("becomes “Copy as new session”, without the Sessions folder bar, when it copies a Session", async () => {
-    render(<HomePage copyFrom="Water cycle" />);
+    render(<HomePage mode="grill" copyFrom="Water cycle" />);
 
     expect((await screen.findByText(/^⧉ Copying/)).textContent).toBe(
       "⧉ Copying Water cycle. The original session is untouched; change anything before Start.",
@@ -54,7 +54,7 @@ describe("the Grill home", () => {
   });
 
   it("says when the Session to copy can't be loaded", async () => {
-    render(<HomePage copyFrom="Nowhere" />);
+    render(<HomePage mode="grill" copyFrom="Nowhere" />);
 
     expect(await screen.findByText("Couldn't load “Nowhere” to copy: Session not found.")).toBeTruthy();
   });

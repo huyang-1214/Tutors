@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactElement } from "react";
 import { locationLabel } from "../../../shared/locations";
-import type { KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
+import { isBriefingEditable } from "../../../shared/modes";
+import type { KeyIdea, Mode, SessionCommand, SessionView } from "../../../shared/schemas";
 import { EditableMathText } from "../components/EditableMathText";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
@@ -14,17 +15,29 @@ import type { LiveSession } from "../useSession";
 // place and focus; `id` is absent until then.
 type Card = { key: string; id?: string; title: string; description: string };
 
-// The Briefing Claude wrote, with its Key ideas editable: each change is saved when the learner leaves the field.
+const purposes: Record<Mode, string> = {
+  grill: "Grill questions you on each one until you understand it.",
+  learn: "Learn teaches each one in a short lesson.",
+};
+
+// The Briefing Claude wrote, shared by both Modes, with its Key ideas editable until either Mode goes past its
+// Briefing: each change is saved when the learner leaves the field. In Learn, `firstIdeaId` is the idea to learn
+// first ("📘 Learn this" from Grill).
 export function BriefingScreen({
+  mode,
   view,
   send,
+  firstIdeaId,
 }: {
+  mode: Mode;
   view: SessionView;
   // Resolves to null when the command didn't reach the server.
   send: LiveSession["send"];
+  firstIdeaId?: string;
 }): ReactElement {
   const { session } = view;
   const busy = view.busy !== null;
+  const editable = isBriefingEditable(view.grill, view.learn);
 
   // The cards follow the saved ideas whenever those change on the server.
   const savedIdeas = JSON.stringify(session.ideas);
@@ -74,17 +87,22 @@ export function BriefingScreen({
 
   const start = async () => {
     await pendingSave.current;
-    await send({ type: "acceptBriefing" });
+    await send(mode === "grill" ? { type: "acceptBriefing" } : { type: "learnAcceptBriefing", ideaId: firstIdeaId });
   };
 
   const namedCount = cards.filter(hasTitle).length;
   return (
     <>
-      <SessionTopBar session={session} busy={view.busy} subtitle="Briefing" send={send}>
-        <StartOverButton view={view} send={send} />
-      </SessionTopBar>
+      <SessionTopBar
+        mode={mode}
+        session={session}
+        busy={view.busy}
+        subtitle="Briefing"
+        send={send}
+        startOver={mode === "grill" ? <StartOverButton view={view} send={send} /> : undefined}
+      />
       <div className="briefing">
-        <ErrorBanner view={view} send={send} />
+        <ErrorBanner mode={mode} view={view} send={send} />
         <h2>Briefing</h2>
         {session.briefing !== undefined && (
           <>
@@ -93,7 +111,11 @@ export function BriefingScreen({
             </p>
             <SimplerText
               simpler={session.briefing.simplerSummary}
-              target={{ kind: "briefing" }}
+              command={
+                mode === "grill"
+                  ? { type: "simplify", target: { kind: "briefing" } }
+                  : { type: "learnSimplify", target: { kind: "briefing" } }
+              }
               session={session}
               busy={view.busy}
               send={send}
@@ -104,7 +126,9 @@ export function BriefingScreen({
 
         <h3>Key ideas ({cards.length})</h3>
         <p className="muted">
-          Click an idea to edit it; add or remove ideas. Grill questions you on each one until you understand it.
+          {editable
+            ? `Click an idea to edit it; add or remove ideas. ${purposes[mode]}`
+            : `🔒 The other mode has started, so these key ideas are locked. ${purposes[mode]}`}
         </p>
         <ol className="idea-cards">
           {cards.map((card, index) => {
@@ -113,41 +137,53 @@ export function BriefingScreen({
               <li key={card.key} className="idea-card">
                 <div className="idea-title">
                   <span className="idea-number">{index + 1}</span>
-                  <EditableMathText
-                    value={card.title}
-                    placeholder="Idea title"
-                    disabled={busy}
-                    autoFocus={card.key === addedKey}
-                    glossary={session.glossary}
-                    onDone={(value) => change(card.key, "title", value)}
-                  />
-                  <PressButton
-                    className="link-button idea-remove"
-                    disabled={busy || isLast}
-                    title={isLast ? "Keep at least one idea" : undefined}
-                    onPress={() => remove(card.key)}
-                  >
-                    remove
-                  </PressButton>
+                  {editable ? (
+                    <>
+                      <EditableMathText
+                        value={card.title}
+                        placeholder="Idea title"
+                        disabled={busy}
+                        autoFocus={card.key === addedKey}
+                        glossary={session.glossary}
+                        onDone={(value) => change(card.key, "title", value)}
+                      />
+                      <PressButton
+                        className="link-button idea-remove"
+                        disabled={busy || isLast}
+                        title={isLast ? "Keep at least one idea" : undefined}
+                        onPress={() => remove(card.key)}
+                      >
+                        remove
+                      </PressButton>
+                    </>
+                  ) : (
+                    <MathText text={card.title} glossary={session.glossary} />
+                  )}
                 </div>
                 <p>
-                  <EditableMathText
-                    value={card.description}
-                    placeholder="What this idea says, in a sentence"
-                    multiline
-                    disabled={busy}
-                    glossary={session.glossary}
-                    onDone={(value) => change(card.key, "description", value)}
-                  />
+                  {editable ? (
+                    <EditableMathText
+                      value={card.description}
+                      placeholder="What this idea says, in a sentence"
+                      multiline
+                      disabled={busy}
+                      glossary={session.glossary}
+                      onDone={(value) => change(card.key, "description", value)}
+                    />
+                  ) : (
+                    <MathText text={card.description} glossary={session.glossary} />
+                  )}
                 </p>
                 <IdeaSources idea={session.ideas.find(({ id }) => id === card.id)} />
               </li>
             );
           })}
         </ol>
-        <PressButton className="link-button" disabled={busy} onPress={add}>
-          ＋ Add idea
-        </PressButton>
+        {editable && (
+          <PressButton className="link-button" disabled={busy} onPress={add}>
+            ＋ Add idea
+          </PressButton>
+        )}
 
         <h3>Glossary</h3>
         <GlossaryList glossary={session.glossary} />
@@ -155,7 +191,7 @@ export function BriefingScreen({
         <footer className="briefing-footer">
           {view.busy !== null && <span className="muted">⏳ {view.busy.message}</span>}
           <PressButton className="primary-button" disabled={busy} onPress={() => void start()}>
-            Start Round 1 →
+            {mode === "grill" ? "Start Round 1 →" : "Start learning →"}
           </PressButton>
         </footer>
       </div>

@@ -36,7 +36,7 @@ function StartOverDialog({ onCancel, onConfirm }: { onCancel: () => void; onConf
   return (
     <Dialog title="↺ Start Grill over?" onCancel={onCancel}>
       <p>
-        <strong>Kept:</strong> documents, directions, key ideas and glossary.
+        <strong>Kept:</strong> documents, directions, key ideas and glossary, and everything in Learn.
       </p>
       <p>
         <strong>Deleted:</strong> every round, answer, hint, verdict and Side question, the summary (summary.md) and the

@@ -810,6 +810,22 @@ button {
   margin-top: 32px;
 }
 
+/* "Or learn a session you began in Grill": the label above its select, the Start button beside it. */
+.other-mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 32px;
+}
+
+.other-mode-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .continue-button {
   padding: 12px 16px;
   text-align: left;

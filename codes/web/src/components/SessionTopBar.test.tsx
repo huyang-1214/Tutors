@@ -40,7 +40,9 @@ const modelSelect = (): HTMLSelectElement => screen.getByRole("combobox", { name
 describe("the model select", () => {
   it("shows the chosen model at once while the switch waits its turn on the server", async () => {
     const { sent, settle, send } = heldSend();
-    const { rerender } = render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
+    const { rerender } = render(
+      <SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />,
+    );
     expect(modelSelect().value).toBe("claude-opus-5-5");
     expect([...modelSelect().options].map((option) => option.textContent)).toEqual([
       "Opus 5.5",
@@ -53,10 +55,16 @@ describe("the model select", () => {
     expect(sent).toEqual([{ type: "setModel", model: "claude-sonnet-5-5" }]);
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
     // A view published while Claude is still working carries the old model.
-    rerender(<SessionTopBar session={{ ...session }} busy={null} subtitle="Round 1" send={send} />);
+    rerender(<SessionTopBar mode="grill" session={{ ...session }} busy={null} subtitle="Round 1" send={send} />);
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
     rerender(
-      <SessionTopBar session={{ ...session, model: "claude-sonnet-5-5" }} busy={null} subtitle="Round 1" send={send} />,
+      <SessionTopBar
+        mode="grill"
+        session={{ ...session, model: "claude-sonnet-5-5" }}
+        busy={null}
+        subtitle="Round 1"
+        send={send}
+      />,
     );
     await act(async () => settle[0]?.());
     expect(modelSelect().value).toBe("claude-sonnet-5-5");
@@ -64,7 +72,7 @@ describe("the model select", () => {
 
   it("goes back to the Session's model when the switch doesn't reach the server", async () => {
     const { settle, send } = heldSend();
-    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
+    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />);
 
     await userEvent.setup().selectOptions(modelSelect(), "Sonnet 5.5");
     await act(async () => settle[0]?.());
@@ -74,7 +82,7 @@ describe("the model select", () => {
 
   it("keeps showing the latest choice when an earlier switch lands", async () => {
     const { sent, settle, send } = heldSend();
-    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={send} />);
+    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />);
     const user = userEvent.setup();
 
     await user.selectOptions(modelSelect(), "Sonnet 5.5");
@@ -96,7 +104,7 @@ describe("the theme toggle", () => {
     render(
       <>
         <AppNavigator />
-        <SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send} />
+        <SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />
       </>,
     );
     screen.getByRole("button", { name: "🌙 Dark mode" });
@@ -111,30 +119,66 @@ describe("the theme toggle", () => {
 
 describe("the top bar", () => {
   it("leads home, shows the title with its Directions, and has no End button", () => {
-    render(<SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
+    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
 
     expect(screen.getByRole("button", { name: "← Grill" }).title).toBe("Back to Grill home");
     expect(screen.getByText("Water cycle").title).toBe("🔒 Directions: Focus on rain.");
     expect(screen.queryByRole("button", { name: /End/ })).toBeNull();
   });
 
-  it("opens the Copy form for this Session, after the screen's buttons and before the model select", async () => {
+  it("opens the Copy form for this Session, after the screen's buttons, the Mode switch and Start over", async () => {
     render(
-      <SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send}>
-        <button type="button">↺ Start over</button>
+      <SessionTopBar
+        mode="grill"
+        session={session}
+        busy={null}
+        subtitle="Round 1"
+        send={heldSend().send}
+        startOver={<button type="button">↺ Start over</button>}
+      >
+        <button type="button">📝 Summary so far</button>
       </SessionTopBar>,
     );
     const actions = [...document.querySelectorAll(".top-bar-actions > *")].map((element) => element.textContent);
-    expect(actions.slice(0, 3)).toEqual(["↺ Start over", "⧉ Copy as new session", "Opus 5.5Sonnet 5.5Fable 5.1"]);
+    expect(actions.slice(0, 5)).toEqual([
+      "📝 Summary so far",
+      "📘 Learn",
+      "↺ Start over",
+      "⧉ Copy as new session",
+      "Opus 5.5Sonnet 5.5Fable 5.1",
+    ]);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
 
     expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
     history.replaceState(null, "", "/");
   });
+
+  it("switches to the Session's Learn page", async () => {
+    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "📘 Learn" }));
+
+    expect(location.pathname).toBe("/sessions/Water%20cycle/learn");
+    history.replaceState(null, "", "/");
+  });
+
+  it("in Learn, leads to the Learn home, switches to Grill, and copies from the Learn home", async () => {
+    render(<SessionTopBar mode="learn" session={session} busy={null} subtitle="Lesson" send={heldSend().send} />);
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: "← Learn" }).title).toBe("Back to Learn home");
+    await user.click(screen.getByRole("button", { name: "🔥 Grill" }));
+    expect(location.pathname).toBe("/sessions/Water%20cycle");
+    await user.click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
+    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
+    await user.click(screen.getByRole("button", { name: "← Learn" }));
+    expect(location.pathname).toBe("/learn");
+    history.replaceState(null, "", "/");
+  });
 });
 
-const renamedView: SessionView = { session, grill: null, busy: null, error: null };
+const renamedView: SessionView = { session, grill: null, learn: null, busy: null, error: null };
 
 // `reply` is what the server sends back: the view as renamed, or null when it refused or didn't respond.
 function renderBar(busy: SessionView["busy"] = null, reply: () => SessionView | null = () => renamedView) {
@@ -143,7 +187,7 @@ function renderBar(busy: SessionView["busy"] = null, reply: () => SessionView | 
     sent.push(command);
     return reply();
   });
-  render(<SessionTopBar session={session} busy={busy} subtitle="Round 1" send={send} />);
+  render(<SessionTopBar mode="grill" session={session} busy={busy} subtitle="Round 1" send={send} />);
   return { user: userEvent.setup(), sent };
 }
 

@@ -60,6 +60,7 @@ function viewWith(grill: GrillProgress): SessionView {
       notes: [],
     },
     grill,
+    learn: null,
     busy,
     error,
   };
@@ -98,10 +99,10 @@ describe("while Claude is busy", () => {
       "the Briefing",
       () => {
         const view = viewWith({ ...progress("briefing", []), sideQuestions: [] });
-        return <BriefingScreen view={view} send={send} />;
+        return <BriefingScreen mode="grill" view={view} send={send} />;
       },
       {
-        enabled: ["← Grill", "✏ Rename", "⧉ Copy as new session", "🌙"],
+        enabled: ["← Grill", "✏ Rename", "📘 Learn", "⧉ Copy as new session", "🌙"],
         disabled: [
           "Retry",
           "Say that again, simpler",
@@ -127,6 +128,7 @@ describe("while Claude is busy", () => {
           "← Grill",
           "✏ Rename",
           "💡 Key ideas 0/2 ▾",
+          "📘 Learn",
           "↺ Start over",
           "⧉ Copy as new session",
           "🌙",
@@ -160,6 +162,7 @@ describe("while Claude is busy", () => {
           "← Grill",
           "✏ Rename",
           "💡 Key ideas 0/2 ▾",
+          "📘 Learn",
           "↺ Start over",
           "⧉ Copy as new session",
           "🌙",
@@ -193,6 +196,7 @@ describe("while Claude is busy", () => {
         enabled: [
           "← Grill",
           "✏ Rename",
+          "📘 Learn",
           "↺ Start over",
           "⧉ Copy as new session",
           "🌙",

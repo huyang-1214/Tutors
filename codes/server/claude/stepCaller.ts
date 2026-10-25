@@ -27,17 +27,21 @@ export type StepCall<S extends ClaudeStep, R> = Omit<RequestBase, "effort"> & {
   // What Claude must know of the Session when the Mode has no conversation (after Start over, say): sent with the
   // first prompt of the new one.
   freshContext?: string;
+  // Starts the first prompt of a new conversation: Learn's `/teach `, which loads the teach skill for the whole
+  // conversation. Never sent again, so the retry, which resumes, doesn't carry it.
+  newConversationCommand?: string;
 };
 
 export async function callStep<S extends ClaudeStep, R>(
   runner: ClaudeRunner,
   call: StepCall<S, R>,
 ): Promise<{ reply: R; sdkSessionId: string }> {
-  const { fileNames, checkReply, softCheckReply, freshContext, ...request } = call;
-  let prompt =
-    call.sdkSessionId === undefined && freshContext !== undefined
-      ? withFreshContext(call.prompt, freshContext)
-      : call.prompt;
+  const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...request } = call;
+  let prompt = call.prompt;
+  if (call.sdkSessionId === undefined) {
+    prompt = `${newConversationCommand ?? ""}${prompt}`;
+    if (freshContext !== undefined) prompt = withFreshContext(prompt, freshContext);
+  }
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
     const result = await runner.run({ ...request, prompt, sdkSessionId, effort: claudeEffort } as ClaudeRequest);
@@ -67,8 +71,8 @@ export async function callStep<S extends ClaudeStep, R>(
   }
 }
 
-// The context goes before the prompt, except after one starting with a skill command (/wait-what), which must stay
-// first for the skill to run.
+// The context goes before the prompt, except after one starting with a skill command (/wait-what, /teach), which
+// must stay first for the skill to run.
 function withFreshContext(prompt: string, freshContext: string): string {
   return prompt.startsWith("/") ? `${prompt}\n\n${freshContext}` : `${freshContext}\n${prompt}`;
 }

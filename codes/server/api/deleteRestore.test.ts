@@ -276,6 +276,7 @@ describe("deleting a Session but keeping its folder", () => {
         roundCount: 1,
         understoodCount: 0,
         ideaCount: 5,
+        lessonsDoneCount: 0,
         modes: ["grill"],
         removedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
       },

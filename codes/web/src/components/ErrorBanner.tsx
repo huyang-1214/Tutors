@@ -1,10 +1,20 @@
 import type { ReactElement } from "react";
-import type { SessionView } from "../../../shared/schemas";
+import { modeOfCommand } from "../../../shared/modes";
+import type { Mode, SessionView } from "../../../shared/schemas";
 import type { LiveSession } from "../useSession";
 
-// The last failed command's message, with Retry re-sending that command.
-export function ErrorBanner({ view, send }: { view: SessionView; send: LiveSession["send"] }): ReactElement | null {
-  if (view.error === null) return null;
+// The last failed command's message, with Retry re-sending that command. A page of `mode` shows only its own Mode's
+// failures and the shared commands'; the other Mode's page shows its own.
+export function ErrorBanner({
+  mode,
+  view,
+  send,
+}: {
+  mode: Mode;
+  view: SessionView;
+  send: LiveSession["send"];
+}): ReactElement | null {
+  if (!isErrorOf(mode, view.error)) return null;
   const { command, message } = view.error;
   return (
     <div className="error-banner" role="alert">
@@ -14,4 +24,11 @@ export function ErrorBanner({ view, send }: { view: SessionView; send: LiveSessi
       </button>
     </div>
   );
+}
+
+// Whether a page of `mode` shows the error.
+export function isErrorOf(mode: Mode, error: SessionView["error"]): error is NonNullable<SessionView["error"]> {
+  if (error === null) return false;
+  const owner = modeOfCommand(error.command);
+  return owner === mode || owner === "shared";
 }

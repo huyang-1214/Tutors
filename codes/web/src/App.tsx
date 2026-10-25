@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { AppNavigator } from "./components/AppNavigator";
 import { useRoute } from "./router";
 import { HomePage } from "./screens/HomePage";
+import { LearnPage } from "./screens/LearnPage";
 import { SessionPage } from "./screens/SessionPage";
 import { useDarkMode } from "./useDarkMode";
 
@@ -12,11 +13,13 @@ export function App(): ReactElement {
     <div className={dark ? "app dark" : "app"}>
       <AppNavigator />
       <main className="app-content">
-        {route.page === "session" ? (
-          <SessionPage key={route.sessionId} sessionId={route.sessionId} />
+        {route.page === "home" ? (
+          // A new key per Mode and copied Session, so the form starts over from that Session's prefill.
+          <HomePage key={`${route.mode}-${route.copyFrom ?? "new"}`} mode={route.mode} copyFrom={route.copyFrom} />
+        ) : route.mode === "learn" ? (
+          <LearnPage key={route.sessionId} sessionId={route.sessionId} ideaId={route.ideaId} />
         ) : (
-          // A new key per copied Session, so the form starts over from that Session's prefill.
-          <HomePage key={`grill-${route.copyFrom ?? "new"}`} copyFrom={route.copyFrom} />
+          <SessionPage key={route.sessionId} sessionId={route.sessionId} />
         )}
       </main>
     </div>

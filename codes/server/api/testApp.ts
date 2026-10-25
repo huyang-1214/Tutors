@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Mode } from "../../shared/schemas";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
@@ -99,13 +100,23 @@ export type NewSessionForm = {
   // A Copy: the original Session, and the names of its Documents the copy keeps.
   copiedFrom?: string;
   keptFileNames?: string[];
+  // The Mode the form is on: it writes the Briefing. Grill by default.
+  startWith?: Mode;
 };
 
 // Posts the new-Session form as the web app does: multipart, with the dropped files under "files" and a Copy's kept
 // Documents under "keptFileNames".
 export function postSession(
   app: TestApp,
-  { name, directions = "", model = "claude-opus-5-5", files, copiedFrom, keptFileNames = [] }: NewSessionForm,
+  {
+    name,
+    directions = "",
+    model = "claude-opus-5-5",
+    files,
+    copiedFrom,
+    keptFileNames = [],
+    startWith = "grill",
+  }: NewSessionForm,
 ): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", new File([file.content], file.name));
@@ -113,7 +124,7 @@ export function postSession(
   form.append("name", name);
   form.append("directions", directions);
   form.append("model", model);
-  form.append("startWith", "grill");
+  form.append("startWith", startWith);
   if (copiedFrom !== undefined) form.append("copiedFrom", copiedFrom);
   return app.request("/api/sessions", { method: "POST", body: form });
 }

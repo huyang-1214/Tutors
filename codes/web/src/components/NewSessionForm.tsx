@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
-import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Model } from "../../../shared/schemas";
+import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import { checkDocuments, createSession, problemOf } from "../api";
 import { navigate, sessionPagePath } from "../router";
@@ -21,12 +21,15 @@ type DroppedFile = {
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// `prefill` makes the form a Copy of another Session: its name, Directions, model and Documents, each removable.
+// Starts a Session in `mode`. `prefill` makes the form a Copy of another Session: its name, Directions, model and
+// Documents, each removable.
 export function NewSessionForm({
+  mode,
   home,
   prefill,
   today = new Date(),
 }: {
+  mode: Mode;
   home: HomeData;
   prefill?: CopyPrefill;
   today?: Date;
@@ -96,11 +99,11 @@ export function NewSessionForm({
     form.append("name", name);
     form.append("directions", directions);
     form.append("model", model);
-    form.append("startWith", "grill");
+    form.append("startWith", mode);
     if (prefill !== undefined) form.append("copiedFrom", prefill.copiedFrom);
     try {
       const view = await createSession(form);
-      navigate(sessionPagePath(view.session.id));
+      navigate(sessionPagePath(view.session.id, mode));
     } catch (error) {
       setCreateError(problemOf(error));
       setCreating(false);

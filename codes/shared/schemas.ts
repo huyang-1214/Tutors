@@ -132,6 +132,17 @@ export const grillSummarySchema = z.object({
 });
 export type GrillSummary = z.infer<typeof grillSummarySchema>;
 
+// A Side question asked in either Mode ("Ask Claude"), with Claude's answer and its simpler version once asked for.
+// `isHint` marks Grill's Hint for an open Question in place of an answer that would give it away.
+export const sideQuestionSchema = z.object({
+  question: z.string(),
+  answer: z.string(),
+  location: sourceLocationSchema.optional(),
+  isHint: z.boolean().optional(),
+  simpler: z.string().optional(),
+});
+export type SideQuestion = z.infer<typeof sideQuestionSchema>;
+
 // Grill progress (`grill/grill.json`). The defaults let files written before Round 1 existed still parse.
 export const grillProgressSchema = z.object({
   stage: grillStageSchema,
@@ -140,21 +151,23 @@ export const grillProgressSchema = z.object({
   // Empty at the Briefing: every Key idea is unseen at Level 1 until Round 1 starts.
   ideaProgress: z.array(z.object({ ideaId: z.string(), status: ideaStatusSchema, level: levelSchema })).default([]),
   rounds: z.array(roundSchema).default([]),
-  sideQuestions: z
-    .array(
-      z.object({
-        question: z.string(),
-        answer: z.string(),
-        location: sourceLocationSchema.optional(),
-        isHint: z.boolean().optional(),
-        simpler: z.string().optional(),
-      }),
-    )
-    .default([]),
+  sideQuestions: z.array(sideQuestionSchema).default([]),
   // Written when Grill finishes, or on demand as the Summary so far; a newer one replaces it.
   summary: grillSummarySchema.optional(),
 });
 export type GrillProgress = z.infer<typeof grillProgressSchema>;
+
+export const learnStageSchema = z.enum(["briefing", "active", "finished"]);
+export type LearnStage = z.infer<typeof learnStageSchema>;
+
+// Learn progress (`learn/learn.json`), kept apart from Grill's: Learn reads Grill's Statuses, never writes them.
+export const learnProgressSchema = z.object({
+  stage: learnStageSchema,
+  // Learn's own Claude conversation, never shared with Grill's; absent before its first call.
+  sdkSessionId: z.string().min(1).optional(),
+  sideQuestions: z.array(sideQuestionSchema).default([]),
+});
+export type LearnProgress = z.infer<typeof learnProgressSchema>;
 
 // Commands either Mode sends. A Key idea without an id is one the learner added.
 export const sharedCommandSchema = z.discriminatedUnion("type", [
@@ -199,15 +212,36 @@ export const grillCommandSchema = z.discriminatedUnion("type", [
 ]);
 export type GrillCommand = z.infer<typeof grillCommandSchema>;
 
+// What Learn's "Say that again, simpler" restates: the shared Briefing summary, or a Side question's answer, by its
+// place in Learn's list (oldest first).
+export const learnSimplifyTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("briefing") }),
+  z.object({ kind: z.literal("sideAnswer"), sideQuestionIndex: z.number().int().nonnegative() }),
+]);
+export type LearnSimplifyTarget = z.infer<typeof learnSimplifyTargetSchema>;
+
+export const learnCommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("learnStart") }),
+  // `ideaId` is the Key idea to learn first ("📘 Learn this" from Grill); else the app picks.
+  z.object({ type: z.literal("learnAcceptBriefing"), ideaId: z.string().optional() }),
+  z.object({ type: z.literal("learnSimplify"), target: learnSimplifyTargetSchema }),
+]);
+export type LearnCommand = z.infer<typeof learnCommandSchema>;
+
 // What the Session page asks the server to do. Later commands join these unions.
-export const sessionCommandSchema = z.discriminatedUnion("type", [sharedCommandSchema, grillCommandSchema]);
+export const sessionCommandSchema = z.discriminatedUnion("type", [
+  sharedCommandSchema,
+  grillCommandSchema,
+  learnCommandSchema,
+]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
 
-// What a Session page renders: the Session, Grill progress (null before Grill starts), and the command Claude is
-// working on or the last one that failed (its Retry re-sends that command).
+// What a Session page renders: the Session, each Mode's progress (null before that Mode starts), and the command
+// Claude is working on or the last one that failed (its Retry re-sends that command).
 export const sessionViewSchema = z.object({
   session: sessionSchema,
   grill: grillProgressSchema.nullable(),
+  learn: learnProgressSchema.nullable(),
   busy: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
   error: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
 });
@@ -220,9 +254,9 @@ export const sessionEventSchema = z.discriminatedUnion("type", [
 ]);
 export type SessionEvent = z.infer<typeof sessionEventSchema>;
 
-// A Session as the home lists it. `stage` is Grill's, else `briefing` once a Briefing exists, else `reading`.
-// `modes` are the Modes started; before any, the one it was started with (both if unknown). Learn's counts arrive
-// with the Learn spec.
+// A Session as the home lists it. `stage` is Grill's, else `briefing` once a Briefing exists, else `reading`;
+// `learnStage` is Learn's, absent before Learn starts. `modes` are the Modes started; before any, the one it was
+// started with (both if unknown).
 export const sessionListItemSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -232,6 +266,9 @@ export const sessionListItemSchema = z.object({
   roundCount: z.number().int().nonnegative(),
   understoodCount: z.number().int().nonnegative(),
   ideaCount: z.number().int().nonnegative(),
+  learnStage: learnStageSchema.optional(),
+  // Idea Lessons whose Quiz is all answered.
+  lessonsDoneCount: z.number().int().nonnegative(),
   modes: z.array(modeSchema),
   removedAt: z.iso.datetime().optional(),
 });
@@ -260,7 +297,7 @@ export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
 export const pickedFolderSchema = z.object({ folder: z.string().nullable() });
 export type PickedFolder = z.infer<typeof pickedFolderSchema>;
 
-// What the Grill home loads.
+// What each Mode's home loads.
 export const homeDataSchema = z.object({
   // Sessions not removed, most recently changed first.
   sessions: z.array(sessionListItemSchema),

@@ -36,6 +36,7 @@ function viewWith(ideas: KeyIdea[]): SessionView {
       notes: [],
     },
     grill: { stage: "briefing", sdkSessionId: "c1", ideaProgress: [], rounds: [], sideQuestions: [] },
+    learn: null,
     busy: null,
     error: null,
   };
@@ -48,7 +49,7 @@ function renderBriefing(ideas: KeyIdea[], reached = () => true) {
     sent.push(command);
     return reached() ? viewWith(ideas) : null;
   });
-  render(<BriefingScreen view={viewWith(ideas)} send={send} />);
+  render(<BriefingScreen mode="grill" view={viewWith(ideas)} send={send} />);
   return { user: userEvent.setup(), sent };
 }
 

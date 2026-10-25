@@ -1,6 +1,6 @@
 // A Session's view, kept live: loaded once, then replaced by every view on the Session events stream.
 import { useCallback, useEffect, useState } from "react";
-import { sessionEventSchema, type SessionCommand, type SessionView } from "../../shared/schemas";
+import { sessionEventSchema, type Mode, type SessionCommand, type SessionView } from "../../shared/schemas";
 import { fetchSessionView, problemOf, sendCommand, sessionEventsPath } from "./api";
 import { forgetSession, navigate, rememberSession } from "./router";
 
@@ -11,7 +11,8 @@ export type LiveSession = {
   send(command: SessionCommand): Promise<SessionView | null>;
 };
 
-export function useSession(sessionId: string): LiveSession {
+// `mode` is the Mode of the page showing the Session, which the left bar's button for that Mode leads back to.
+export function useSession(sessionId: string, mode: Mode): LiveSession {
   const [view, setView] = useState<SessionView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -19,7 +20,7 @@ export function useSession(sessionId: string): LiveSession {
     let current = true;
     fetchSessionView(sessionId).then(
       (loaded) => {
-        rememberSession("grill", loaded.session.id);
+        rememberSession(mode, loaded.session.id);
         if (current) setView(loaded);
       },
       (error: unknown) => {
@@ -45,7 +46,7 @@ export function useSession(sessionId: string): LiveSession {
       current = false;
       events.close();
     };
-  }, [sessionId]);
+  }, [sessionId, mode]);
 
   const send = useCallback(
     async (command: SessionCommand): Promise<SessionView | null> => {

@@ -2,13 +2,16 @@
 // forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { grillCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
+import { modeOfCommand } from "../shared/modes";
+import { grillCommandSchema, learnCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
+import { createLearnTutor } from "./claude/learnTutor";
 import type { ClaudeRunner } from "./claude/runner";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
 import { createIngest, type Ingest } from "./ingest/ingest";
+import { createLearnCommands } from "./learn/learnCommands";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
@@ -88,11 +91,16 @@ function openSessionsFolder(
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest);
   const shared = createSharedCommands(store);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner));
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner));
   const service = createSessionService(store, (sessionId, command, context) => {
-    const sharedCommand = sharedCommandSchema.safeParse(command);
-    return sharedCommand.success
-      ? shared(sessionId, sharedCommand.data, context)
-      : grill(sessionId, grillCommandSchema.parse(command), context);
+    switch (modeOfCommand(command)) {
+      case "shared":
+        return shared(sessionId, sharedCommandSchema.parse(command), context);
+      case "grill":
+        return grill(sessionId, grillCommandSchema.parse(command), context);
+      case "learn":
+        return learn(sessionId, learnCommandSchema.parse(command), context);
+    }
   });
   const app = new Hono();
   app.route("/", createRoutes(store, service, ingest, sessionsFolders));

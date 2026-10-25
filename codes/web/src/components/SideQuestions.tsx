@@ -111,7 +111,7 @@ export function SideQuestions({
               </div>
               <SimplerText
                 simpler={simpler}
-                target={{ kind: "sideAnswer", sideQuestionIndex: index }}
+                command={{ type: "simplify", target: { kind: "sideAnswer", sideQuestionIndex: index } }}
                 session={session}
                 busy={busy}
                 send={send}

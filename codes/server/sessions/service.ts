@@ -1,13 +1,8 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and its Mode's last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
-import {
-  grillCommandSchema,
-  sharedCommandSchema,
-  type SessionCommand,
-  type SessionEvent,
-  type SessionView,
-} from "../../shared/schemas";
+import { commandsCancelledBy, modeOfCommand } from "../../shared/modes";
+import type { SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
@@ -58,17 +53,10 @@ type SessionState = {
   removal: Promise<void> | null;
 };
 
-const isGrillCommand = (command: SessionCommand): boolean => grillCommandSchema.safeParse(command).success;
-
 // A shared command (Briefing edits, model, title, glossary) calls no Claude, so the error shown stays with its Retry:
 // switching the model, say, before retrying. Its own failure is answered to the request instead, never shown in its
 // place. A Mode's command replaces the shown error, as does its own failure.
-const keepsShownError = (command: SessionCommand): boolean => sharedCommandSchema.safeParse(command).success;
-
-// The commands a command cancels as it is queued: Start over cancels its own Mode's, so no old result lands after it.
-function commandsCancelledBy(command: SessionCommand): ((queued: SessionCommand) => boolean) | null {
-  return command.type === "startOver" ? isGrillCommand : null;
-}
+const keepsShownError = (command: SessionCommand): boolean => modeOfCommand(command) === "shared";
 
 export function createSessionService(store: SessionStore, handle: CommandHandler): SessionService {
   // Keyed case-insensitively, as Windows compares folder names.
@@ -92,9 +80,13 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
   };
 
   const view = async (sessionId: string): Promise<SessionView> => {
-    const [session, grill] = await Promise.all([store.readLive(sessionId), store.readGrill(sessionId)]);
+    const [session, grill, learn] = await Promise.all([
+      store.readLive(sessionId),
+      store.readGrill(sessionId),
+      store.readLearn(sessionId),
+    ]);
     const { busy, error } = stateOf(sessionId);
-    return { session, grill, busy, error };
+    return { session, grill, learn, busy, error };
   };
 
   const sendView = (sessionId: string, listeners: Iterable<SessionListener>): void => {

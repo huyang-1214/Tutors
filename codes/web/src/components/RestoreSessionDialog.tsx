@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactElement } from "react";
-import type { RestoreRequest, SessionListItem } from "../../../shared/schemas";
+import type { Mode, RestoreRequest, SessionListItem } from "../../../shared/schemas";
 import { fetchRemovedSessions, restoreSession, problemOf } from "../api";
 import { localDate } from "../localDate";
 import { navigate, sessionPagePath } from "../router";
 import { Dialog } from "./Dialog";
 
 // "↺ Restore" on the home: the removed Sessions to bring back, or a Session folder to copy in from elsewhere (a
-// backup, say). A restored Session opens at once.
+// backup, say). A restored Session opens at once, in the home's Mode.
 export function RestoreSessionDialog({
+  mode,
   sessionsRoot,
   onClose,
 }: {
+  mode: Mode;
   sessionsRoot: string;
   onClose: () => void;
 }): ReactElement {
@@ -36,7 +38,7 @@ export function RestoreSessionDialog({
     setProblem(null);
     try {
       const view = await restoreSession(request);
-      navigate(sessionPagePath(view.session.id));
+      navigate(sessionPagePath(view.session.id, mode));
     } catch (error) {
       setProblem(problemOf(error, "Couldn't reach the server."));
       setWorking(false);

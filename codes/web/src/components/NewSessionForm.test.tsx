@@ -18,7 +18,7 @@ const today = new Date(2026, 9, 24);
 function renderForm() {
   // A real drop ignores the input's accept list, so the form must cope with any file.
   const user = userEvent.setup({ applyAccept: false });
-  render(<NewSessionForm home={home} today={today} />);
+  render(<NewSessionForm mode="grill" home={home} today={today} />);
   const nameInput = screen.getByLabelText("Session name · also the folder name") as HTMLInputElement;
   const start = screen.getByRole("button", { name: "Start →" }) as HTMLButtonElement;
   const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
@@ -193,7 +193,7 @@ describe("converted documents on the new-Session form", () => {
         return fetchCheck(path, init);
       });
       const user = userEvent.setup({ applyAccept: false });
-      render(<NewSessionForm home={home} today={today} prefill={prefill} />);
+      render(<NewSessionForm mode="grill" home={home} today={today} prefill={prefill} />);
       const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
       return { user, drop };
     }

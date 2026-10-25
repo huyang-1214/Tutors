@@ -41,10 +41,12 @@ export function RoundScreen({
   return (
     <>
       <SessionTopBar
+        mode="grill"
         session={session}
         busy={view.busy}
         subtitle={round === undefined ? "Grill" : `Round ${round.number}`}
         send={send}
+        startOver={<StartOverButton view={view} send={send} />}
       >
         <button type="button" className="link-button" onClick={() => setPanelShown(!panelShown)}>
           💡 Key ideas {understoodOfAll} {panelShown ? "▾" : "▸"}
@@ -58,11 +60,10 @@ export function RoundScreen({
         >
           📝 Summary so far
         </button>
-        <StartOverButton view={view} send={send} />
       </SessionTopBar>
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
         <section ref={centre} className="round-centre">
-          <ErrorBanner view={view} send={send} />
+          <ErrorBanner mode="grill" view={view} send={send} />
           {round !== undefined && (
             <>
               <h2>

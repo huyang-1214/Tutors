@@ -31,6 +31,7 @@ function viewWith(grill: GrillProgress | null, busy: SessionView["busy"] = null)
       notes: [],
     },
     grill,
+    learn: null,
     busy,
     error: null,
   };
@@ -90,7 +91,7 @@ describe("the Start over dialog", () => {
 
     const dialog = screen.getByRole("dialog", { name: "↺ Start Grill over?" });
     expect([...dialog.querySelectorAll("p")].map(({ textContent }) => textContent)).toEqual([
-      "Kept: documents, directions, key ideas and glossary.",
+      "Kept: documents, directions, key ideas and glossary, and everything in Learn.",
       "Deleted: every round, answer, hint, verdict and Side question, the summary (summary.md) and the Claude conversation. Every key idea goes back to unseen, Warm-up.",
       "Same session and folder; you go back to the Briefing without a new Claude call. To keep this progress, use ⧉ Copy as new session instead.",
     ]);

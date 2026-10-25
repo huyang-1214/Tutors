@@ -59,7 +59,7 @@ export function Feedback({
       {question.feedback !== undefined && (
         <SimplerText
           simpler={question.simplerFeedback}
-          target={{ kind: "feedback", questionId: question.id }}
+          command={{ type: "simplify", target: { kind: "feedback", questionId: question.id } }}
           session={session}
           busy={busy}
           send={send}
