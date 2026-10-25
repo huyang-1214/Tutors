@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { copyPagePath, homePath, sessionPagePath, useRoute, type Route } from "./router";
+import {
+  copyPagePath,
+  forgetSession,
+  homePath,
+  modeButtonPath,
+  rememberSession,
+  sessionPagePath,
+  settingsPath,
+  useRoute,
+  type Route,
+} from "./router";
 
 afterEach(() => history.replaceState(null, "", "/"));
 
@@ -29,7 +39,20 @@ describe("the router, with Learn as the default Mode", () => {
     ["/learn", { page: "home", mode: "learn" }],
     ["/sessions/Water%20cycle/learn", { page: "session", mode: "learn", sessionId: "Water cycle" }],
     ["/nowhere", { page: "home", mode: "learn" }],
+    ["/settings", { page: "settings", mode: null }],
   ])("reads %s", (url, route) => {
     expect(routeAt(url)).toEqual(route);
+  });
+});
+
+describe("the Settings page, which belongs to no Mode", () => {
+  it("has its own path, and the Mode buttons go to the remembered Session or home", () => {
+    const settings = routeAt(settingsPath);
+    rememberSession("grill", "Water cycle");
+
+    expect(settingsPath).toBe("/settings");
+    expect(modeButtonPath("grill", settings)).toBe("/sessions/Water%20cycle/grill");
+    expect(modeButtonPath("learn", settings)).toBe("/");
+    forgetSession("Water cycle");
   });
 });

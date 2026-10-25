@@ -1,7 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
+import type { Language } from "../../shared/schemas";
+import { fetchSettings } from "./api";
 import { App } from "./App";
+import { LanguageProvider } from "./language";
 import "./styles.css";
 
 // A file dropped anywhere but the drop box must never open in the browser and replace the app.
@@ -16,8 +19,17 @@ window.addEventListener("drop", refuseDrop, { capture: true });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element in index.html");
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// Nothing renders until the Language is known (a local call), so the first paint is already in it. A server that
+// doesn't answer means English; the home then says it couldn't reach the server.
+void fetchSettings()
+  .then(({ language }) => language)
+  .catch((): Language => "en")
+  .then((language) =>
+    createRoot(root).render(
+      <StrictMode>
+        <LanguageProvider initial={language}>
+          <App />
+        </LanguageProvider>
+      </StrictMode>,
+    ),
+  );
