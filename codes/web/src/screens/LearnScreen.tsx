@@ -8,14 +8,15 @@ import { GlossaryList } from "../components/GlossaryList";
 import { LessonView } from "../components/LessonView";
 import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
+import { SideQuestions } from "../components/SideQuestions";
 import type { LiveSession } from "../useSession";
 
 // The commands that have Claude write a Lesson, which the centre waits on.
 const writingCommands: readonly SessionCommand["type"][] = ["learnAcceptBriefing", "openLesson"];
 
 // Learn past its Briefing: the Key ideas on the left (a Lesson is written when one without opens, and "Next lesson →"
-// picks one by Grill's Statuses), the selected idea's Lesson in the centre, the glossary on the right. `ideaId`
-// (`?idea=`) is the idea to show first.
+// picks one by Grill's Statuses), the selected idea's Lesson in the centre, Ask Claude and the glossary on the right.
+// `ideaId` (`?idea=`) is the idea to show first.
 export function LearnScreen({
   view,
   learn,
@@ -142,8 +143,20 @@ export function LearnScreen({
           )}
         </section>
         <aside className="learn-side">
-          <h3>Glossary</h3>
-          <GlossaryList glossary={session.glossary} editable={{ busy, send }} />
+          <div className="learn-ask">
+            <SideQuestions
+              mode="learn"
+              view={view}
+              sideQuestions={learn.sideQuestions}
+              sdkSessionId={learn.sdkSessionId}
+              send={send}
+              lessonNumber={lesson?.number}
+            />
+          </div>
+          <div className="learn-glossary">
+            <h3>Glossary</h3>
+            <GlossaryList glossary={session.glossary} editable={{ busy, send }} />
+          </div>
         </aside>
       </div>
     </>

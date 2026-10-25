@@ -41,9 +41,69 @@ function renderAsk(view: SessionView, reply: (view: SessionView) => SessionView 
     sent.push(command);
     return reply(view);
   });
-  render(<SideQuestions view={view} sideQuestions={view.grill?.sideQuestions ?? []} send={send} />);
+  render(
+    <SideQuestions
+      mode="grill"
+      view={view}
+      sideQuestions={view.grill?.sideQuestions ?? []}
+      sdkSessionId={view.grill?.sdkSessionId}
+      send={send}
+    />,
+  );
   return { user: userEvent.setup(), sent, box: screen.getByRole("textbox") as HTMLTextAreaElement };
 }
+
+// The Learn panel, with the Lesson open when the learner asks.
+function renderLearnAsk(sideQuestions: GrillProgress["sideQuestions"], lessonNumber?: number) {
+  const sent: SessionCommand[] = [];
+  const view = { ...viewWith([]), learn: { stage: "active" as const, sdkSessionId: "c2", lessons: [], sideQuestions } };
+  render(
+    <SideQuestions
+      mode="learn"
+      view={view}
+      sideQuestions={sideQuestions}
+      sdkSessionId="c2"
+      lessonNumber={lessonNumber}
+      send={async (command) => {
+        sent.push(command);
+        return view;
+      }}
+      actions={(index) => <button type="button">action {index}</button>}
+    />,
+  );
+  return { user: userEvent.setup(), sent, box: screen.getByRole("textbox") as HTMLTextAreaElement };
+}
+
+describe("Ask Claude in Learn", () => {
+  it("sends Learn's commands, naming the open Lesson", async () => {
+    const { user, sent, box } = renderLearnAsk([{ question: "Why?", answer: "Because." }], 3);
+
+    await user.type(box, "What is vapour?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Say that again, simpler" }));
+    await user.click(screen.getByRole("button", { name: "🗜 Compact" }));
+    await user.click(screen.getByRole("button", { name: "🧹 Clear" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    expect(sent).toEqual([
+      { type: "learnSideQuestion", question: "What is vapour?", lessonNumber: 3 },
+      { type: "learnSimplify", target: { kind: "sideAnswer", sideQuestionIndex: 0 } },
+      { type: "learnCompact" },
+      { type: "learnClearSideQuestions" },
+    ]);
+  });
+
+  it("adds the Mode's own buttons under each answer, named by its place oldest first", () => {
+    renderLearnAsk([
+      { question: "First?", answer: "One." },
+      { question: "Second?", answer: "Two." },
+    ]);
+
+    expect(screen.getAllByRole("button", { name: /^action/ }).map((button) => button.textContent)).toEqual([
+      "action 1",
+      "action 0",
+    ]);
+  });
+});
 
 describe("the Ask box", () => {
   it("sends on Enter and clears once Claude has answered", async () => {

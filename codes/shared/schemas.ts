@@ -289,6 +289,16 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
     chosenIndexes: z.array(z.number().int().nonnegative()),
   }),
   z.object({ type: z.literal("learnSimplify"), target: learnSimplifyTargetSchema }),
+  // "Ask Claude" in Learn, answered fully (the Quiz is practice). `lessonNumber` is the Lesson open when asked.
+  z.object({
+    type: z.literal("learnSideQuestion"),
+    question: z.string(),
+    lessonNumber: z.number().int().positive().optional(),
+  }),
+  // Shrinks Learn's Claude conversation so later calls stay small.
+  z.object({ type: z.literal("learnCompact") }),
+  // Empties Learn's Side question panel; Claude's memory of the answers stays.
+  z.object({ type: z.literal("learnClearSideQuestions") }),
 ]);
 export type LearnCommand = z.infer<typeof learnCommandSchema>;
 

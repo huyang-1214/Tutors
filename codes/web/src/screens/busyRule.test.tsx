@@ -2,8 +2,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { GrillProgress, Question, SessionView } from "../../../shared/schemas";
+import type { GrillProgress, LearnProgress, Lesson, Question, SessionView } from "../../../shared/schemas";
 import { BriefingScreen } from "./BriefingScreen";
+import { LearnScreen } from "./LearnScreen";
 import { RoundScreen } from "./RoundScreen";
 import { SummaryScreen } from "./SummaryScreen";
 
@@ -220,4 +221,82 @@ describe("while Claude is busy", () => {
       expect(modelSelect().disabled).toBe(false);
     },
   );
+
+  it("leaves only buttons that send no command, selecting written Lessons and the model select usable on Learn", () => {
+    const lesson: Lesson = {
+      number: 1,
+      kind: "idea",
+      ideaIds: ["i1"],
+      createdAt: "2026-10-24T10:00:00.000Z",
+      fileName: "0001-why-water-rises.html",
+      content: {
+        title: "Why water rises",
+        whyItMatters: "It matters.",
+        sections: [{ heading: "The sun", text: "Heat lifts water.", sources: [quote.location] }],
+        example: { text: "A sunny day." },
+        recap: ["Heat lifts water."],
+        buildsOnIdeaIds: [],
+        referenceEntries: [],
+      },
+      quiz: [
+        {
+          question: "What lifts water?",
+          kind: "single",
+          choices: ["Heat", "Wind", "Cold"],
+          correctIndexes: [0],
+          explanation: "Heat.",
+          chosenIndexes: [1],
+        },
+        {
+          question: "Which are true?",
+          kind: "multiple",
+          choices: ["Sun", "Moon", "Sea"],
+          correctIndexes: [0, 2],
+          explanation: "Both.",
+        },
+      ],
+    };
+    const learn: LearnProgress = {
+      stage: "active",
+      sdkSessionId: "c2",
+      lessons: [lesson],
+      sideQuestions: [{ question: "What is vapour?", answer: "Water as a gas.", location: quote.location }],
+    };
+    const view: SessionView = {
+      ...viewWith(progress("active", [])),
+      learn,
+      busy: { command: { type: "learnSideQuestion", question: "Why?" }, message: "Asking Claude…" },
+      error: { command: { type: "openLesson", ideaId: "i2" }, message: "Claude's lesson reply was invalid twice." },
+    };
+
+    render(<LearnScreen view={view} learn={learn} send={send} />);
+
+    expect(buttons()).toEqual({
+      enabled: [
+        "← Learn",
+        "✏ Rename",
+        "🔥 Grill",
+        "⧉ Copy as new session",
+        "🌙",
+        "📄 Evaporation⬜",
+        "📄 water, p.1",
+        "🔥 Grill me on this",
+        "📄 water, p.1",
+      ],
+      disabled: [
+        "○ Rain❌",
+        "Next lesson →",
+        "Retry",
+        "Redo",
+        "Check",
+        "🧹 Clear",
+        "🗜 Compact",
+        "Ask",
+        "Say that again, simpler",
+        "✎",
+        "🗑",
+      ],
+    });
+    expect(modelSelect().disabled).toBe(false);
+  });
 });

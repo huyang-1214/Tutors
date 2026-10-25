@@ -1,13 +1,28 @@
 // The Learn Tutor: one method per step, in Learn's own Claude conversation with the Learn instruction file. Each new
 // conversation starts with `/teach `, which loads the teach skill (it can't be listed in the SDK's skills).
 import { ideaStandingOf } from "../../shared/grillLimits";
-import type { GlossaryTerm, GrillProgress, KeyIdea, Lesson, LessonContent, QuizQuestion } from "../../shared/schemas";
+import type {
+  GlossaryTerm,
+  GrillProgress,
+  KeyIdea,
+  Lesson,
+  LessonContent,
+  QuizQuestion,
+  SideQuestion,
+} from "../../shared/schemas";
 import { learnInstructions } from "./instructions";
 import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
 import { directionsLine, freshContext, glossaryLine, ideaLine } from "./promptLines";
-import { lessonReplySchema, type LessonReply } from "./replySchemas";
+import { lessonReplySchema, sideQuestionReplySchema, type LessonReply } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep, mergeGlossary } from "./stepCaller";
+
+export type LearnSideAnswer = {
+  sideAnswer: Omit<SideQuestion, "question" | "simpler">;
+  // The Session glossary with any new terms merged in.
+  glossary: GlossaryTerm[];
+  sdkSessionId: string;
+};
 
 export type LessonWritten = {
   content: LessonContent;
@@ -29,6 +44,8 @@ export type LearnTutor = ModeSteps & {
       grill: GrillProgress | null;
     },
   ): Promise<LessonWritten>;
+  // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
+  answerSideQuestion(call: ConversationCall & { question: string }): Promise<LearnSideAnswer>;
 };
 
 const setup = { mode: "learn", instructions: learnInstructions, newConversationCommand: "/teach " } as const;
@@ -73,6 +90,33 @@ export function createLearnTutor(runner: ClaudeRunner): LearnTutor {
       return {
         content,
         quiz,
+        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        sdkSessionId: conversation,
+      };
+    },
+
+    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question }) {
+      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+        step: "sideQuestion",
+        context: { question, openQuestions: [] },
+        prompt: [
+          "Step: side question.",
+          `The learner asks: ${question}`,
+          "Answer from the documents in plain words, with the location you took it from, and set isHint to false.",
+          glossaryLine(session),
+        ].join("\n"),
+        replySchema: sideQuestionReplySchema,
+        fileNames: session.files.map(({ name }) => name),
+        ...setup,
+        sessionFolder,
+        model: session.model,
+        sdkSessionId,
+        signal,
+        freshContext: freshContext(session),
+      });
+      const { newGlossaryTerms, ...sideAnswer } = reply;
+      return {
+        sideAnswer,
         glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
         sdkSessionId: conversation,
       };

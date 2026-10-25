@@ -101,7 +101,13 @@ export function RoundScreen({
             </>
           )}
           <hr />
-          <SideQuestions view={view} sideQuestions={grill.sideQuestions} send={send} />
+          <SideQuestions
+            mode="grill"
+            view={view}
+            sideQuestions={grill.sideQuestions}
+            sdkSessionId={grill.sdkSessionId}
+            send={send}
+          />
         </section>
         {panelShown && (
           <aside className="round-side">

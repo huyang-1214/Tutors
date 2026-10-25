@@ -100,6 +100,61 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         return;
       }
 
+      // Answered beside the Lessons: no Lesson or Quiz changes.
+      case "learnSideQuestion": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        const question = command.question.trim();
+        if (question === "") throw new LearnRuleError("Write a question first.");
+        if (
+          command.lessonNumber !== undefined &&
+          !learn.lessons.some(({ number }) => number === command.lessonNumber)
+        ) {
+          throw new LearnRuleError(`There is no lesson ${command.lessonNumber}.`);
+        }
+        const session = await store.read(sessionId);
+        context.setBusy("Asking Claude…");
+        const answered = await tutor.answerSideQuestion({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: learn.sdkSessionId,
+          question,
+        });
+        await store.write({ ...session, glossary: answered.glossary });
+        await store.writeLearn(sessionId, {
+          ...learn,
+          sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
+          sdkSessionId: answered.sdkSessionId,
+        });
+        return;
+      }
+
+      case "learnCompact": {
+        const learn = await store.readLearn(sessionId);
+        if (learn?.sdkSessionId === undefined) {
+          throw new LearnRuleError("Learn has no Claude conversation to compact yet.");
+        }
+        const session = await store.read(sessionId);
+        context.setBusy("Compacting Claude's memory of this Learn…");
+        const compacted = await tutor.compact({
+          session,
+          sessionFolder: store.sessionFolder(sessionId),
+          signal: context.signal,
+          sdkSessionId: learn.sdkSessionId,
+        });
+        await store.writeLearn(sessionId, { ...learn, sdkSessionId: compacted.sdkSessionId });
+        return;
+      }
+
+      // Only the panel empties: Claude's conversation still holds the answers until a Compact.
+      case "learnClearSideQuestions": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        await store.writeLearn(sessionId, { ...learn, sideQuestions: [] });
+        return;
+      }
+
       // "Say that again, simpler": the simpler version is kept on the text it restates.
       case "learnSimplify": {
         const learn = await store.readLearn(sessionId);
