@@ -14,17 +14,20 @@ export function renderGlossaryFile(glossary: readonly GlossaryTerm[]): string {
 }
 
 // `grill/summary.md`: the Summary as the Summary screen shows it, to keep or share outside the app, with its fixed
-// text in `language`.
+// text in `language`: the Summary screen's own words, and the file's few more.
 export function renderSummaryFile(
   session: Session,
   grill: GrillProgress,
   summary: GrillSummary,
   language: Language,
 ): string {
-  const { labels, server } = stringsFor(language);
+  const { labels, grill: screen, server } = stringsFor(language);
   const strings = server.summary;
   const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
-  const titlesOf = (question: Question) => question.ideaIds.map(titleOf).join(server.ideaSeparator);
+  const titlesOf = (question: Question) => question.ideaIds.map(titleOf).join(screen.ideaSeparator);
+  // A Give up has no Answer; an open Question none yet.
+  const answerText = (question: Question) =>
+    question.answer ?? (question.gaveUp ? screen.gaveUpAnswer : screen.notAnsweredYet);
   const questions = grill.rounds.flatMap((round) =>
     round.questions.map((question, index) => ({ round, question, number: index + 1 })),
   );
@@ -39,9 +42,9 @@ export function renderSummaryFile(
 
   const mistakeBlocks = mistakes.map(({ round, question, number }) =>
     [
-      `### ${strings.mistakeHeading(round.number, number, titlesOf(question))}`,
+      `### ${screen.roundAndQuestion(round.number, number)} · ${titlesOf(question)}`,
       strings.question(question.text),
-      strings.yourAnswer(answerText(question, strings)),
+      strings.yourAnswer(answerText(question)),
       ...(question.feedback === undefined ? [] : [strings.correction(question.feedback)]),
       ...(question.quote === undefined
         ? []
@@ -50,7 +53,7 @@ export function renderSummaryFile(
   );
 
   const roundBlocks = grill.rounds.map((round) => {
-    const heading = `### ${strings.roundHeading(round.number, round.kind === "final", round.questions.length)}`;
+    const heading = `### ${screen.roundLine(round.number, round.kind === "final", round.questions.length)}`;
     const entries = round.questions.map((question, index) => {
       const verdicts = (question.verdicts ?? []).map(({ ideaId, verdict }) =>
         question.ideaIds.length === 1
@@ -61,7 +64,7 @@ export function renderSummaryFile(
       const marks = [...verdicts, ...(hints === 0 ? [] : [strings.hints(hints)])];
       return [
         strings.questionEntry(index + 1, labels.levelNames[question.level], titlesOf(question), question.text),
-        strings.answer(answerText(question, strings)),
+        strings.answer(answerText(question)),
         ...(marks.length === 0 ? [] : [marks.join(" · ")]),
       ].join("\n\n");
     });
@@ -71,27 +74,27 @@ export function renderSummaryFile(
   const sideQuestions = grill.sideQuestions.map(({ question, answer, location, isHint }) =>
     [
       `**🙋 ${question}**`,
-      isHint === true ? strings.hintAnswer(answer) : answer,
+      `${isHint === true ? screen.sideQuestionWasHint : ""}${answer}`,
       ...(location === undefined ? [] : [strings.source(location)]),
     ].join("\n\n"),
   );
 
   const sections = [
-    `# ${strings.title(session.title, grill.stage === "finished")}`,
-    `## ${strings.directions}`,
-    session.directions.trim() === "" ? strings.noDirections : session.directions.trim(),
-    `## ${strings.overview}`,
+    `# ${session.title} · ${grill.stage === "finished" ? screen.finished : screen.summarySoFar}`,
+    `## ${screen.directionsHeading}`,
+    session.directions.trim() === "" ? screen.noDirections : session.directions.trim(),
+    `## ${screen.overviewHeading}`,
     summary.overview,
-    `## ${strings.keyIdeas}`,
+    `## ${screen.keyIdeasHeading}`,
     ideas.join("\n"),
-    `## ${strings.mistakes}`,
-    ...(mistakeBlocks.length === 0 ? [strings.none] : mistakeBlocks),
-    `## ${strings.glossary}`,
+    `## ${screen.mistakesHeading}`,
+    ...(mistakeBlocks.length === 0 ? [screen.none] : mistakeBlocks),
+    `## ${screen.glossaryHeading}`,
     session.glossary.length === 0 ? strings.noTerms : glossaryText(session.glossary, strings),
-    `## ${strings.history}`,
+    `## ${screen.historyHeading}`,
     ...(roundBlocks.length === 0 ? [strings.noRounds] : roundBlocks),
-    `## ${strings.sideQuestions}`,
-    ...(sideQuestions.length === 0 ? [strings.none] : sideQuestions),
+    `## ${screen.sideQuestionsHeading}`,
+    ...(sideQuestions.length === 0 ? [screen.none] : sideQuestions),
   ];
   return `${sections.join("\n\n")}\n`;
 }
@@ -102,12 +105,6 @@ function glossaryText(glossary: readonly GlossaryTerm[], strings: SummaryStrings
       [strings.term(term), definition, ...(source === undefined ? [] : [strings.source(source)])].join("\n"),
     )
     .join("\n\n");
-}
-
-// A Give up has no Answer; an open Question none yet.
-function answerText(question: Question, strings: SummaryStrings): string {
-  if (question.answer !== undefined) return question.answer;
-  return question.gaveUp ? strings.gaveUp : strings.notAnswered;
 }
 
 function blockQuote(text: string): string {

@@ -41,43 +41,26 @@ const en = {
     writingLessonAgain: "Writing your lesson again…",
     compactingLearn: "Compacting Claude's memory of this Learn…",
   },
-  // `grill/summary.md`. The Status, Level and Verdict names come from the shared labels.
+  // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
+  // "Round 1, Q2", "— I don't know —"…) are the Summary screen's own, and the Status, Level and Verdict names are
+  // shared labels.
   summary: {
-    title: (session: string, finished: boolean): string =>
-      `${session} · ${finished ? "🎉 Finished" : "📝 Summary so far"}`,
-    directions: "Directions",
-    noDirections: "(none)",
-    overview: "Overview",
-    keyIdeas: "Key ideas",
     // `**Evaporation** (partial · Explain)`, with the takeaway after it when there is one.
     ideaStanding: (title: string, status: string, level: string): string => `**${title}** (${status} · ${level})`,
     withTakeaway: (standing: string, takeaway: string): string => `${standing}: ${takeaway}`,
-    mistakes: "Mistakes and corrections",
-    mistakeHeading: (round: number, question: number, ideas: string): string =>
-      `Round ${round}, Q${question} · ${ideas}`,
     question: (text: string): string => `**Question:** ${text}`,
     yourAnswer: (text: string): string => `**Your answer:** ${text}`,
     correction: (text: string): string => `**Correction:** ${text}`,
     source: (location: SourceLocation): string => `_Source_: ${summaryLocation(englishLocationWords)(location)}`,
-    none: "None.",
-    glossary: "Glossary",
     noTerms: "No terms yet.",
     term: (term: string): string => `**${term}**:`,
-    history: "Question and answer history",
     noRounds: "No rounds yet.",
-    roundHeading: (round: number, final: boolean, questions: number): string =>
-      `Round ${round}${final ? " · Final round" : ""} · ${questions} question${questions === 1 ? "" : "s"}`,
     questionEntry: (number: number, level: string, ideas: string, text: string): string =>
       `**Q${number}** (${level} · ${ideas}): ${text}`,
     answer: (text: string): string => `Answer: ${text}`,
     // A Question on several ideas gives each its Verdict.
     ideaVerdict: (idea: string, verdict: string): string => `${idea}: ${verdict}`,
     hints: (count: number): string => `${count} hint${count === 1 ? "" : "s"}`,
-    sideQuestions: "Side questions",
-    // Before a Side question's answer that is a Hint for an open Question.
-    hintAnswer: (answer: string): string => `(A hint, since it's about an open question) ${answer}`,
-    gaveUp: "— I don't know —",
-    notAnswered: "— not answered yet —",
   },
   // Learn's saved Lesson pages and reference sheets: only what the Learn screen doesn't show. The headings both show
   // ("Builds on: ", "Example", "Quiz"…) are the Learn screen's own, and the reference sheets' titles are shared labels.
@@ -114,34 +97,19 @@ const zh: ServerStrings = {
     compactingLearn: "正在压缩 Claude 对这次学习的记忆…",
   },
   summary: {
-    title: (session, finished) => `${session} · ${finished ? "🎉 已完成" : "📝 目前的总结"}`,
-    directions: "学习要求",
-    noDirections: "（无）",
-    overview: "概述",
-    keyIdeas: "关键概念",
     ideaStanding: (title, status, level) => `**${title}**（${status} · ${level}）`,
     withTakeaway: (standing, takeaway) => `${standing}：${takeaway}`,
-    mistakes: "错误与纠正",
-    mistakeHeading: (round, question, ideas) => `第 ${round} 轮第 ${question} 题 · ${ideas}`,
     question: (text) => `**问题：** ${text}`,
     yourAnswer: (text) => `**你的回答：** ${text}`,
     correction: (text) => `**纠正：** ${text}`,
     source: (location) => `_来源_：${summaryLocation(chineseLocationWords)(location)}`,
-    none: "无。",
-    glossary: "术语表",
     noTerms: "还没有术语。",
     term: (term) => `**${term}**：`,
-    history: "问答记录",
     noRounds: "还没有轮次。",
-    roundHeading: (round, final, questions) => `第 ${round} 轮${final ? " · 最终轮" : ""} · ${questions} 道题`,
     questionEntry: (number, level, ideas, text) => `**第 ${number} 题**（${level} · ${ideas}）：${text}`,
     answer: (text) => `回答：${text}`,
     ideaVerdict: (idea, verdict) => `${idea}：${verdict}`,
-    hints: (count) => `${count} 次提示`,
-    sideQuestions: "向 Claude 提问",
-    hintAnswer: (answer) => `（这是提示，因为问题和一道还没答完的题有关）${answer}`,
-    gaveUp: "— 我不知道 —",
-    notAnswered: "— 还没回答 —",
+    hints: (count) => `${count} 条提示`,
   },
   learnPages: {
     showAnswer: "显示答案",
