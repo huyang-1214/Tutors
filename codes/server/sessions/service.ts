@@ -1,5 +1,5 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
-// busy state and last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
+// busy state and its Mode's last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
 import {
   grillCommandSchema,
@@ -62,7 +62,8 @@ type SessionState = {
 const isGrillCommand = (command: SessionCommand): boolean => grillCommandSchema.safeParse(command).success;
 
 // A shared command (Briefing edits, model, title, glossary) calls no Claude, so the error shown stays with its Retry:
-// switching the model, say, before retrying. A Mode's command replaces it, as does its own failure.
+// switching the model, say, before retrying. Its own failure is answered to the request instead, never shown in its
+// place. A Mode's command replaces the shown error, as does its own failure.
 const keepsShownError = (command: SessionCommand): boolean => sharedCommandSchema.safeParse(command).success;
 
 // The commands a command cancels as it is queued: Start over cancels its own Mode's, so no old result lands after it.
@@ -161,7 +162,7 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
       if (!signal.aborted) {
         // A command the Session doesn't allow changed nothing: the client is told at once, and the view stays as it was.
         if (error instanceof RuleError) state.error = previousError;
-        if (error instanceof SessionNotFoundError || error instanceof RuleError) throw error;
+        if (error instanceof SessionNotFoundError || error instanceof RuleError || keepsShownError(command)) throw error;
         console.error(error);
         state.error = {
           command: error instanceof RetryWithCommandError ? error.command : command,

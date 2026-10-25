@@ -1,3 +1,5 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
@@ -93,6 +95,21 @@ describe("a shown error", () => {
     });
     expect(edited.session.ideas).toHaveLength(4);
     expect(edited.error).toEqual(failed.error);
+  });
+
+  it("stays with its Retry when a command that calls no Claude fails, which is answered as a server error", async () => {
+    harness = await createTestApp();
+    const id = await withFailedGrade(harness);
+    // A folder where the glossary file goes: the model switch can't save it.
+    const glossaryFile = join(harness.folders.sessionsFolder, "Water cycle", "GLOSSARY.md");
+    rmSync(glossaryFile);
+    mkdirSync(join(glossaryFile, "in the way"), { recursive: true });
+
+    const response = await sendCommand(harness, id, { type: "setModel", model: "claude-sonnet-5-5" });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Something went wrong on the server." });
+    expect((await readView(harness, id)).error).toEqual(failedGrade);
   });
 
   it("is retried with the model switched to after it failed", async () => {
