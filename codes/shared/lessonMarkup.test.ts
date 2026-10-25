@@ -110,6 +110,40 @@ describe("glossary tooltips", () => {
     );
   });
 
+  describe("in Chinese text, which has no spaces between words", () => {
+    const interest = { term: "复利", definition: "利息也生**利息**。" };
+
+    it.each(["html", "mathml"] as const)("marks a Chinese term inside a sentence (%s maths)", (maths) => {
+      expect(renderMarkup("银行按复利计算存款。复利让钱变多。", [interest], { maths })).toBe(
+        `银行按${tooltip("复利", "利息也生<strong>利息</strong>。")}计算存款。复利让钱变多。`,
+      );
+    });
+
+    it("marks a longer Chinese term over a shorter one it contains", () => {
+      const glossary = [
+        { term: "利息", definition: "short" },
+        { term: "复利利息", definition: "long" },
+      ];
+
+      expect(renderMarkup("这是复利利息。", glossary)).toBe(`这是${tooltip("复利利息", "long")}。`);
+    });
+
+    it.each(["html", "mathml"] as const)(
+      "marks a Latin term written against Chinese characters (%s maths)",
+      (maths) => {
+        const dna = { term: "DNA", definition: "遗传物质。" };
+
+        expect(renderMarkup("细胞里的DNA很长。", [dna], { maths })).toBe(
+          `细胞里的${tooltip("DNA", "遗传物质。")}很长。`,
+        );
+      },
+    );
+
+    it("still never marks a Latin term inside a Latin word next to Chinese", () => {
+      expect(renderMarkup("这是bicycle。", [{ term: "cycle", definition: "d" }])).toBe("这是bicycle。");
+    });
+  });
+
   it("marks a term's first use once across a block text's paragraphs, never inside list tags", () => {
     const html = renderMarkup("- evaporation first\n\nThen evaporation again.", [evaporation], { block: true });
 

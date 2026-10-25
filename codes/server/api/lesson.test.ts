@@ -322,4 +322,36 @@ describe("the lesson reply checks", () => {
     );
     expect((await readView(harness, "Water cycle")).learn.lessons).toHaveLength(1);
   });
+
+  it("counts each Han character as a word, so unequal Chinese choices are asked for once more", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    const uneven = {
+      ...lessonReply,
+      quiz: [{ ...lessonReply.quiz[0], choices: ["太阳的热量", "风", "上方的冷空气"] }, lessonReply.quiz[1]],
+    };
+    harness.setReply("lesson", () => uneven);
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(
+      "Your previous reply was rejected: quiz question 1 has choices of 5, 1, 6 words: give every choice the same number of words",
+    );
+  });
+
+  it("accepts Chinese choices with the same number of characters at once", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    const even = {
+      ...lessonReply,
+      quiz: [{ ...lessonReply.quiz[0], choices: ["太阳的热量", "海上的大风", "上方冷空气"] }, lessonReply.quiz[1]],
+    };
+    harness.setReply("lesson", () => even);
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    expect(harness.runner.requestsFor("lesson")).toHaveLength(1);
+  });
 });
