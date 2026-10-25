@@ -13,7 +13,13 @@ import type {
 } from "../../shared/schemas";
 import { countWords } from "../../shared/words";
 import { learnInstructions } from "./instructions";
-import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
+import {
+  conversationRequest,
+  createModeSteps,
+  type ConversationCall,
+  type ModeSetup,
+  type ModeSteps,
+} from "./modeSteps";
 import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines, oneLine } from "./promptLines";
 import {
   lessonReplySchema,
@@ -78,24 +84,22 @@ export type LearnTutor = ModeSteps & {
   ): Promise<LearnSideAnswer>;
 };
 
-const setup = { mode: "learn", instructions: learnInstructions, newConversationCommand: "/teach " } as const;
+const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
 
 // `language` is read as each call is made.
 export function createLearnTutor(runner: ClaudeRunner, language: () => Language): LearnTutor {
+  // What every Learn step sends besides its own prompt, context and checks.
+  const stepBase = (call: ConversationCall) => ({
+    ...conversationRequest(learnSetup, language(), call),
+    fileNames: call.session.files.map(({ name }) => name),
+    freshContext: freshContext(call.session),
+    newConversationCommand: learnSetup.newConversationCommand,
+  });
   return {
-    ...createModeSteps(runner, setup, language),
+    ...createModeSteps(runner, learnSetup, language),
 
-    async writeLesson({
-      session,
-      sessionFolder,
-      sdkSessionId,
-      signal,
-      idea,
-      lessonNumber,
-      lessonsDone,
-      grill,
-      regenerate = false,
-    }) {
+    async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, ...call }) {
+      const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "lesson",
@@ -119,16 +123,9 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           "Return the lesson JSON.",
         ].join("\n"),
         replySchema: lessonReplySchema,
-        fileNames: session.files.map(({ name }) => name),
+        ...stepBase(call),
         checkReply: quizProblem,
         softCheckReply: choiceWordsProblem,
-        ...setup,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        signal,
-        freshContext: freshContext(session),
       });
       const { quiz, newGlossaryTerms, ...content } = reply;
       return {
@@ -139,17 +136,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async writeReviewLesson({
-      session,
-      sessionFolder,
-      sdkSessionId,
-      signal,
-      ideas,
-      lessonNumber,
-      number,
-      of,
-      regenerate = false,
-    }) {
+    async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, ...call }) {
+      const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "reviewLesson",
@@ -173,16 +161,9 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           "Return the review lesson JSON.",
         ].join("\n"),
         replySchema: reviewLessonReplySchema,
-        fileNames: session.files.map(({ name }) => name),
+        ...stepBase(call),
         checkReply: (reply) => reviewProblem(reply, ideaIds) ?? quizProblem(reply),
         softCheckReply: choiceWordsProblem,
-        ...setup,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        signal,
-        freshContext: freshContext(session),
       });
       const { quiz, newGlossaryTerms, ...content } = reply;
       return {
@@ -194,7 +175,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     },
 
     // Runs as the lesson or review lesson step, with their checks, plus the soft check that the point is marked.
-    async rewriteLesson({ session, sessionFolder, sdkSessionId, signal, lesson, asked, reviewPlace }) {
+    async rewriteLesson({ lesson, asked, reviewPlace, ...call }) {
+      const { session } = call;
       const { ideaIds } = lesson;
       const prompt = [
         `Step: rewrite lesson ${lesson.number} (${lesson.kind === "idea" ? `key idea ${ideaIds[0]}` : `a review lesson on ${ideaIds.join(", ")}`}).`,
@@ -218,14 +200,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       ].join("\n");
       const common = {
         prompt,
-        fileNames: session.files.map(({ name }) => name),
-        ...setup,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        signal,
-        freshContext: freshContext(session),
+        ...stepBase(call),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
       const { reply, sdkSessionId: conversation } =
@@ -266,7 +241,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question, ideaIds }) {
+    async answerSideQuestion({ question, ideaIds, ...call }) {
+      const { session } = call;
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "sideQuestion",
         context: { question, openQuestions: [] },
@@ -278,14 +254,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           glossaryLine(session),
         ].join("\n"),
         replySchema: sideQuestionReplySchema,
-        fileNames: session.files.map(({ name }) => name),
-        ...setup,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        signal,
-        freshContext: freshContext(session),
+        ...stepBase(call),
       });
       const { newGlossaryTerms, ...sideAnswer } = reply;
       return {

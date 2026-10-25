@@ -5,7 +5,13 @@ import { levelNames } from "../../shared/levels";
 import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Level, Question, Round } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan } from "../grill/rules";
 import { grillInstructions } from "./instructions";
-import { createModeSteps, type ConversationCall, type ModeSteps } from "./modeSteps";
+import {
+  conversationRequest,
+  createModeSteps,
+  type ConversationCall,
+  type ModeSetup,
+  type ModeSteps,
+} from "./modeSteps";
 import { directionsLine, freshContext, glossaryLine, ideaLine, ideaOf, oneLine } from "./promptLines";
 import {
   buildRoundReplySchema,
@@ -86,12 +92,21 @@ export type GrillTutor = ModeSteps & {
   summarize(call: ConversationCall & { grill: GrillProgress }): Promise<Summarized>;
 };
 
+const grillSetup: ModeSetup = { mode: "grill", modeInstructions: grillInstructions };
+
 // `language` is read as each call is made.
 export function createGrillTutor(runner: ClaudeRunner, language: () => Language): GrillTutor {
+  // What every Grill step sends besides its own prompt, context and checks.
+  const stepBase = (call: ConversationCall) => ({
+    ...conversationRequest(grillSetup, language(), call),
+    fileNames: call.session.files.map(({ name }) => name),
+    freshContext: freshContext(call.session),
+  });
   return {
-    ...createModeSteps(runner, { mode: "grill", instructions: grillInstructions }, language),
+    ...createModeSteps(runner, grillSetup, language),
 
-    async buildRound({ session, sessionFolder, sdkSessionId, signal, plan, earlierRounds }) {
+    async buildRound({ plan, earlierRounds, ...call }) {
+      const { session } = call;
       const slots = plan.slots.map((slot, index) => ({
         number: index + 1,
         level: slot.level,
@@ -124,16 +139,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           "Return the questions with their slot number and text.",
         ].join("\n"),
         replySchema: buildRoundReplySchema,
-        fileNames: session.files.map(({ name }) => name),
+        ...stepBase(call),
         checkReply: (reply) => slotNumbersProblem(reply, slots.length),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
       });
       return {
         questions: [...reply.questions].sort((a, b) => a.number - b.number).map(({ text }) => text),
@@ -142,7 +149,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async grade({ session, sessionFolder, sdkSessionId, signal, question, answer }) {
+    async grade({ question, answer, ...call }) {
+      const { session } = call;
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "grade",
@@ -168,16 +176,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           "Return a verdict for each tested idea, feedback, and a quote with its location when the answer is short of correct.",
         ].join("\n"),
         replySchema: gradeReplySchema,
-        fileNames: session.files.map(({ name }) => name),
+        ...stepBase(call),
         checkReply: (reply) => verdictsProblem(reply, question.ideaIds) ?? missingQuoteProblem(reply),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
       });
       return {
         verdicts: reply.verdicts,
@@ -188,7 +188,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async hint({ session, sessionFolder, sdkSessionId, signal, question }) {
+    async hint({ question, ...call }) {
+      const { session } = call;
       const hintNumber = question.hints.length + 1;
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "hint",
@@ -201,15 +202,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           glossaryLine(session),
         ].join("\n"),
         replySchema: hintReplySchema,
-        fileNames: session.files.map(({ name }) => name),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
+        ...stepBase(call),
       });
       return {
         hint: reply.hint,
@@ -218,7 +211,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async explain({ session, sessionFolder, sdkSessionId, signal, question }) {
+    async explain({ question, ...call }) {
+      const { session } = call;
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "explain",
@@ -235,15 +229,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           glossaryLine(session),
         ].join("\n"),
         replySchema: explainReplySchema,
-        fileNames: session.files.map(({ name }) => name),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
+        ...stepBase(call),
       });
       return {
         explanation: reply.explanation,
@@ -253,7 +239,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async answerSideQuestion({ session, sessionFolder, sdkSessionId, signal, question, openQuestions }) {
+    async answerSideQuestion({ question, openQuestions, ...call }) {
+      const { session } = call;
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "sideQuestion",
         context: {
@@ -270,15 +257,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           glossaryLine(session),
         ].join("\n"),
         replySchema: sideQuestionReplySchema,
-        fileNames: session.files.map(({ name }) => name),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
+        ...stepBase(call),
       });
       const { newGlossaryTerms, ...sideAnswer } = reply;
       return {
@@ -288,7 +267,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
 
-    async summarize({ session, sessionFolder, sdkSessionId, signal, grill }) {
+    async summarize({ grill, ...call }) {
+      const { session } = call;
       const finished = grill.stage === "finished";
       const ideas = session.ideas.map((idea) => ({ idea, status: ideaStandingOf(grill, idea.id).status }));
       const ideaIds = session.ideas.map(({ id }) => id);
@@ -304,16 +284,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
           "Return an overview (2 to 4 sentences: where the learner stands and what to revisit) and one takeaway per key idea: one line on what to remember about it.",
         ].join("\n"),
         replySchema: summarizeReplySchema,
-        fileNames: session.files.map(({ name }) => name),
+        ...stepBase(call),
         checkReply: (reply) => takeawaysProblem(reply, ideaIds),
-        mode: "grill",
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions: grillInstructions,
-        signal,
-        freshContext: freshContext(session),
       });
       return {
         summary: {

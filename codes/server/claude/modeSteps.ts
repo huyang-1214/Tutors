@@ -11,7 +11,7 @@ import {
   type BriefReply,
   type FindSourcesReply,
 } from "./replySchemas";
-import type { ClaudeRunner } from "./runner";
+import type { ClaudeRunner, RequestBase } from "./runner";
 import { callStep, claudeEffort, mergeGlossary } from "./stepCaller";
 
 export type TutorCall = {
@@ -55,17 +55,34 @@ export type ModeSteps = {
 };
 
 // How a Mode talks to Claude: its instruction file, and the command its new conversations start with, if any.
-export type ModeSetup = { mode: Mode; instructions: string; newConversationCommand?: string };
+export type ModeSetup = { mode: Mode; modeInstructions: string; newConversationCommand?: string };
+
+// What every request in a Mode's conversation carries, with the Language it is made in. The one place Claude's
+// `instructions` are put together: the Mode's instruction file, plus the Language instruction for 中文.
+export function conversationRequest(
+  { mode, modeInstructions }: ModeSetup,
+  language: Language,
+  { session, sessionFolder, sdkSessionId, signal }: ConversationCall,
+): Omit<RequestBase, "effort"> {
+  return {
+    mode,
+    sessionFolder,
+    model: session.model,
+    language,
+    sdkSessionId,
+    instructions: instructionsIn(language, modeInstructions),
+    signal,
+  };
+}
 
 // `language` is read as each call is made, so a switch changes the next call and never a running one.
-export function createModeSteps(
-  runner: ClaudeRunner,
-  { mode, instructions, newConversationCommand }: ModeSetup,
-  language: () => Language,
-): ModeSteps {
+export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language: () => Language): ModeSteps {
+  const { newConversationCommand } = setup;
+  const request = (call: ConversationCall) => conversationRequest(setup, language(), call);
   return {
     // The Briefing starts the Mode's Claude conversation.
-    async brief({ session, sessionFolder, signal }) {
+    async brief(call) {
+      const { session } = call;
       const fileNames = session.files.map(({ name }) => name);
       const { reply, sdkSessionId } = await callStep(runner, {
         step: "brief",
@@ -83,12 +100,7 @@ export function createModeSteps(
         replySchema: briefReplySchema,
         fileNames,
         softCheckReply: (reply) => unknownDocumentsProblem(reply, fileNames),
-        mode,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        instructions,
-        signal,
+        ...request(call),
         newConversationCommand,
       });
       return {
@@ -99,7 +111,8 @@ export function createModeSteps(
       };
     },
 
-    async findSources({ session, sessionFolder, sdkSessionId, signal, ideas }) {
+    async findSources({ ideas, ...call }) {
+      const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "findSources",
@@ -113,13 +126,7 @@ export function createModeSteps(
         replySchema: findSourcesReplySchema,
         fileNames: session.files.map(({ name }) => name),
         checkReply: (reply) => askedIdeasProblem(reply, ideaIds),
-        mode,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions,
-        signal,
+        ...request(call),
         freshContext: freshContext(session),
         newConversationCommand,
       });
@@ -128,38 +135,23 @@ export function createModeSteps(
 
     // wait-what runs only when the prompt starts with its command, so nothing may come before it: not even the
     // Mode's own command for a new conversation.
-    async simplify({ session, sessionFolder, sdkSessionId, signal, text }) {
+    async simplify({ text, ...call }) {
+      const { session } = call;
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "simplify",
         context: { text },
         prompt: `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n${text}`,
         replySchema: simplifyReplySchema,
         fileNames: session.files.map(({ name }) => name),
-        mode,
-        sessionFolder,
-        model: session.model,
-        language: language(),
-        sdkSessionId,
-        instructions,
-        signal,
+        ...request(call),
         freshContext: freshContext(session),
       });
       return { simpler: reply.simpler, sdkSessionId: conversation };
     },
 
     // Not a step: no prompt of its own, no reply schema and no retry.
-    async compact({ session, sessionFolder, sdkSessionId, signal }) {
-      const current = language();
-      return runner.compact({
-        mode,
-        sessionFolder,
-        model: session.model,
-        language: current,
-        sdkSessionId,
-        instructions: instructionsIn(current, instructions),
-        effort: claudeEffort,
-        signal,
-      });
+    async compact(call) {
+      return runner.compact({ ...request(call), sdkSessionId: call.sdkSessionId, effort: claudeEffort });
     },
   };
 }
