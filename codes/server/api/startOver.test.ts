@@ -1,7 +1,16 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import {
+  claudeProjectsFolder,
+  createTestApp,
+  gatedReply,
+  postSession,
+  readView,
+  sendCommand,
+  writeTranscripts,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -60,24 +69,6 @@ async function midRound(app: TestApp): Promise<string> {
   return "Water cycle";
 }
 
-// Claude's transcripts of the Session's conversations, in the projects folder named after the Session folder's path
-// with every character other than a letter or digit made "-". Claude may write it in another case, as Windows
-// doesn't mind.
-function transcriptsFolder(app: TestApp, sessionId: string): string {
-  const derived = join(app.folders.sessionsFolder, sessionId).replace(/[^a-zA-Z0-9]/g, "-");
-  return join(app.folders.claudeConfigDir, "projects", derived.toLowerCase());
-}
-
-function writeTranscripts(app: TestApp, sessionId: string, conversationIds: string[]): string {
-  const folder = transcriptsFolder(app, sessionId);
-  for (const id of conversationIds) {
-    mkdirSync(join(folder, id), { recursive: true });
-    writeFileSync(join(folder, `${id}.jsonl`), "{}\n");
-    writeFileSync(join(folder, id, "subagent.jsonl"), "{}\n");
-  }
-  return folder;
-}
-
 const cleanBriefing = { stage: "briefing", ideaProgress: [], rounds: [], sideQuestions: [] };
 
 describe("starting Grill over mid-Round", () => {
@@ -86,7 +77,9 @@ describe("starting Grill over mid-Round", () => {
     const id = await midRound(harness);
     const before = await readView(harness, id);
     expect(before.grill.sdkSessionId).toBe("scripted-conversation-1");
-    const transcripts = writeTranscripts(harness, id, ["scripted-conversation-1", "another-conversation"]);
+    // The projects folder of `sessions\Water cycle`.
+    const transcripts = claudeProjectsFolder(harness, "-sessions-Water-cycle");
+    writeTranscripts(transcripts, ["scripted-conversation-1", "another-conversation"]);
     const summaryFile = join(harness.folders.sessionsFolder, id, "grill", "summary.md");
     expect(existsSync(summaryFile)).toBe(true);
     const gate = gatedReply({ ...gradeReply, newGlossaryTerms: [{ term: "Cloud", definition: "Drops in the sky." }] });

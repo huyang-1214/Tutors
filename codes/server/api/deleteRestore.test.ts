@@ -1,7 +1,17 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readEvents, readView, sendCommand, type TestApp } from "./testApp";
+import {
+  claudeProjectsFolder,
+  createTestApp,
+  gatedReply,
+  postSession,
+  readEvents,
+  readView,
+  sendCommand,
+  writeTranscripts,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -63,29 +73,16 @@ async function readJson(app: TestApp, path: string): Promise<any> {
   return response.json();
 }
 
-// Claude's projects folder for a working directory: its path with every character other than a letter or digit made
-// "-". Claude may write it in another case (a lowercase drive letter), as Windows doesn't mind.
-function projectsFolder(app: TestApp, workingDirectory: string): string {
-  const derived = workingDirectory.replace(/[^a-zA-Z0-9]/g, "-");
-  return join(app.folders.claudeConfigDir, "projects", derived.toLowerCase());
-}
-
-function writeTranscript(folder: string, conversationId: string): void {
-  mkdirSync(join(folder, conversationId), { recursive: true });
-  writeFileSync(join(folder, `${conversationId}.jsonl`), "{}\n");
-  writeFileSync(join(folder, conversationId, "subagent.jsonl"), "{}\n");
-}
-
 describe("deleting a Session with its folder", () => {
   it("removes the folder and Claude's projects folder for it, and frees the name", async () => {
     harness = await createTestApp();
     const id = await midRound(harness);
-    const transcripts = projectsFolder(harness, join(harness.folders.sessionsFolder, id));
-    writeTranscript(transcripts, "scripted-conversation-1");
-    writeTranscript(transcripts, "an-older-conversation");
-    // Another Session's and the app's own projects folders stay.
-    const sibling = projectsFolder(harness, join(harness.folders.sessionsFolder, "Water cycle 2"));
-    writeTranscript(sibling, "c9");
+    // The projects folder of `sessions\Water cycle`.
+    const transcripts = claudeProjectsFolder(harness, "-sessions-Water-cycle");
+    writeTranscripts(transcripts, ["scripted-conversation-1", "an-older-conversation"]);
+    // Another Session's projects folder, `sessions\Water cycle 2`, stays.
+    const sibling = claudeProjectsFolder(harness, "-sessions-Water-cycle-2");
+    writeTranscripts(sibling, ["c9"]);
     writeFileSync(join(harness.folders.cacheDir, "cached.txt"), "converted text");
 
     const deleted = await deleteSession(harness, id, true);

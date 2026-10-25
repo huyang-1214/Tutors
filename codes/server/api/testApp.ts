@@ -1,9 +1,9 @@
 // The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
 // the fake Office exporter and the fake folder picker. Those sit outside the app, so they survive restart() like the
 // folders do.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
@@ -129,6 +129,25 @@ export function sendCommand(app: TestApp, sessionId: string, command: unknown): 
     headers: { "content-type": "application/json" },
     body: JSON.stringify(command),
   });
+}
+
+// Claude's projects folder for a working directory inside the harness's temp folder. Claude names it after the path
+// with every character other than a letter or digit made "-", so `tail` is the rest of the path spelled that way:
+// "-sessions-Water-cycle" for `sessions\Water cycle`. Claude may write it in another case (a lowercase drive letter),
+// as Windows doesn't mind.
+export function claudeProjectsFolder(app: TestApp, tail: string): string {
+  const tempFolder = dirname(app.folders.sessionsFolder).replace(/[^a-zA-Z0-9]/g, "-");
+  return join(app.folders.claudeConfigDir, "projects", `${tempFolder}${tail}`.toLowerCase());
+}
+
+// Writes a transcript for each Claude conversation into a projects folder: `<id>.jsonl` and an `<id>/` folder beside
+// it, as Claude keeps them.
+export function writeTranscripts(projectsFolder: string, conversationIds: string[]): void {
+  for (const id of conversationIds) {
+    mkdirSync(join(projectsFolder, id), { recursive: true });
+    writeFileSync(join(projectsFolder, `${id}.jsonl`), "{}\n");
+    writeFileSync(join(projectsFolder, id, "subagent.jsonl"), "{}\n");
+  }
 }
 
 // Reads server-sent events one at a time from a streamed response.
