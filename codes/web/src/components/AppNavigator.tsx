@@ -1,10 +1,11 @@
 import type { ReactElement } from "react";
-import { modeButtonPath, navigate, type Route } from "../router";
+import { modeButtonPath, navigate, useRoute } from "../router";
 import { useDarkMode } from "../useDarkMode";
 
 // The left bar. Learn's button arrives with the Learn spec.
-export function AppNavigator({ route }: { route: Route }): ReactElement {
+export function AppNavigator(): ReactElement {
   const [dark, setDark] = useDarkMode();
+  const route = useRoute();
   return (
     <nav className="app-navigator">
       <div className="app-title">Tutors</div>
