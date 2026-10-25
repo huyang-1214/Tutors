@@ -7,8 +7,8 @@ export type Model = z.infer<typeof modelSchema>;
 export const modeSchema = z.enum(["grill", "learn"]);
 export type Mode = z.infer<typeof modeSchema>;
 
-// The Document types accepted so far, in the order the drop box lists them; PPTX arrives with ticket 13.
-export const documentTypeSchema = z.enum(["pdf", "docx", "xlsx", "csv", "html", "txt", "md"]);
+// The Document types a Session accepts, in the order the drop box lists them.
+export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
 export const sessionDocumentSchema = z.object({

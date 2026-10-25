@@ -4,6 +4,7 @@ import type { DocumentType } from "./schemas";
 const extensions: Record<DocumentType, string[]> = {
   pdf: [".pdf"],
   docx: [".docx"],
+  pptx: [".pptx"],
   xlsx: [".xlsx"],
   csv: [".csv"],
   html: [".html", ".htm"],
@@ -18,7 +19,7 @@ export const acceptedExtensions: string[] = Object.values(extensions).flat();
 
 const labels = documentTypes.map((type) => type.toUpperCase());
 
-// "PDF, DOCX, XLSX, CSV, HTML, TXT, MD", as the drop box lists them.
+// "PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT, MD", as the drop box lists them.
 export const documentTypeList = labels.join(", ");
 
 export const unsupportedTypeProblem = `only ${labels.slice(0, -1).join(", ")} and ${labels.at(-1)} files are supported`;
