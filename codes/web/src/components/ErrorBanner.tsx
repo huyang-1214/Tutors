@@ -1,14 +1,9 @@
 import type { ReactElement } from "react";
-import type { SessionCommand, SessionView } from "../../../shared/schemas";
+import type { SessionView } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 
 // The last failed command's message, with Retry re-sending that command.
-export function ErrorBanner({
-  view,
-  send,
-}: {
-  view: SessionView;
-  send: (command: SessionCommand) => unknown;
-}): ReactElement | null {
+export function ErrorBanner({ view, send }: { view: SessionView; send: LiveSession["send"] }): ReactElement | null {
   if (view.error === null) return null;
   const { command, message } = view.error;
   return (

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ideaStandingOf, isQuestionClosed } from "../../../shared/grillLimits";
 import { statusIcons } from "../../../shared/levels";
 import { locationLabel } from "../../../shared/locations";
-import type { GrillProgress, KeyIdea, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { GrillProgress, KeyIdea, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { GlossaryList } from "../components/GlossaryList";
 import { LevelBar } from "../components/levels";
@@ -11,6 +11,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
 import { StartOverButton } from "../components/StartOverDialog";
+import type { LiveSession } from "../useSession";
 
 // The latest Round's Questions in the centre; every Key idea's Status and Level on the right, which can be hidden.
 export function RoundScreen({
@@ -21,7 +22,7 @@ export function RoundScreen({
 }: {
   view: SessionView;
   grill: GrillProgress;
-  send: (command: SessionCommand) => Promise<SessionView | null>;
+  send: LiveSession["send"];
   // "📝 Summary so far": shows the Summary screen while Claude writes it.
   onSummary: () => void;
 }): ReactElement {

@@ -1,14 +1,7 @@
 import type { ReactElement } from "react";
 import { ideaStandingOf, wasQuestionMissed } from "../../../shared/grillLimits";
 import { levelNames, statusIcons } from "../../../shared/levels";
-import type {
-  GrillProgress,
-  GrillSummary,
-  Question,
-  Session,
-  SessionCommand,
-  SessionView,
-} from "../../../shared/schemas";
+import type { GrillProgress, GrillSummary, Question, Session, SessionView } from "../../../shared/schemas";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Feedback } from "../components/Feedback";
 import { GlossaryList } from "../components/GlossaryList";
@@ -18,6 +11,7 @@ import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
 import { StartOverButton } from "../components/StartOverDialog";
 import { copyPagePath, navigate } from "../router";
+import type { LiveSession } from "../useSession";
 
 // Grill's Summary: "🎉 Finished" once Grill has finished, else the Summary so far, with a way back to the Questions.
 // While Claude writes a new Summary the old one is hidden.
@@ -29,7 +23,7 @@ export function SummaryScreen({
 }: {
   view: SessionView;
   grill: GrillProgress;
-  send: (command: SessionCommand) => Promise<SessionView | null>;
+  send: LiveSession["send"];
   // Only for the Summary so far: back to the Round.
   onBack?: () => void;
 }): ReactElement {
@@ -89,7 +83,7 @@ function SummarySections({
   view: SessionView;
   grill: GrillProgress;
   summary: GrillSummary;
-  send: (command: SessionCommand) => unknown;
+  send: LiveSession["send"];
 }): ReactElement {
   const { session } = view;
   const glossary = session.glossary;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { readAsItIs } from "../../../shared/fileTypes";
 import { locationLabel } from "../../../shared/locations";
 import type { Session, SourceLocation } from "../../../shared/schemas";
-import { ApiError, documentPath, fetchDocumentText } from "../api";
+import { documentPath, fetchDocumentText, problemOf } from "../api";
 import { MathText } from "./MathText";
 
 // A location as a link that opens the source viewer on it. The viewer renders in place, so the link can't sit in a <p>.
@@ -105,7 +105,7 @@ function DocumentText({
         current &&
         setState({
           status: "failed",
-          problem: error instanceof ApiError ? error.message : "The server didn't respond.",
+          problem: problemOf(error),
         }),
     );
     return () => {

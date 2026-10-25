@@ -1,7 +1,7 @@
 // A Session's view, kept live: loaded once, then replaced by every view on the Session events stream.
 import { useCallback, useEffect, useState } from "react";
 import { sessionEventSchema, type SessionCommand, type SessionView } from "../../shared/schemas";
-import { ApiError, fetchSessionView, sendCommand, sessionEventsPath } from "./api";
+import { fetchSessionView, problemOf, sendCommand, sessionEventsPath } from "./api";
 import { forgetSession, navigate, rememberSession } from "./router";
 
 export type LiveSession = {
@@ -10,9 +10,6 @@ export type LiveSession = {
   loadError: string | null;
   send(command: SessionCommand): Promise<SessionView | null>;
 };
-
-const problemOf = (error: unknown): string =>
-  error instanceof ApiError ? error.message : "The server didn't respond.";
 
 export function useSession(sessionId: string): LiveSession {
   const [view, setView] = useState<SessionView | null>(null);

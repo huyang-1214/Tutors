@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { ApiError, deleteSession } from "../api";
+import { deleteSession, problemOf } from "../api";
 import { Dialog } from "./Dialog";
 
 // "🗑 delete" on the home: asks whether the Session's folder goes too. Keeping it (the default) only hides the
@@ -26,7 +26,7 @@ export function DeleteSessionDialog({
       await deleteSession(session.id, deleteFolder);
       onDeleted();
     } catch (error) {
-      setProblem(error instanceof ApiError ? error.message : "Couldn't reach the server.");
+      setProblem(problemOf(error, "Couldn't reach the server."));
       setWorking(false);
     }
   };

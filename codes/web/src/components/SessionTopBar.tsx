@@ -1,13 +1,14 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { Model, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { Model, Session, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
 import { copyPagePath, navigate } from "../router";
 import { useDarkMode } from "../useDarkMode";
+import type { LiveSession } from "../useSession";
 import { ModelSelect } from "./ModelSelect";
 
 // What the top bar sends a command with: it resolves with the new view, or null when the server refused the command
 // or didn't respond.
-type Send = (command: SessionCommand) => Promise<unknown>;
+type Send = LiveSession["send"];
 
 // The bar on every Session screen: "✏ Rename" by the title; on the right the screen's own buttons and "↺ Start over"
 // (passed in by the screens), "⧉ Copy as new session", then the model select and the theme toggle.

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { countedVerdict } from "../../../shared/grillLimits";
-import type { Question, Session, SessionCommand, SessionView, Verdict } from "../../../shared/schemas";
+import type { Question, Session, SessionView, Verdict } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { VerdictBadge } from "./levels";
 import { MathText } from "./MathText";
 import { SimplerText } from "./SimplerText";
@@ -20,7 +21,7 @@ export function Feedback({
   question: Question;
   session: Session;
   busy: SessionView["busy"];
-  send: (command: SessionCommand) => unknown;
+  send: LiveSession["send"];
 }): ReactElement {
   const hinted = question.hints.length > 0;
   const verdicts = question.verdicts ?? [];

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
 import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
-import { ApiError, checkDocuments, createSession } from "../api";
-import { navigate } from "../router";
+import { checkDocuments, createSession, problemOf } from "../api";
+import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
 
@@ -100,9 +100,9 @@ export function NewSessionForm({
     if (prefill !== undefined) form.append("copiedFrom", prefill.copiedFrom);
     try {
       const view = await createSession(form);
-      navigate(`/sessions/${encodeURIComponent(view.session.id)}`);
+      navigate(sessionPagePath(view.session.id));
     } catch (error) {
-      setCreateError(error instanceof ApiError ? error.message : "The server didn't respond.");
+      setCreateError(problemOf(error));
       setCreating(false);
     }
   };

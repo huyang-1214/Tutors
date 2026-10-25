@@ -41,7 +41,11 @@ const simplifyFeedback: SessionCommand = { type: "simplify", target: { kind: "fe
 
 function renderCard(question: Question, busy: SessionView["busy"] = null) {
   const sent: SessionCommand[] = [];
-  render(<QuestionCard question={question} number={1} session={session} busy={busy} send={(c) => sent.push(c)} />);
+  const send = async (command: SessionCommand): Promise<null> => {
+    sent.push(command);
+    return null;
+  };
+  render(<QuestionCard question={question} number={1} session={session} busy={busy} send={send} />);
   return { user: userEvent.setup(), sent };
 }
 

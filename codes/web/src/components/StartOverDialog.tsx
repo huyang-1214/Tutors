@@ -1,16 +1,11 @@
 import { useState, type ReactElement } from "react";
-import type { GrillProgress, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { GrillProgress, SessionView } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { Dialog } from "./Dialog";
 
 // "↺ Start over" in the Session top bar, shown once Grill has progress, and the dialog confirming it. It stays
 // pressable while Claude works: cancelling that work is part of what it does.
-export function StartOverButton({
-  view,
-  send,
-}: {
-  view: SessionView;
-  send: (command: SessionCommand) => unknown;
-}): ReactElement | null {
+export function StartOverButton({ view, send }: { view: SessionView; send: LiveSession["send"] }): ReactElement | null {
   const [open, setOpen] = useState(false);
   if (view.grill === null || !hasProgress(view.grill)) return null;
   return (

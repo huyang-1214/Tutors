@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { isQuestionClosed, maxHints } from "../../../shared/grillLimits";
-import type { Question, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { Question, Session, SessionView } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
 import { MathText } from "./MathText";
@@ -18,7 +19,7 @@ export function QuestionCard({
   number: number;
   session: Session;
   busy: SessionView["busy"];
-  send: (command: SessionCommand) => unknown;
+  send: LiveSession["send"];
 }): ReactElement {
   const [answer, setAnswer] = useState("");
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);

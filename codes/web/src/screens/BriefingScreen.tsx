@@ -8,6 +8,7 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SimplerText } from "../components/SimplerText";
 import { StartOverButton } from "../components/StartOverDialog";
+import type { LiveSession } from "../useSession";
 
 // A Key idea as its card shows it. `key` stays the same once the server numbers an added idea, so the card keeps its
 // place and focus; `id` is absent until then.
@@ -20,7 +21,7 @@ export function BriefingScreen({
 }: {
   view: SessionView;
   // Resolves to null when the command didn't reach the server.
-  send: (command: SessionCommand) => Promise<SessionView | null>;
+  send: LiveSession["send"];
 }): ReactElement {
   const { session } = view;
   const busy = view.busy !== null;

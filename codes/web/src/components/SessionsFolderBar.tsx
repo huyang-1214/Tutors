@@ -2,7 +2,7 @@
 // or browsed) and "Remove from list". A folder the environment fixes is only shown, with the reason.
 import { useState, type ReactElement } from "react";
 import type { SessionsFolderChange, SessionsFolders } from "../../../shared/schemas";
-import { ApiError, browseForFolder, changeSessionsFolders } from "../api";
+import { browseForFolder, changeSessionsFolders, problemOf } from "../api";
 
 type SessionsFolderBarProps = {
   folders: SessionsFolders;
@@ -38,7 +38,7 @@ export function SessionsFolderBar({
     try {
       await job();
     } catch (error) {
-      setProblem(error instanceof ApiError ? error.message : "The server didn't respond.");
+      setProblem(problemOf(error));
     } finally {
       setWorking(false);
     }
@@ -60,7 +60,7 @@ export function SessionsFolderBar({
         <label htmlFor="sessions-folder">📁 Sessions folder:</label>
         <select
           id="sessions-folder"
-          className="model-select"
+          className="folder-select"
           value={folders.currentFolder}
           disabled={working}
           onChange={(event) => void send({ type: "select", folder: event.target.value })}

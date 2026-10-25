@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
-import type { GrillProgress, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { GrillProgress, SessionView } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 import { SimplerText } from "./SimplerText";
 import { SourceLink } from "./SourceViewer";
@@ -15,7 +16,7 @@ export function SideQuestions({
 }: {
   view: SessionView;
   sideQuestions: GrillProgress["sideQuestions"];
-  send: (command: SessionCommand) => Promise<SessionView | null>;
+  send: LiveSession["send"];
 }): ReactElement {
   const { session, busy } = view;
   const [question, setQuestion] = useState("");

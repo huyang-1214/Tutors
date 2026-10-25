@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import type { Session, SessionCommand, SessionView, SimplifyTarget } from "../../../shared/schemas";
+import type { Session, SessionView, SimplifyTarget } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
 // "Say that again, simpler" under a text Claude wrote: the button, then "⏳ Simplifying…" while Claude restates this
@@ -15,7 +16,7 @@ export function SimplerText({
   target: SimplifyTarget;
   session: Session;
   busy: SessionView["busy"];
-  send: (command: SessionCommand) => unknown;
+  send: LiveSession["send"];
 }): ReactElement {
   if (simpler !== undefined) {
     return (

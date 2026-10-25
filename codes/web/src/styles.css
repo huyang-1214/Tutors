@@ -227,7 +227,8 @@ button {
   margin-top: 12px;
 }
 
-.model-select {
+.model-select,
+.folder-select {
   padding: 6px;
   font: inherit;
   color: var(--text);
@@ -826,7 +827,7 @@ button {
   margin-bottom: 8px;
 }
 
-.folder-bar select {
+.folder-select {
   max-width: 100%;
 }
 

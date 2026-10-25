@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { RestoreRequest, SessionListItem } from "../../../shared/schemas";
-import { ApiError, fetchRemovedSessions, restoreSession } from "../api";
+import { fetchRemovedSessions, restoreSession, problemOf } from "../api";
 import { localDate } from "../localDate";
 import { navigate, sessionPagePath } from "../router";
 import { Dialog } from "./Dialog";
@@ -38,7 +38,7 @@ export function RestoreSessionDialog({
       const view = await restoreSession(request);
       navigate(sessionPagePath(view.session.id));
     } catch (error) {
-      setProblem(error instanceof ApiError ? error.message : "Couldn't reach the server.");
+      setProblem(problemOf(error, "Couldn't reach the server."));
       setWorking(false);
     }
   };

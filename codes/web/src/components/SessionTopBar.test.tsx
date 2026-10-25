@@ -23,13 +23,14 @@ const session: Session = {
   notes: [],
 };
 
-// A send the test settles when it chooses, as when the server queues the command behind Claude's work.
+// A send the test settles when it chooses, as when the server queues the command behind Claude's work. It settles
+// with no view, as when the server refused the command or didn't respond.
 function heldSend() {
   const sent: SessionCommand[] = [];
   const settle: Array<() => void> = [];
-  const send = (command: SessionCommand): Promise<void> => {
+  const send = (command: SessionCommand): Promise<SessionView | null> => {
     sent.push(command);
-    return new Promise((resolve) => settle.push(resolve));
+    return new Promise((resolve) => settle.push(() => resolve(null)));
   };
   return { sent, settle, send };
 }

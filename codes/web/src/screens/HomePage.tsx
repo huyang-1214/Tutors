@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import type { CopyPrefill, HomeData } from "../../../shared/schemas";
-import { ApiError, fetchCopyPrefill, fetchHomeData } from "../api";
+import { fetchCopyPrefill, fetchHomeData, problemOf } from "../api";
 import { HomeLists } from "../components/HomeLists";
 import { NewSessionForm } from "../components/NewSessionForm";
 import { SessionsFolderBar } from "../components/SessionsFolderBar";
@@ -37,8 +37,7 @@ export function HomePage({ copyFrom }: { copyFrom?: string }): ReactElement {
     let current = true;
     fetchCopyPrefill(copyFrom).then(
       (data) => current && setPrefill(data),
-      (error: unknown) =>
-        current && setPrefillProblem(error instanceof ApiError ? error.message : "The server didn't respond."),
+      (error: unknown) => current && setPrefillProblem(problemOf(error)),
     );
     return () => {
       current = false;

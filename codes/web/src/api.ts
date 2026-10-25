@@ -24,6 +24,11 @@ import {
 
 export class ApiError extends Error {}
 
+// What a failed request shows: the API's own message, or `unreachable` when no answer came.
+export function problemOf(error: unknown, unreachable = "The server didn't respond."): string {
+  return error instanceof ApiError ? error.message : unreachable;
+}
+
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   if (!response.ok) throw await failure(response);

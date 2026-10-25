@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
-import type { GlossaryTerm, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { GlossaryTerm } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
 // The Session glossary. Editable, each term can be reworded or deleted (without confirm); terms are never added by
@@ -9,7 +10,7 @@ export function GlossaryList({
   editable,
 }: {
   glossary: readonly GlossaryTerm[];
-  editable?: { busy: boolean; send: (command: SessionCommand) => Promise<SessionView | null> };
+  editable?: { busy: boolean; send: LiveSession["send"] };
 }): ReactElement {
   // The term being edited, by its current name.
   const [editing, setEditing] = useState<string | null>(null);
