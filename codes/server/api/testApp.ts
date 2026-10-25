@@ -91,19 +91,30 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 }
 
 export type DroppedFile = { name: string; content: string | Uint8Array<ArrayBuffer> };
-export type NewSessionForm = { name: string; directions?: string; model?: string; files: DroppedFile[] };
+export type NewSessionForm = {
+  name: string;
+  directions?: string;
+  model?: string;
+  files: DroppedFile[];
+  // A Copy: the original Session, and the names of its Documents the copy keeps.
+  copiedFrom?: string;
+  keptFileNames?: string[];
+};
 
-// Posts the new-Session form as the web app does: multipart, with the dropped files under "files".
+// Posts the new-Session form as the web app does: multipart, with the dropped files under "files" and a Copy's kept
+// Documents under "keptFileNames".
 export function postSession(
   app: TestApp,
-  { name, directions = "", model = "claude-opus-5-5", files }: NewSessionForm,
+  { name, directions = "", model = "claude-opus-5-5", files, copiedFrom, keptFileNames = [] }: NewSessionForm,
 ): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", new File([file.content], file.name));
+  for (const keptName of keptFileNames) form.append("keptFileNames", keptName);
   form.append("name", name);
   form.append("directions", directions);
   form.append("model", model);
   form.append("startWith", "grill");
+  if (copiedFrom !== undefined) form.append("copiedFrom", copiedFrom);
   return app.request("/api/sessions", { method: "POST", body: form });
 }
 

@@ -1,44 +1,71 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
-import type { DocumentCheck, HomeData, Model } from "../../../shared/schemas";
+import type { CopyPrefill, DocumentCheck, HomeData, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import { ApiError, checkDocuments, createSession } from "../api";
 import { navigate } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
 
-// A dropped file; sha256 is null while the browser is still hashing it (or couldn't, which is its problem), and
-// conversion is null until known: while hashing, then while the server checks a file that needs converting.
+// A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
+// (`file` null, its hash known). sha256 is null while the browser is still hashing a dropped file (or couldn't, which
+// is its problem), and conversion is null until known: while hashing, then while the server checks a file that needs
+// converting.
 type DroppedFile = {
   key: number;
-  file: File;
+  name: string;
+  file: File | null;
   sha256: string | null;
   conversion: DocumentCheck["conversion"] | null;
   problem: string | null;
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-export function NewSessionForm({ home, today = new Date() }: { home: HomeData; today?: Date }): ReactElement {
-  const [drops, setDrops] = useState<Drops>({ files: [], leftOut: [] });
-  // null until the learner types: the name follows the suggestion until then.
-  const [typedName, setTypedName] = useState<string | null>(null);
-  const [directions, setDirections] = useState("");
-  const [model, setModel] = useState<Model>("claude-opus-5-5");
+// `prefill` makes the form a Copy of another Session: its name, Directions, model and Documents, each removable.
+export function NewSessionForm({
+  home,
+  prefill,
+  today = new Date(),
+}: {
+  home: HomeData;
+  prefill?: CopyPrefill;
+  today?: Date;
+}): ReactElement {
+  const [drops, setDrops] = useState<Drops>(() => ({ files: keptFiles(prefill), leftOut: [] }));
+  // Kept Documents take the first keys.
+  const nextKey = useRef(prefill?.files.length ?? 0);
+  // null until the learner types: the name follows the suggestion until then. A Copy's suggestion comes with it.
+  const [typedName, setTypedName] = useState<string | null>(prefill?.suggestedName ?? null);
+  const [directions, setDirections] = useState(prefill?.directions ?? "");
+  const [model, setModel] = useState<Model>(prefill?.model ?? "claude-opus-5-5");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const nextKey = useRef(0);
 
   const { files, leftOut } = drops;
   const firstFile = files[0];
-  const name = typedName ?? (firstFile ? suggestSessionName(today, firstFile.file.name, home.takenNames) : "");
+  const name = typedName ?? (firstFile ? suggestSessionName(today, firstFile.name, home.takenNames) : "");
   const nameProblem = sessionNameProblem(name, home.takenNames);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
   const fileProblem = files.some((dropped) => dropped.problem !== null);
   const canStart = files.length > 0 && nameProblem === null && !checking && !fileProblem && !creating;
 
+  // A Copy's kept Documents are checked like dropped files as the form opens.
+  useEffect(() => {
+    let current = true;
+    const kept = keptFiles(prefill).flatMap(({ key, name, sha256 }) =>
+      sha256 !== null && needsConverting(name) ? [{ key, name, sha256 }] : [],
+    );
+    void checkFiles(kept).then((update) => current && setDrops(update));
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the Documents the form opened with
+  }, []);
+
   const addFiles = async (added: File[]): Promise<void> => {
-    const entries: DroppedFile[] = added.map((file) => ({
+    const entries = added.map((file) => ({
       key: nextKey.current++,
+      name: file.name,
       file,
       sha256: null,
       conversion: null,
@@ -47,28 +74,30 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
     setDrops((current) => ({ files: [...current.files, ...entries], leftOut: [] }));
     const hashes = await Promise.all(entries.map((entry) => sha256Of(entry.file).catch(() => null)));
     setDrops((current) => entries.reduce((next, entry, index) => withHash(next, entry.key, hashes[index]!), current));
-
-    // Only files that need converting can be in the cache already, or have a problem the server knows of.
-    const toCheck = entries.flatMap((entry, index) => {
-      const sha256 = hashes[index];
-      return sha256 !== null && sha256 !== undefined && entry.problem === null && needsConverting(entry.file)
-        ? [{ key: entry.key, name: entry.file.name, sha256 }]
-        : [];
-    });
-    if (toCheck.length === 0) return;
-    const checked = await checkDocuments(toCheck.map(({ name, sha256 }) => ({ name, sha256 }))).catch(() => null);
-    setDrops((current) => toCheck.reduce((next, { key }, index) => withCheck(next, key, checked?.[index]), current));
+    const update = await checkFiles(
+      entries.flatMap((entry, index) => {
+        const sha256 = hashes[index];
+        return sha256 !== null && sha256 !== undefined && entry.problem === null && needsConverting(entry.name)
+          ? [{ key: entry.key, name: entry.name, sha256 }]
+          : [];
+      }),
+    );
+    setDrops(update);
   };
 
   const start = async (): Promise<void> => {
     setCreating(true);
     setCreateError(null);
     const form = new FormData();
-    for (const dropped of files) form.append("files", dropped.file);
+    for (const dropped of files) {
+      if (dropped.file === null) form.append("keptFileNames", dropped.name);
+      else form.append("files", dropped.file);
+    }
     form.append("name", name);
     form.append("directions", directions);
     form.append("model", model);
     form.append("startWith", "grill");
+    if (prefill !== undefined) form.append("copiedFrom", prefill.copiedFrom);
     try {
       const view = await createSession(form);
       navigate(`/sessions/${encodeURIComponent(view.session.id)}`);
@@ -86,6 +115,12 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
         if (canStart) void start();
       }}
     >
+      {prefill !== undefined && (
+        <p className="copy-banner">
+          ⧉ Copying <strong>{prefill.copiedFrom}</strong>. The original session is untouched; change anything before
+          Start.
+        </p>
+      )}
       <DropZone onFiles={(added) => void addFiles(added)} />
       {leftOut.map((message, index) => (
         <p key={index} className="muted">
@@ -96,7 +131,7 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
         <ul className="dropped-files">
           {files.map((dropped) => (
             <li key={dropped.key}>
-              <span>📄 {dropped.file.name}</span>
+              <span>📄 {dropped.name}</span>
               {dropped.problem === null && conversionTag(dropped.conversion)}
               <button
                 type="button"
@@ -158,8 +193,28 @@ export function NewSessionForm({ home, today = new Date() }: { home: HomeData; t
   );
 }
 
-function needsConverting(file: File): boolean {
-  const type = documentTypeOf(file.name);
+// Asks the server about hashed files that need converting (only those can be in the cache already, or have a problem
+// the server knows of), and gives the change its answer makes to the form's files.
+async function checkFiles(toCheck: { key: number; name: string; sha256: string }[]): Promise<(drops: Drops) => Drops> {
+  if (toCheck.length === 0) return (drops) => drops;
+  const checked = await checkDocuments(toCheck.map(({ name, sha256 }) => ({ name, sha256 }))).catch(() => null);
+  return (drops) => toCheck.reduce((next, { key }, index) => withCheck(next, key, checked?.[index]), drops);
+}
+
+// A Copy's original Documents as the form opens with them, keyed 0, 1, 2…
+function keptFiles(prefill: CopyPrefill | undefined): DroppedFile[] {
+  return (prefill?.files ?? []).map(({ name, sha256 }, key) => ({
+    key,
+    name,
+    file: null,
+    sha256,
+    conversion: needsConverting(name) ? null : "none",
+    problem: null,
+  }));
+}
+
+function needsConverting(fileName: string): boolean {
+  const type = documentTypeOf(fileName);
   return type !== null && isConverted(type);
 }
 
@@ -204,14 +259,11 @@ function withHash(drops: Drops, key: number, sha256: string | null): Drops {
   if (same !== undefined) {
     return {
       files: drops.files.filter((f) => f.key !== key),
-      leftOut: [
-        ...drops.leftOut,
-        `${dropped.file.name} has the same content as ${same.file.name}, so it was left out.`,
-      ],
+      leftOut: [...drops.leftOut, `${dropped.name} has the same content as ${same.name}, so it was left out.`],
     };
   }
   // A file read as it is needs no check; one to convert waits for the server's.
-  const conversion = needsConverting(dropped.file) ? null : "none";
+  const conversion = needsConverting(dropped.name) ? null : "none";
   return { ...drops, files: drops.files.map((f) => (f.key === key ? { ...f, sha256, conversion } : f)) };
 }
 

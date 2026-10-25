@@ -1,7 +1,7 @@
 // The Grill home's lists: "▶ Continue" for each Session in progress, then Recent sessions and damaged folders.
 import type { ReactElement } from "react";
 import type { HomeData, SessionListItem } from "../../../shared/schemas";
-import { navigate, sessionPagePath } from "../router";
+import { copyPagePath, navigate, sessionPagePath } from "../router";
 
 export function HomeLists({ home }: { home: HomeData }): ReactElement {
   // Only Sessions with Grill among their Modes belong on the Grill home.
@@ -35,7 +35,10 @@ export function HomeLists({ home }: { home: HomeData }): ReactElement {
               </button>
               <span className="muted"> · {localDate(item.updatedAt)} · </span>
               <span className="tag">{stageChip(item)}</span>
-              <span className="muted"> · {progressText(item)}</span>
+              <span className="muted"> · {progressText(item)} · </span>
+              <button type="button" className="link-button" onClick={() => navigate(copyPagePath(item.id))}>
+                ⧉ copy
+              </button>
             </li>
           ))}
           {home.damagedFolders.map(({ folder, problem }) => (

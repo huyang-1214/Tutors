@@ -112,6 +112,21 @@ describe("the top bar", () => {
     expect(screen.getByText("Water cycle").title).toBe("🔒 Directions: Focus on rain.");
     expect(screen.queryByRole("button", { name: /End/ })).toBeNull();
   });
+
+  it("opens the Copy form for this Session, after the screen's buttons and before the model select", async () => {
+    render(
+      <SessionTopBar session={session} busy={null} subtitle="Round 1" send={heldSend().send}>
+        <button type="button">↺ Start over</button>
+      </SessionTopBar>,
+    );
+    const actions = [...document.querySelectorAll(".top-bar-actions > *")].map((element) => element.textContent);
+    expect(actions.slice(0, 3)).toEqual(["↺ Start over", "⧉ Copy as new session", "Opus 5.5Sonnet 5.5"]);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
+
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
+    history.replaceState(null, "", "/");
+  });
 });
 
 const renamedView: SessionView = { session, grill: null, busy: null, error: null };

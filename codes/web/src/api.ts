@@ -2,11 +2,13 @@
 import type { z } from "zod";
 import {
   apiErrorSchema,
+  copyPrefillSchema,
   documentChecksSchema,
   homeDataSchema,
   pickedFolderSchema,
   sessionsFoldersSchema,
   sessionViewSchema,
+  type CopyPrefill,
   type DocumentCheck,
   type DocumentCheckRequest,
   type DocumentView,
@@ -63,6 +65,11 @@ export async function checkDocuments(files: DocumentCheckRequest["files"]): Prom
     body: JSON.stringify({ files } satisfies DocumentCheckRequest),
   });
   return checked.files;
+}
+
+// What the new-Session form is filled with to copy this Session.
+export function fetchCopyPrefill(sessionId: string): Promise<CopyPrefill> {
+  return request(`${sessionPath(sessionId)}/copy-prefill`, copyPrefillSchema);
 }
 
 export function fetchSessionView(sessionId: string): Promise<SessionView> {

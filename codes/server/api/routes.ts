@@ -1,17 +1,19 @@
 // The HTTP API: thin. Parses requests with zod, calls a module, maps errors to status codes.
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import {
   documentCheckRequestSchema,
   documentViewSchema,
   newSessionFieldsSchema,
   sessionCommandSchema,
+  type CopyPrefill,
   type DocumentChecks,
   type HomeData,
   type SessionEvent,
   type SessionsFolders,
 } from "../../shared/schemas";
+import { suggestCopyName } from "../../shared/sessionName";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -55,6 +57,10 @@ export function createRoutes(
     const form = await c.req.raw.formData();
     const fields = newSessionFieldsSchema.parse(Object.fromEntries(form));
     const files = form.getAll("files").filter((value) => value instanceof File);
+    const keptFileNames = z.array(z.string()).parse(form.getAll("keptFileNames"));
+    if (fields.copiedFrom === undefined && keptFileNames.length > 0) {
+      throw new DocumentError("Kept documents need the Session they were copied from.");
+    }
     const session = await store.create({
       name: fields.name,
       directions: fields.directions,
@@ -63,6 +69,7 @@ export function createRoutes(
       documents: await Promise.all(
         files.map(async (file) => ({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })),
       ),
+      ...(fields.copiedFrom === undefined ? {} : { copy: { from: fields.copiedFrom, keptFileNames } }),
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
     // Learn's start arrives with the Learn spec.
@@ -71,6 +78,18 @@ export function createRoutes(
   });
 
   api.get("/api/sessions/:id", async (c) => c.json(await service.view(c.req.param("id"))));
+
+  // The new-Session form's prefill for a Copy of this Session.
+  api.get("/api/sessions/:id/copy-prefill", async (c) => {
+    const session = await store.read(c.req.param("id"));
+    return c.json({
+      copiedFrom: session.id,
+      suggestedName: suggestCopyName(session.title, await store.existingFolderNames()),
+      directions: session.directions,
+      model: session.model,
+      files: session.files.map(({ name, sha256 }) => ({ name, sha256 })),
+    } satisfies CopyPrefill);
+  });
 
   api.post("/api/sessions/:id/commands", async (c) => {
     // A body that isn't JSON is as invalid as an unknown command.

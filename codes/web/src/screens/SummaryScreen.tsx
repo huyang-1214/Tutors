@@ -17,7 +17,7 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
 import { StartOverButton } from "../components/StartOverDialog";
-import { navigate } from "../router";
+import { copyPagePath, navigate } from "../router";
 
 // Grill's Summary: "🎉 Finished" once Grill has finished, else the Summary so far, with a way back to the Questions.
 // While Claude writes a new Summary the old one is hidden.
@@ -49,6 +49,9 @@ export function SummaryScreen({
             <>
               <button type="button" className="primary-button" onClick={() => navigate("/")}>
                 ＋ New session
+              </button>
+              <button type="button" className="link-button" onClick={() => navigate(copyPagePath(view.session.id))}>
+                ⧉ Copy as new session
               </button>
               <button type="button" className="link-button" onClick={() => navigate("/")}>
                 ← Back to Grill home
