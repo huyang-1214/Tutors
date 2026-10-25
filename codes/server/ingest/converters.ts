@@ -102,6 +102,7 @@ function paragraphsOf(nodes: XmlNode[]): string[] {
   return paragraphs;
 }
 
+// One paragraph's text: its runs' text joined as it is, a line break as "\n", nested elements read through.
 function paragraphText(nodes: XmlNode[]): string {
   return nodes
     .map((node) => {
@@ -121,20 +122,24 @@ function elementsNamed(nodes: XmlNode[], tag: string): XmlNode[] {
   return nodes.flatMap((node) => (tagOf(node) === tag ? [node] : elementsNamed(childrenOf(node), tag)));
 }
 
+// An element's tag, such as "a:p", or undefined for a text node.
 function tagOf(node: XmlNode): string | undefined {
   return Object.keys(node).find((key) => key !== ":@");
 }
 
+// An element's child nodes, in document order; none for a text node.
 function childrenOf(node: XmlNode): XmlNode[] {
   const tag = tagOf(node);
   const children = tag === undefined ? undefined : node[tag];
   return Array.isArray(children) ? (children as XmlNode[]) : [];
 }
 
+// An element's attributes by their full name, such as "r:id".
 function attributesOf(node: XmlNode): Record<string, string | undefined> {
   return (node[":@"] ?? {}) as Record<string, string | undefined>;
 }
 
+// A spreadsheet's sheet, or a CSV file as one sheet: its name and its rows of cell texts.
 type Sheet = { name: string; rows: string[][] };
 
 // Every sheet's rows of cell texts, in workbook order.
@@ -216,6 +221,7 @@ function sheetsText(sheets: Sheet[]): string {
   return sections.length === 0 ? "" : `${sections.join("\n\n")}\n`;
 }
 
+// A row without its blank cells at the end, so a sheet's table is only as wide as its text.
 function withoutTrailingBlanks(cells: string[]): string[] {
   let end = cells.length;
   while (end > 0 && cells[end - 1]!.trim() === "") end--;
@@ -240,6 +246,7 @@ function decodeText(bytes: Uint8Array): string {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
+// The extracted text ends with a line break, like every text file the app writes.
 function withFinalNewline(text: string): string {
   return text.endsWith("\n") ? text : `${text}\n`;
 }
