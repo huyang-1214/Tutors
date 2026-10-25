@@ -1,13 +1,14 @@
 // The Sessions folders list: the folders saved in the settings file, the open one, the checks on adding, selecting
 // and removing one, and the folder fixed by the environment.
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { SessionsFolderChange, SessionsFolders } from "../../shared/schemas";
 import { SessionsFolderError } from "../errors";
+import { errnoCode, isFullPath, lookUpFolder, writeJsonAtomically } from "../files";
+import { encodedCommand, PowerShellError, runPowerShell } from "../powerShell";
 
 // settings.json: other keys are kept as they are, so a newer app's settings survive this one saving.
 const settingsSchema = z.looseObject({
@@ -47,7 +48,7 @@ function readSettings(settingsFile: string): Settings {
   try {
     text = readFileSync(settingsFile, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if (errnoCode(error) === "ENOENT") return {};
     throw error;
   }
   let json: unknown;
@@ -127,8 +128,7 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
       }
       case "select": {
         const folder = listedFolder(change.folder, " Add it first.");
-        const found = await stat(folder).catch(() => null);
-        if (found === null || !found.isDirectory()) {
+        if ((await lookUpFolder(folder))?.found !== "folder") {
           throw new SessionsFolderError(`${folder} no longer exists. Remove it from the list, or add it again.`);
         }
         return { folders: state.folders, currentFolder: folder };
@@ -189,14 +189,13 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
 
 // The full path of a folder fit to hold Sessions, created if it isn't there yet, or a SessionsFolderError.
 async function usableNewFolder(typed: string): Promise<string> {
-  const trimmed = typed.trim();
-  if (!isFullPath(trimmed)) throw new SessionsFolderError("Give the folder's full path, e.g. D:\\Study\\Sessions");
-  const folder = resolve(trimmed);
+  const looked = await lookUpFolder(typed);
+  if (looked === null) throw new SessionsFolderError("Give the folder's full path, e.g. D:\\Study\\Sessions");
+  const folder = looked.path;
   if (existsSync(join(folder, "session.json"))) {
     throw new SessionsFolderError("That is one Session's own folder. Add the folder that holds your Sessions.");
   }
-  const found = await stat(folder).catch(() => null);
-  if (found !== null && !found.isDirectory()) throw new SessionsFolderError(`${folder} is a file, not a folder.`);
+  if (looked.found === "file") throw new SessionsFolderError(`${folder} is a file, not a folder.`);
   try {
     await mkdir(folder, { recursive: true });
   } catch (error) {
@@ -217,13 +216,7 @@ async function usableNewFolder(typed: string): Promise<string> {
 }
 
 function errorCode(error: unknown): string {
-  return (error as NodeJS.ErrnoException).code ?? "unknown error";
-}
-
-// A drive path such as D:\Study, a network path such as \\server\share, or, off Windows, a path from the root.
-export function isFullPath(path: string): boolean {
-  if (process.platform !== "win32") return isAbsolute(path);
-  return /^[a-zA-Z]:[\\/]/.test(path) || /^[\\/]{2}[^\\/]/.test(path);
+  return errnoCode(error) ?? "unknown error";
 }
 
 // The Windows folder picker, behind a seam: tests never open a real dialog.
@@ -264,41 +257,22 @@ const pickerScript = [
 // The real picker: a FolderBrowserDialog from PowerShell in a single-threaded apartment, given ten minutes.
 export function createWindowsFolderPicker(): FolderPicker {
   return {
-    pickFolder: () =>
-      new Promise((resolvePick, reject) => {
-        execFile(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-STA",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-EncodedCommand",
-            Buffer.from(pickerScript, "utf16le").toString("base64"),
-          ],
-          { encoding: "utf8", timeout: 10 * 60 * 1000, windowsHide: true },
-          (error, stdout) => {
-            // Left open past the timeout counts as cancelled.
-            if (error !== null && !error.killed) {
-              reject(new SessionsFolderError("The folder picker couldn't open. Type the folder's full path instead."));
-              return;
-            }
-            const folder = error === null ? stdout.trim() : "";
-            resolvePick(folder === "" ? null : folder);
-          },
-        );
-      }),
+    async pickFolder() {
+      let output: string;
+      try {
+        output = await runPowerShell(encodedCommand(pickerScript), { timeoutMs: 10 * 60 * 1000, sta: true });
+      } catch (error) {
+        // Left open past the timeout counts as cancelled.
+        if (error instanceof PowerShellError && error.timedOut) return null;
+        throw new SessionsFolderError("The folder picker couldn't open. Type the folder's full path instead.");
+      }
+      const folder = output.trim();
+      return folder === "" ? null : folder;
+    },
   };
 }
 
 // Writes the settings file whole, through a temp file, so a crash never leaves half a file.
-export async function saveSettings(settingsFile: string, settings: Settings): Promise<void> {
-  const temp = `${settingsFile}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temp, `${JSON.stringify(settings, null, 2)}\n`);
-    await rename(temp, settingsFile);
-  } finally {
-    await rm(temp, { force: true });
-  }
+export function saveSettings(settingsFile: string, settings: Settings): Promise<void> {
+  return writeJsonAtomically(settingsFile, settings);
 }

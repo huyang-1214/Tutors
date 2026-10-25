@@ -2,10 +2,11 @@
 // export of a Word or PowerPoint Document, so the same content is converted once whatever its name and whichever
 // Session drops it. Ingest is its only user.
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { documentTypeSchema, type DocumentType } from "../../shared/schemas";
+import { renameWithRetries } from "../files";
 import { isOfficeDocumentType } from "./officePdfExporter";
 
 // What an entry holds: the text, and the PDF export for Word and PowerPoint (null for every other type).
@@ -63,7 +64,8 @@ export function createConversionCache(cacheDir: string, converterVersion: number
   return {
     read,
 
-    // Built in a temp folder, then renamed into place, so a reader never sees half an entry.
+    // Built in a temp folder, then renamed into place (retried as every save is), so a reader never sees half an
+    // entry.
     async store(sha256, type, text, exportPdf) {
       const folder = entryFolder(sha256);
       const temp = `${folder}.${randomUUID()}.tmp`;
@@ -85,13 +87,13 @@ export function createConversionCache(cacheDir: string, converterVersion: number
           return existing !== null && (existing.type !== type || (await read(sha256, type)) !== null);
         };
         try {
-          await rename(temp, folder);
+          await renameWithRetries(temp, folder);
         } catch (error) {
           if (await keptByOthers()) return built;
           // An unfinished entry left by a crash, or one missing its PDF export, is in the way: replace it.
           await rm(folder, { recursive: true, force: true });
           try {
-            await rename(temp, folder);
+            await renameWithRetries(temp, folder);
           } catch {
             if (!(await keptByOthers())) throw error;
           }

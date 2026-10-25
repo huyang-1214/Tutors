@@ -154,7 +154,9 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
       if (!signal.aborted) {
         // A command the Session doesn't allow changed nothing: the client is told at once, and the view stays as it was.
         if (error instanceof RuleError) state.error = previousError;
-        if (error instanceof SessionNotFoundError || error instanceof RuleError || keepsShownError(command)) throw error;
+        // These are answered to the request; a shared command's failure leaves the shown error as it was.
+        const answered = error instanceof SessionNotFoundError || error instanceof RuleError;
+        if (answered || keepsShownError(command)) throw error;
         console.error(error);
         state.error = {
           command: error instanceof RetryWithCommandError ? error.command : command,

@@ -1,10 +1,10 @@
 // The OfficePdfExporter seam: Word and PowerPoint Documents are also exported to PDF through the installed Office.
 // The real adapter runs `scripts/export-pdf.ps1` in PowerShell; the fake writes a stub PDF and counts calls.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { DocumentType } from "../../shared/schemas";
+import { runPowerShell } from "../powerShell";
 
 export type OfficeDocumentType = "docx" | "pptx";
 
@@ -29,16 +29,9 @@ export function createPowerShellOfficePdfExporter(scriptPath: string): OfficePdf
   const availability = new Map<OfficeDocumentType, Promise<boolean>>();
 
   const runScript = (args: string[]): Promise<string> =>
-    new Promise((resolveRun, reject) => {
-      execFile(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath, ...args],
-        { windowsHide: true, timeout: exportTimeoutMs },
-        (error, stdout, stderr) => {
-          if (error === null) resolveRun(stdout);
-          else reject(new Error(`export-pdf.ps1 failed: ${stderr.trim() || error.message}`, { cause: error }));
-        },
-      );
+    runPowerShell(["-File", scriptPath, ...args], { timeoutMs: exportTimeoutMs }).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`export-pdf.ps1 failed: ${message}`, { cause: error });
     });
 
   // True when the script finds the application's COM class; a script that can't run counts as missing.

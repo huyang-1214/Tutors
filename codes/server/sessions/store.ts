@@ -1,8 +1,7 @@
 // SessionStore: the only module touching Session folders. Every record read or written is checked against the
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
-import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { isConverted } from "../../shared/fileTypes";
 import type { z } from "zod";
 import {
@@ -27,8 +26,16 @@ import {
   SessionNameError,
   SessionNotFoundError,
 } from "../errors";
+import {
+  errnoCode,
+  isInside,
+  lookUpFolder,
+  orNullIfMissing,
+  removeWithRetries,
+  writeJsonAtomically,
+  writeTextAtomically,
+} from "../files";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
-import { isFullPath } from "../settings/sessionsFolders";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -99,13 +106,8 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   };
 
   const existingFolderNames = async (): Promise<string[]> => {
-    try {
-      const entries = await readdir(sessionsFolder, { withFileTypes: true });
-      return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
-    }
+    const entries = (await orNullIfMissing(readdir(sessionsFolder, { withFileTypes: true }))) ?? [];
+    return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   };
 
   const read = async (sessionId: string): Promise<Session> => {
@@ -126,14 +128,8 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
 
   const readGrill = async (sessionId: string): Promise<GrillProgress | null> => {
     await read(sessionId);
-    let text: string;
-    try {
-      text = await readFile(join(sessionFolder(sessionId), grillFile), "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-    return parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
+    const text = await readIfThere(join(sessionFolder(sessionId), grillFile));
+    return text === null ? null : parseRecord(grillProgressSchema, text, `The Grill progress of “${sessionId}”`);
   };
 
   // The record and the glossary file rendered from it, written together on every save.
@@ -158,8 +154,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         const document = original.files.find(({ name }) => name === fileName);
         if (document === undefined) throw new DocumentError(`${fileName} isn't a document of “${original.title}”.`);
         const path = resolve(folder, document.path);
-        // The record is data on disk too: a path in it must still land inside the original's folder.
-        if (!path.startsWith(folder + sep)) throw new DocumentError(`${fileName} can't be copied.`);
+        if (!isInside(folder, path)) throw new DocumentError(`${fileName} can't be copied.`);
         return { fileName: document.name, bytes: new Uint8Array(await readFile(path)) };
       }),
     );
@@ -194,12 +189,11 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   // name, which becomes its id. Claude's transcripts are kept by folder path, so each Mode's stored conversation id
   // is dropped and its next call starts a fresh conversation. Returns the new id.
   const copyIn = async (externalFolder: string): Promise<string> => {
-    const typed = externalFolder.trim();
-    if (!isFullPath(typed))
+    const looked = await lookUpFolder(externalFolder);
+    if (looked === null)
       throw new InvalidFolderError("Give the folder's full path, e.g. D:\\backup\\Media granularity");
-    const source = resolve(typed);
-    const found = await stat(source).catch(() => null);
-    if (found === null || !found.isDirectory()) throw new InvalidFolderError(`There's no folder at “${source}”.`);
+    const source = looked.path;
+    if (looked.found !== "folder") throw new InvalidFolderError(`There's no folder at “${source}”.`);
     const name = basename(source);
     const formatProblem = sessionNameFormatProblem(name);
     if (formatProblem !== null) {
@@ -220,7 +214,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       await mkdir(folder);
     } catch (error) {
       // Another request took the name since the check above.
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errnoCode(error) !== "EEXIST") throw error;
       throw new SessionNameError(sessionNameProblem(name, await existingFolderNames()) ?? "That name is taken.");
     }
     try {
@@ -279,10 +273,8 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       }
       // Found before the folder goes, while its path is still the Session's.
       const transcripts = await transcriptsFolder(claudeConfigDir, folder);
-      // Retried for a moment: the Claude process of a call just cancelled may still hold a file open.
-      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      if (transcripts !== null)
-        await rm(transcripts, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await removeWithRetries(folder);
+      if (transcripts !== null) await removeWithRetries(transcripts);
     },
 
     async copyPrefill(sessionId) {
@@ -335,8 +327,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       if (document === undefined || relativePath === undefined) throw new DocumentNotFoundError();
       const folder = sessionFolder(sessionId);
       const path = resolve(folder, relativePath);
-      // The record is data on disk too: a path in it must still land inside the Session folder.
-      if (!path.startsWith(folder + sep)) throw new DocumentNotFoundError();
+      if (!isInside(folder, path)) throw new DocumentNotFoundError();
       const bytes = await readFile(path);
       // The pdf view is always a PDF: the copy itself, or a Word or PowerPoint Document's PDF export.
       if (view === "pdf" || (view === "original" && document.type === "pdf")) {
@@ -354,8 +345,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       const folder = await transcriptsFolder(claudeConfigDir, sessionFolder(sessionId));
       if (folder === null) return;
       for (const path of [join(folder, `${sdkSessionId}.jsonl`), join(folder, sdkSessionId)]) {
-        // Retried for a moment: the Claude process of a call just cancelled may still hold the file open.
-        await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        await removeWithRetries(path);
       }
     },
 
@@ -389,7 +379,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
         await mkdir(folder);
       } catch (error) {
         // Another request took the name since the check above: check again to name the folder now in the way.
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (errnoCode(error) !== "EEXIST") throw error;
         throw new SessionNameError(
           sessionNameProblem(input.name, await existingFolderNames()) ?? "That name is taken.",
         );
@@ -423,13 +413,7 @@ function viewPath(document: SessionDocument, view: DocumentView): string | undef
 async function transcriptsFolder(claudeConfigDir: string, workingDirectory: string): Promise<string | null> {
   const projects = join(claudeConfigDir, "projects");
   const name = workingDirectory.replace(/[^a-zA-Z0-9]/g, "-").toLowerCase();
-  let entries: string[];
-  try {
-    entries = await readdir(projects);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
+  const entries = (await orNullIfMissing(readdir(projects))) ?? [];
   const found = entries.find((entry) => entry.toLowerCase() === name);
   return found === undefined ? null : join(projects, found);
 }
@@ -444,7 +428,7 @@ async function readRecords(
     recordText = await readIfThere(join(folder, recordFile));
     grillText = await readIfThere(join(folder, grillFile));
   } catch (error) {
-    return { problem: `its files can't be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).` };
+    return { problem: `its files can't be read (${errnoCode(error) ?? "unknown error"}).` };
   }
   if (recordText === null) return { problem: `${recordFile} is missing.` };
   const record = listedRecord(sessionSchema, recordText, recordFile);
@@ -461,7 +445,7 @@ async function missingDocumentFile(folder: string, session: Session): Promise<st
   );
   for (const path of paths) {
     const resolved = resolve(folder, path);
-    if (!resolved.startsWith(folder + sep)) return path;
+    if (!isInside(folder, resolved)) return path;
     const found = await stat(resolved).catch(() => null);
     if (found === null || !found.isFile()) return path;
   }
@@ -499,40 +483,6 @@ function listedRecord<T>(schema: z.ZodType<T>, text: string, file: string): { da
 }
 
 // A record file's text, or null when the file isn't there.
-async function readIfThere(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-function writeJsonAtomically(path: string, value: unknown): Promise<void> {
-  return writeTextAtomically(path, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-async function writeTextAtomically(path: string, text: string): Promise<void> {
-  const temp = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temp, text);
-    await renameOverReaders(temp, path);
-  } finally {
-    await rm(temp, { force: true });
-  }
-}
-
-// Windows refuses to replace a file another handle has open, such as a view being read while a command writes:
-// the rename is tried again for a moment before it fails.
-async function renameOverReaders(from: string, to: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await rename(from, to);
-      return;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (!(code === "EPERM" || code === "EACCES" || code === "EBUSY") || attempt === 10) throw error;
-      await new Promise((resolve) => setTimeout(resolve, attempt * 10));
-    }
-  }
+function readIfThere(path: string): Promise<string | null> {
+  return orNullIfMissing(readFile(path, "utf8"));
 }
