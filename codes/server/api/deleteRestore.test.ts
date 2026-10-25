@@ -9,6 +9,7 @@ import {
   readEvents,
   readView,
   sendCommand,
+  setLanguage,
   writeTranscripts,
   type TestApp,
 } from "./testApp";
@@ -248,6 +249,26 @@ describe("restoring a Session from another folder", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: error.replace("<root>", root) });
+    expect(readdirSync(harness.folders.sessionsFolder)).toEqual(["Water cycle"]);
+  });
+
+  it.each<[string, string, string]>([
+    ["whose name is taken", "water CYCLE", "这个文件夹里已经有名为“Water cycle”的会话了。"],
+    [
+      "whose name can't be a Session's",
+      "Water+cycle",
+      "文件夹名“Water+cycle”不能用作会话名称。只能使用字母、汉字、数字、空格以及 - _ . · ( )",
+    ],
+  ])("refuses a folder %s in Chinese with 中文", async (_, backupName, error) => {
+    harness = await createTestApp();
+    await midRound(harness);
+    const backup = backUp(harness, "Water cycle", backupName);
+    await setLanguage(harness, "zh");
+
+    const response = await restore(harness, { externalFolder: backup });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error });
     expect(readdirSync(harness.folders.sessionsFolder)).toEqual(["Water cycle"]);
   });
 });

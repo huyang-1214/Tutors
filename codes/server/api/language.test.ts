@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { Language, Mode } from "../../shared/schemas";
+import type { Mode } from "../../shared/schemas";
 import { grillInstructions, learnInstructions } from "../claude/instructions";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, gatedReply, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -16,14 +16,6 @@ const languageInstruction =
 const modeInstructions: Record<Mode, string> = { grill: grillInstructions, learn: learnInstructions };
 
 const water = { name: "water.pdf", content: "%PDF-1.4 water" };
-
-function setLanguage(app: TestApp, language: Language): Promise<Response> {
-  return app.request("/api/settings", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ language }),
-  });
-}
 
 async function send(app: TestApp, id: string, command: unknown): Promise<void> {
   expect((await sendCommand(app, id, command)).status).toBe(200);

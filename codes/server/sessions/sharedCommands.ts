@@ -4,16 +4,19 @@ import {
   maxNoteLength,
   type GlossaryTerm,
   type KeyIdea,
+  type Language,
   type Note,
   type Session,
   type SharedCommand,
 } from "../../shared/schemas";
 import { maxSessionNameLength } from "../../shared/sessionName";
+import { stringsFor } from "../../shared/strings";
 import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
 
-export function createSharedCommands(store: SessionStore): CommandHandler<SharedCommand> {
+// `language` is read when a rename is refused: the title shares the Session name rules' messages.
+export function createSharedCommands(store: SessionStore, language: () => Language): CommandHandler<SharedCommand> {
   return async (sessionId, command) => {
     switch (command.type) {
       case "updateBriefing": {
@@ -102,10 +105,9 @@ export function createSharedCommands(store: SessionStore): CommandHandler<Shared
       case "renameSession": {
         const session = await store.read(sessionId);
         const title = command.title.trim();
-        if (title === "") throw new SessionRuleError("Give the Session a name.");
-        if (title.length > maxSessionNameLength) {
-          throw new SessionRuleError(`Keep the name to ${maxSessionNameLength} characters or fewer.`);
-        }
+        const nameRules = stringsFor(language()).home.nameRules;
+        if (title === "") throw new SessionRuleError(nameRules.empty);
+        if (title.length > maxSessionNameLength) throw new SessionRuleError(nameRules.tooLong(maxSessionNameLength));
         await store.write({ ...session, title });
         return;
       }

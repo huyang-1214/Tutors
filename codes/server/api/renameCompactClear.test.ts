@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, gatedReply, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -64,6 +64,20 @@ describe("renaming a Session", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error });
     expect(await readView(harness, id)).toEqual(before);
+  });
+
+  it.each([
+    ["a blank title", "   ", "给会话起个名字。"],
+    ["a title over 60 characters", "x".repeat(61), "名字不能超过 60 个字符。"],
+  ])("refuses %s in Chinese with 中文", async (_, title, error) => {
+    harness = await createTestApp();
+    const id = await atBriefing(harness);
+    await setLanguage(harness, "zh");
+
+    const response = await sendCommand(harness, id, { type: "renameSession", title });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error });
   });
 
   it("allows characters a folder name can't hold, since only the title changes", async () => {

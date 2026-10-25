@@ -103,7 +103,7 @@ Switching back to English undoes all of this for what is written from then on.
 ### Chinese text in the app's own checks
 
 - **Word counts** become a shared counter: each Han character counts as one word, and each run of other non-space characters counts as one. The Quiz's equal-choice-length soft check and the Lesson word-count soft checks use it, so they work for Chinese and are unchanged for English.
-- **Glossary matching** (shared markup used in the app and on saved pages): a term that contains Han characters matches anywhere in the text, with no letter-boundary lookarounds (Chinese has no spaces between words); Latin terms keep today's boundaries. Longer terms still win over shorter ones they contain.
+- **Glossary matching** (shared markup used in the app and on saved pages): a term that contains Han characters matches anywhere in the text, with no letter-boundary lookarounds (Chinese has no spaces between words); Latin terms keep today's boundaries, except that a Han character next to them counts as a boundary, so an English term written against Chinese ("细胞里的DNA很长") is still marked (decided in ticket 03). Longer terms still win over shorter ones they contain.
 - **Quote finding** in the source viewer: besides whitespace in the quote matching any whitespace, optional whitespace is allowed between two adjacent Han characters, so a line break inside a Chinese quote in the extracted text still matches.
 - **Fonts**: the app's sans-serif stack gains Chinese fallbacks (Microsoft YaHei, PingFang SC, Noto Sans SC) and the saved pages' serif stack gains Chinese serif fallbacks (Noto Serif SC, Source Han Serif SC, SimSun). The web document's `lang` and the saved pages' `lang` are `zh-CN` in Chinese and `en` in English.
 

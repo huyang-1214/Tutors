@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, type DroppedFile, type TestApp } from "./testApp";
+import { createTestApp, postSession, setLanguage, type DroppedFile, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -91,6 +91,18 @@ describe("creating a Session", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "A Session called “Water cycle” already exists in this folder." });
     expect(readdirSync(join(harness.folders.sessionsFolder, "Water cycle", "docs"))).toEqual(["notes.txt"]);
+  });
+
+  it("gives the name's problem in Chinese with 中文", async () => {
+    harness = await createTestApp();
+    await postSession(harness, { name: "Water cycle", files: [notes] });
+    await setLanguage(harness, "zh");
+
+    const taken = await postSession(harness, { name: "WATER CYCLE", files: [notes] });
+    const reserved = await postSession(harness, { name: "con", files: [notes] });
+
+    expect(await taken.json()).toEqual({ error: "这个文件夹里已经有名为“Water cycle”的会话了。" });
+    expect(await reserved.json()).toEqual({ error: "“con”是 Windows 的保留名称，请换一个名字。" });
   });
 
   it("keeps only safe base names for the Document copies, numbering clashes", async () => {

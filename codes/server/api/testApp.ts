@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Mode } from "../../shared/schemas";
+import type { Language, Mode } from "../../shared/schemas";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
@@ -139,6 +139,15 @@ export function sendCommand(app: TestApp, sessionId: string, command: unknown): 
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(command),
+  });
+}
+
+// Saves the Language Setting as the Settings page does.
+export function setLanguage(app: TestApp, language: Language): Promise<Response> {
+  return app.request("/api/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ language }),
   });
 }
 

@@ -16,6 +16,11 @@ const en = {
     characters: "Use only letters, digits, spaces and - _ . · ( )",
     reserved: (name: string): string => `“${name}” is reserved by Windows. Choose another name.`,
     taken: (name: string): string => `A Session called “${name}” already exists in this folder.`,
+    // Another request took the name between the server's check and its write.
+    takenJustNow: "That name is taken.",
+    // A folder copied in by ↺ Restore keeps its own name, so that name must pass the rules.
+    folderName: (name: string, problem: string): string =>
+      `The folder name “${name}” can't be a Session's name. ${problem}`,
   },
   // Delete and Restore say this when no answer came.
   unreachable: "Couldn't reach the server.",
@@ -144,6 +149,8 @@ const zh: HomeStrings = {
     characters: "只能使用字母、汉字、数字、空格以及 - _ . · ( )",
     reserved: (name) => `“${name}”是 Windows 的保留名称，请换一个名字。`,
     taken: (name) => `这个文件夹里已经有名为“${name}”的会话了。`,
+    takenJustNow: "这个名字已被占用。",
+    folderName: (name, problem) => `文件夹名“${name}”不能用作会话名称。${problem}`,
   },
   unreachable: "连接不上服务器。",
 

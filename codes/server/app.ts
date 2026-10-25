@@ -101,7 +101,7 @@ function openSessionsFolder(
   language: () => Language,
 ): OpenSessionsFolder {
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language);
-  const shared = createSharedCommands(store);
+  const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
   const service = createSessionService(store, (sessionId, command, context) => {

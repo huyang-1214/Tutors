@@ -24,6 +24,8 @@ import {
   type SessionListItem,
 } from "../../shared/schemas";
 import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from "../../shared/sessionName";
+import { stringsFor } from "../../shared/strings";
+import type { NameRuleStrings } from "../../shared/strings/home";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -122,16 +124,20 @@ const learnFile = join(learnFolder, "learn.json");
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
-// saved pages are rendered, so their fixed text follows the Language from the next write on.
+// saved pages are rendered, so their fixed text follows the Language from the next write on, and whenever a Session
+// name is checked, for the name rules' messages.
 export function createSessionStore(
   sessionsFolder: string,
   claudeConfigDir: string,
   ingest: Ingest,
   language: () => Language,
 ): SessionStore {
+  // The Session name rules' messages in the current Language, read when a name is checked.
+  const nameRules = (): NameRuleStrings => stringsFor(language()).home.nameRules;
+
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
   const sessionFolder = (sessionId: string): string => {
-    if (sessionNameFormatProblem(sessionId) !== null) throw new SessionNotFoundError();
+    if (sessionNameFormatProblem(sessionId, nameRules()) !== null) throw new SessionNotFoundError();
     return resolve(sessionsFolder, sessionId);
   };
 
@@ -216,7 +222,8 @@ export function createSessionStore(
 
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
   const listFolder = async (folder: string): Promise<SessionListItem | { problem: string }> => {
-    if (sessionNameFormatProblem(folder) !== null) return { problem: "the folder name can't be a Session's name." };
+    if (sessionNameFormatProblem(folder, nameRules()) !== null)
+      return { problem: "the folder name can't be a Session's name." };
     const records = await readRecords(sessionFolder(folder));
     if ("problem" in records) return records;
     const { session, grill, learn } = records;
@@ -251,11 +258,10 @@ export function createSessionStore(
     const source = looked.path;
     if (looked.found !== "folder") throw new InvalidFolderError(`There's no folder at “${source}”.`);
     const name = basename(source);
-    const formatProblem = sessionNameFormatProblem(name);
-    if (formatProblem !== null) {
-      throw new SessionNameError(`The folder name “${name}” can't be a Session's name. ${formatProblem}`);
-    }
-    const nameProblem = sessionNameProblem(name, await existingFolderNames());
+    const rules = nameRules();
+    const formatProblem = sessionNameFormatProblem(name, rules);
+    if (formatProblem !== null) throw new SessionNameError(rules.folderName(name, formatProblem));
+    const nameProblem = sessionNameProblem(name, await existingFolderNames(), rules);
     if (nameProblem !== null) throw new SessionNameError(nameProblem);
     const unrestorable = (problem: string): InvalidFolderError =>
       new InvalidFolderError(`That folder isn't a Session that can be restored: ${problem}`);
@@ -271,7 +277,7 @@ export function createSessionStore(
     } catch (error) {
       // Another request took the name since the check above.
       if (errnoCode(error) !== "EEXIST") throw error;
-      throw new SessionNameError(sessionNameProblem(name, await existingFolderNames()) ?? "That name is taken.");
+      throw new SessionNameError(sessionNameProblem(name, await existingFolderNames(), rules) ?? rules.takenJustNow);
     }
     try {
       await cp(source, folder, { recursive: true });
@@ -461,7 +467,8 @@ export function createSessionStore(
       if (input.copiedFrom === undefined && input.keptFileNames.length > 0) {
         throw new DocumentError("Kept documents need the Session they were copied from.");
       }
-      const nameProblem = sessionNameProblem(input.name, await existingFolderNames());
+      const rules = nameRules();
+      const nameProblem = sessionNameProblem(input.name, await existingFolderNames(), rules);
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
       const folder = sessionFolder(input.name);
       const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
@@ -488,7 +495,7 @@ export function createSessionStore(
         // Another request took the name since the check above: check again to name the folder now in the way.
         if (errnoCode(error) !== "EEXIST") throw error;
         throw new SessionNameError(
-          sessionNameProblem(input.name, await existingFolderNames()) ?? "That name is taken.",
+          sessionNameProblem(input.name, await existingFolderNames(), rules) ?? rules.takenJustNow,
         );
       }
       try {
