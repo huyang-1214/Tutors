@@ -1,7 +1,16 @@
 // Learn's command handlers. Each reads the records, checks what Learn allows, says what Claude is doing, calls the
 // Learn Tutor and saves the result.
 import { planReviewLessons } from "../../shared/lessonProgress";
-import type { KeyIdea, LearnCommand, LearnProgress, LearnSimplifyTarget, Lesson, Session } from "../../shared/schemas";
+import type {
+  KeyIdea,
+  Language,
+  LearnCommand,
+  LearnProgress,
+  LearnSimplifyTarget,
+  Lesson,
+  Session,
+} from "../../shared/schemas";
+import { stringsFor } from "../../shared/strings";
 import type { LearnTutor } from "../claude/learnTutor";
 import { LearnRuleError, RetryWithCommandError } from "../errors";
 import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
@@ -16,7 +25,13 @@ import {
   reviewGroupToWrite,
 } from "./rules";
 
-export function createLearnCommands(store: SessionStore, tutor: LearnTutor): CommandHandler<LearnCommand> {
+// `language` is read when each busy message is shown.
+export function createLearnCommands(
+  store: SessionStore,
+  tutor: LearnTutor,
+  language: () => Language,
+): CommandHandler<LearnCommand> {
+  const busy = () => stringsFor(language()).server.busy;
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
   async function writeIdeaLesson(
     sessionId: string,
@@ -25,7 +40,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
     idea: KeyIdea,
     context: CommandContext,
   ): Promise<void> {
-    context.setBusy("Writing your lesson…");
+    context.setBusy(busy().writingLesson);
     const written = await tutor.writeLesson({
       session,
       sessionFolder: store.sessionFolder(sessionId),
@@ -54,7 +69,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           await store.writeLearn(sessionId, atBriefing);
           return;
         }
-        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context);
+        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context, language);
         await store.writeLearn(sessionId, { ...atBriefing, sdkSessionId });
         return;
       }
@@ -66,7 +81,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         const session = await store.read(sessionId);
         // Checked before any call, so an idea the rules refuse never costs one.
         ideaToTeach(learn, session.ideas, null, command.ideaId);
-        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn.sdkSessionId, context);
+        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn.sdkSessionId, context, language);
         const progress = { ...learn, sdkSessionId: looked.sdkSessionId };
         // Learn stays at the Briefing so the learner can keep or remove what wasn't found.
         if (!looked.allFound) {
@@ -104,7 +119,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         if (learn.stage !== "active") throw new LearnRuleError("Start learning from the Briefing first.");
         const session = await store.read(sessionId);
         const group = reviewGroupToWrite(learn, session.ideas);
-        context.setBusy("Writing your review lesson…");
+        context.setBusy(busy().writingReviewLesson);
         const lessonNumber = nextLessonNumber(learn);
         const written = await tutor.writeReviewLesson({
           session,
@@ -139,7 +154,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         const asked = learn.sideQuestions[command.sideQuestionIndex];
         if (asked === undefined) throw new LearnRuleError("There is no such Side question.");
         const session = await store.read(sessionId);
-        context.setBusy("Rewriting your lesson with that answer…");
+        context.setBusy(busy().rewritingLessonWithAnswer);
         const written = await tutor.rewriteLesson({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -176,7 +191,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           lessonNumber: old.number,
           regenerate: true,
         };
-        context.setBusy("Writing your lesson again…");
+        context.setBusy(busy().writingLessonAgain);
         const written =
           old.kind === "idea"
             ? await tutor.writeLesson({
@@ -227,7 +242,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           throw new LearnRuleError(`There is no lesson ${command.lessonNumber}.`);
         }
         const session = await store.read(sessionId);
-        context.setBusy("Asking Claude…");
+        context.setBusy(busy().askingClaude);
         const answered = await tutor.answerSideQuestion({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -251,7 +266,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           throw new LearnRuleError("Learn has no Claude conversation to compact yet.");
         }
         const session = await store.read(sessionId);
-        context.setBusy("Compacting Claude's memory of this Learn…");
+        context.setBusy(busy().compactingLearn);
         const compacted = await tutor.compact({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -289,7 +304,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         const session = await store.read(sessionId);
         const { target } = command;
         const text = textToSimplify(session, learn, target);
-        context.setBusy("Simplifying…");
+        context.setBusy(busy().simplifying);
         const simplified = await tutor.simplify({
           session,
           sessionFolder: store.sessionFolder(sessionId),

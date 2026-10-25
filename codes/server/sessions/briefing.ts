@@ -1,6 +1,7 @@
 // The Briefing as both Modes start from it: the first Mode to start writes it; accepting it looks up the Key ideas the
 // learner added, whichever Mode accepts.
-import type { Session } from "../../shared/schemas";
+import type { Language, Session } from "../../shared/schemas";
+import { stringsFor } from "../../shared/strings";
 import type { ModeSteps } from "../claude/modeSteps";
 import type { CommandContext } from "./service";
 import type { SessionStore } from "./store";
@@ -12,8 +13,10 @@ export async function writeBriefing(
   sessionId: string,
   session: Session,
   context: CommandContext,
+  // The Language Setting, read when the busy message is shown.
+  language: () => Language,
 ): Promise<string> {
-  context.setBusy("Reading documents…");
+  context.setBusy(stringsFor(language()).server.busy.readingDocuments);
   const briefed = await tutor.brief({ session, sessionFolder: store.sessionFolder(sessionId), signal: context.signal });
   await store.write({
     ...session,
@@ -42,10 +45,11 @@ export async function lookUpAddedIdeas(
   session: Session,
   sdkSessionId: string | undefined,
   context: CommandContext,
+  language: () => Language,
 ): Promise<LookedUp> {
   const added = session.ideas.filter((idea) => idea.addedByYou && idea.sources.length === 0 && !idea.notInDocuments);
   if (added.length === 0) return { session, sdkSessionId, allFound: true };
-  context.setBusy("Looking for your ideas in the documents…");
+  context.setBusy(stringsFor(language()).server.busy.lookingForIdeas);
   const found = await tutor.findSources({
     session,
     sessionFolder: store.sessionFolder(sessionId),

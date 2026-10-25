@@ -1,7 +1,8 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
 import { isQuestionClosed } from "../../shared/grillLimits";
-import type { GrillCommand, GrillProgress, Session, SimplifyTarget } from "../../shared/schemas";
+import type { GrillCommand, GrillProgress, Language, Session, SimplifyTarget } from "../../shared/schemas";
+import { stringsFor } from "../../shared/strings";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
 import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
@@ -16,7 +17,14 @@ import {
   type RoundPlan,
 } from "./rules";
 
-export function createGrillCommands(store: SessionStore, tutor: GrillTutor): CommandHandler<GrillCommand> {
+// `language` is read when each busy message is shown.
+export function createGrillCommands(
+  store: SessionStore,
+  tutor: GrillTutor,
+  language: () => Language,
+): CommandHandler<GrillCommand> {
+  const busy = () => stringsFor(language()).server.busy;
+
   // Claude writes the planned Round, following up on the earlier ones, and Grill moves on to it.
   async function buildRound(
     sessionId: string,
@@ -40,7 +48,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
 
   // Claude writes the Summary of the progress saved now, replacing any older one.
   async function writeSummary(sessionId: string, session: Session, grill: GrillProgress, context: CommandContext) {
-    context.setBusy("Writing your summary…");
+    context.setBusy(busy().writingSummary);
     const summarized = await tutor.summarize({
       session,
       sessionFolder: store.sessionFolder(sessionId),
@@ -63,7 +71,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
           await store.writeGrill(sessionId, atBriefing);
           return;
         }
-        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context);
+        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context, language);
         await store.writeGrill(sessionId, { ...atBriefing, sdkSessionId });
         return;
       }
@@ -75,13 +83,13 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const session = await store.read(sessionId);
         // Planned before any call, so a Round the rules refuse never costs one.
         const plan = planNextRound(grill, session.ideas);
-        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, grill.sdkSessionId, context);
+        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, grill.sdkSessionId, context, language);
         const progress = { ...grill, sdkSessionId: looked.sdkSessionId };
         if (looked.sdkSessionId !== grill.sdkSessionId) await store.writeGrill(sessionId, progress);
         // Grill stays at the Briefing so the learner can keep or remove what wasn't found.
         if (!looked.allFound) return;
 
-        context.setBusy("Building Round 1…");
+        context.setBusy(busy().buildingFirstRound);
         await buildRound(sessionId, looked.session, progress, plan, context.signal);
         return;
       }
@@ -94,7 +102,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         }
         const session = await store.read(sessionId);
         const plan = planNextRound(grill, session.ideas);
-        context.setBusy(plan.kind === "final" ? "Building the Final round…" : "Building the next round…");
+        context.setBusy(plan.kind === "final" ? busy().buildingFinalRound : busy().buildingNextRound);
         await buildRound(sessionId, session, grill, plan, context.signal);
         return;
       }
@@ -115,7 +123,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const answer = command.answer.trim();
         if (answer === "") throw new GrillRuleError("Write an answer first.");
         const session = await store.read(sessionId);
-        context.setBusy("Grading…");
+        context.setBusy(busy().grading);
         const graded = await tutor.grade({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -151,7 +159,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
         const question = questionToHint(grill, command.questionId);
         const session = await store.read(sessionId);
-        context.setBusy("Thinking of a hint…");
+        context.setBusy(busy().thinkingOfHint);
         const hinted = await tutor.hint({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -174,7 +182,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
         const question = questionToAnswer(grill, command.questionId);
         const session = await store.read(sessionId);
-        context.setBusy("Explaining…");
+        context.setBusy(busy().explaining);
         const explained = await tutor.explain({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -200,7 +208,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const question = command.question.trim();
         if (question === "") throw new GrillRuleError("Write a question first.");
         const session = await store.read(sessionId);
-        context.setBusy("Asking Claude…");
+        context.setBusy(busy().askingClaude);
         const answered = await tutor.answerSideQuestion({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -225,7 +233,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
         const session = await store.read(sessionId);
         const { target } = command;
         const text = textToSimplify(session, grill, target);
-        context.setBusy("Simplifying…");
+        context.setBusy(busy().simplifying);
         const simplified = await tutor.simplify({
           session,
           sessionFolder: store.sessionFolder(sessionId),
@@ -276,7 +284,7 @@ export function createGrillCommands(store: SessionStore, tutor: GrillTutor): Com
           throw new GrillRuleError("Grill has no Claude conversation to compact yet.");
         }
         const session = await store.read(sessionId);
-        context.setBusy("Compacting Claude's memory of this Grill…");
+        context.setBusy(busy().compactingGrill);
         const compacted = await tutor.compact({
           session,
           sessionFolder: store.sessionFolder(sessionId),

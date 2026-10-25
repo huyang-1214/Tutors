@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { readAsItIs } from "../../shared/fileTypes";
 import { escapeHtml, renderMarkup } from "../../shared/lessonMarkup";
 import { ideaLessonOf, writtenReferenceSheets, type ReferenceSheet } from "../../shared/lessonProgress";
-import { locationLabel } from "../../shared/locations";
-import type { LearnProgress, Lesson, Session, SourceLocation } from "../../shared/schemas";
+import type { Language, LearnProgress, Lesson, Session, SourceLocation } from "../../shared/schemas";
+import { languageTags, stringsFor } from "../../shared/strings";
 
 // `learn/`-relative path → file content.
 export type LearnFiles = Map<string, string>;
@@ -15,22 +15,30 @@ export type LearnFiles = Map<string, string>;
 export const lessonCssPath = "assets/lesson.css";
 const lessonCss = readFileSync(new URL("./lesson.css", import.meta.url), "utf8");
 
-export function renderLearnFiles(session: Session, learn: LearnProgress): LearnFiles {
+// The pages' fixed text and `lang` are in `language`; what Claude wrote stays as written.
+export function renderLearnFiles(session: Session, learn: LearnProgress, language: Language): LearnFiles {
   const files: LearnFiles = new Map([[lessonCssPath, lessonCss]]);
-  for (const lesson of learn.lessons) files.set(`lessons/${lesson.fileName}`, renderLessonPage(session, learn, lesson));
-  for (const sheet of writtenReferenceSheets(learn)) files.set(sheet.path, renderReferenceSheet(session, learn, sheet));
+  for (const lesson of learn.lessons) {
+    files.set(`lessons/${lesson.fileName}`, renderLessonPage(session, learn, lesson, language));
+  }
+  for (const sheet of writtenReferenceSheets(learn)) {
+    files.set(sheet.path, renderReferenceSheet(session, learn, sheet, language));
+  }
   return files;
 }
 
 // One Lesson as a page of its own: what it builds on, why it matters, its sections with their citations, an example,
-// a recap, and its Quiz with each answer folded away under "Show answer" (the page runs no script to check one).
-export function renderLessonPage(session: Session, learn: LearnProgress, lesson: Lesson): string {
+// a recap, and its Quiz with each answer folded away under "Show answer" (the page runs no script to check one). Its
+// fixed headings are the Learn screen's, so the page matches the app.
+export function renderLessonPage(session: Session, learn: LearnProgress, lesson: Lesson, language: Language): string {
   const { content } = lesson;
+  const { labels, learn: screen, server } = stringsFor(language);
+  const strings = server.learnPages;
   const { block, inline, plain } = renderers(session);
   const sources = (locations: readonly SourceLocation[]) =>
     locations.length === 0
       ? ""
-      : `<p class="sources">${locations.map((location) => citationLink(session, location)).join(" ")}</p>`;
+      : `<p class="sources">${locations.map((location) => citationLink(session, location, language)).join(" ")}</p>`;
 
   const buildsOn = content.buildsOnIdeaIds.flatMap((ideaId) => {
     const built = ideaLessonOf(learn, ideaId);
@@ -43,42 +51,51 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
   const connects = (ideaIds: readonly string[] | undefined) =>
     ideaIds === undefined
       ? ""
-      : `<p class="connects">Connects: ${ideaIds.map((ideaId) => plain(session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)).join(", ")}</p>`;
+      : `<p class="connects">${escapeHtml(screen.lesson.connects)}${ideaIds.map((ideaId) => plain(session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId)).join(server.ideaSeparator)}</p>`;
   const sheets = writtenReferenceSheets(learn).map(
-    ({ path, title }) => `<a href="../${path}">${escapeHtml(title)}</a>`,
+    ({ path, from }) => `<a href="../${path}">${escapeHtml(labels.referenceSheetTitles[from])}</a>`,
   );
 
   const body = [
-    buildsOn.length === 0 ? "" : `<p class="builds-on">Builds on: ${buildsOn.join(" · ")}</p>`,
+    buildsOn.length === 0
+      ? ""
+      : `<p class="builds-on">${escapeHtml(screen.lesson.buildsOn)}${buildsOn.join(" · ")}</p>`,
     `<h1>${inline(content.title)}</h1>`,
     `<div class="why">${block(content.whyItMatters)}</div>`,
     ...content.sections.map(
       (section) =>
-        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ' <span class="added">✚ added from your question</span>' : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
+        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ` <span class="added">${escapeHtml(screen.lesson.addedPill)}</span>` : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
     ),
-    `<section><h2>Example</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
-    `<section><h2>Recap</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,
-    `<section class="quiz"><h2>Quiz</h2><ol>${lesson.quiz
+    `<section><h2>${escapeHtml(screen.lesson.example)}</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
+    `<section><h2>${escapeHtml(screen.lesson.recap)}</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,
+    `<section class="quiz"><h2>${escapeHtml(screen.quiz.heading)}</h2><ol>${lesson.quiz
       .map(
         (question) =>
-          `<li><p>${inline(question.question)}${question.kind === "multiple" ? " (select all that apply)" : ""}</p>` +
+          `<li><p>${inline(question.question)}${question.kind === "multiple" ? escapeHtml(screen.quiz.selectAll) : ""}</p>` +
           `<ul class="choices">${question.choices.map((choice) => `<li>${inline(choice)}</li>`).join("")}</ul>` +
-          `<details><summary>Show answer</summary>` +
+          `<details><summary>${strings.showAnswer}</summary>` +
           `<p class="answer">${question.correctIndexes.map((index) => `<strong>${inline(question.choices[index] ?? "")}</strong>`).join("; ")}</p>` +
           `${block(question.explanation)}</details></li>`,
       )
       .join("")}</ol></section>`,
-    sheets.length === 0 ? "" : `<p class="sheets">Reference: ${sheets.join(" · ")}</p>`,
-    `<footer>${escapeHtml(session.title)} · Lesson ${lesson.number} · Learn &amp; Grill</footer>`,
+    sheets.length === 0 ? "" : `<p class="sheets">${strings.reference}${sheets.join(" · ")}</p>`,
+    `<footer>${escapeHtml(session.title)} · ${strings.lessonNumber(lesson.number)} · Learn &amp; Grill</footer>`,
   ].join("\n");
 
-  return page(`${escapeHtml(content.title)} · ${escapeHtml(session.title)}`, "lesson", body);
+  return page(`${escapeHtml(content.title)} · ${escapeHtml(session.title)}`, "lesson", body, language);
 }
 
 // A printable sheet built from the Lessons' reference entries, each group headed by a link to its Lesson: the idea
 // Lessons in Briefing order ("Key ideas at a glance"), or the Review lessons in the order written ("How it all fits
 // together").
-export function renderReferenceSheet(session: Session, learn: LearnProgress, sheet: ReferenceSheet): string {
+export function renderReferenceSheet(
+  session: Session,
+  learn: LearnProgress,
+  sheet: ReferenceSheet,
+  language: Language,
+): string {
+  const { labels, server } = stringsFor(language);
+  const title = escapeHtml(labels.referenceSheetTitles[sheet.from]);
   const { inline, plain } = renderers(session);
   const lessons =
     sheet.from === "idea"
@@ -90,10 +107,10 @@ export function renderReferenceSheet(session: Session, learn: LearnProgress, she
   const headingOf = (lesson: Lesson, index: number) =>
     sheet.from === "idea"
       ? plain(session.ideas.find(({ id }) => id === lesson.ideaIds[0])?.title ?? lesson.content.title)
-      : `Review lesson ${index + 1}: ${plain(lesson.content.title)}`;
+      : server.learnPages.reviewLessonHeading(index + 1, plain(lesson.content.title));
 
   const body = [
-    `<h1>${escapeHtml(sheet.title)}</h1>`,
+    `<h1>${title}</h1>`,
     ...lessons.map(
       (lesson, index) =>
         `<section><h2><a href="../lessons/${encodeURIComponent(lesson.fileName)}">${headingOf(lesson, index)}</a></h2>` +
@@ -107,14 +124,14 @@ export function renderReferenceSheet(session: Session, learn: LearnProgress, she
     `<footer>${escapeHtml(session.title)} · Learn &amp; Grill</footer>`,
   ].join("\n");
 
-  return page(`${escapeHtml(sheet.title)} · ${escapeHtml(session.title)}`, "sheet", body);
+  return page(`${title} · ${escapeHtml(session.title)}`, "sheet", body, language);
 }
 
 // The page around a body: one folder below `learn/`, so its stylesheet is `../assets/lesson.css`.
-function page(title: string, kind: "lesson" | "sheet", body: string): string {
+function page(title: string, kind: "lesson" | "sheet", body: string, language: Language): string {
   return [
     "<!doctype html>",
-    '<html lang="en">',
+    `<html lang="${languageTags[language]}">`,
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -141,8 +158,8 @@ function renderers(session: Session) {
 // A citation as a link to the Document, relative to `learn/lessons/`: its PDF (the copy, or a Word or PowerPoint
 // export) at the page or slide, else its extracted text, else the copy itself when it is text. Never an original
 // HTML, Word, PowerPoint or spreadsheet file: a dropped HTML file opened from disk would run.
-export function citationLink(session: Session, location: SourceLocation): string {
-  const label = `📄 ${escapeHtml(locationLabel(location))}`;
+export function citationLink(session: Session, location: SourceLocation, language: Language): string {
+  const label = `📄 ${escapeHtml(stringsFor(language).labels.locationLabel(location))}`;
   const target = citationTarget(session, location);
   return target === null ? `<span class="citation">${label}</span>` : `<a href="${escapeHtml(target)}">${label}</a>`;
 }

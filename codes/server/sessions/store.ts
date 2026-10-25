@@ -14,6 +14,7 @@ import {
   type DamagedFolder,
   type DocumentView,
   type GrillProgress,
+  type Language,
   type LearnProgress,
   type Mode,
   type Model,
@@ -120,8 +121,14 @@ const learnFolder = "learn";
 const learnFile = join(learnFolder, "learn.json");
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
-// checks, converts and writes a new Session's Documents.
-export function createSessionStore(sessionsFolder: string, claudeConfigDir: string, ingest: Ingest): SessionStore {
+// checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
+// saved pages are rendered, so their fixed text follows the Language from the next write on.
+export function createSessionStore(
+  sessionsFolder: string,
+  claudeConfigDir: string,
+  ingest: Ingest,
+  language: () => Language,
+): SessionStore {
   // A Session id must be a valid name naming a folder directly inside the Sessions folder; anything else is unknown.
   const sessionFolder = (sessionId: string): string => {
     if (sessionNameFormatProblem(sessionId) !== null) throw new SessionNotFoundError();
@@ -171,13 +178,13 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
   const writeSummaryFile = async (folder: string, session: Session, grill: GrillProgress | null): Promise<void> => {
     const path = join(folder, summaryFile);
     if (grill?.summary === undefined) await rm(path, { force: true });
-    else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary));
+    else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary, language()));
   };
 
   // Learn's saved pages, rendered afresh from the records, so a glossary edit or a rewritten Lesson reaches them. A
   // page no Lesson or sheet has any more is removed.
   const writeLearnFiles = async (folder: string, session: Session, learn: LearnProgress): Promise<void> => {
-    const files = renderLearnFiles(session, learn);
+    const files = renderLearnFiles(session, learn, language());
     for (const [path, content] of files) {
       const target = join(folder, learnFolder, path);
       await mkdir(dirname(target), { recursive: true });
