@@ -7,6 +7,10 @@ export type Model = z.infer<typeof modelSchema>;
 export const modeSchema = z.enum(["grill", "learn"]);
 export type Mode = z.infer<typeof modeSchema>;
 
+// The Language Setting: English or Simplified Chinese.
+export const languageSchema = z.enum(["en", "zh"]);
+export type Language = z.infer<typeof languageSchema>;
+
 // The Document types a Session accepts, in the order the drop box lists them.
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
@@ -385,6 +389,10 @@ export const sessionsFolderChangeSchema = z.object({
   folder: z.string(),
 });
 export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
+
+// The Settings the Settings page shows and changes: what GET /api/settings answers and PUT /api/settings takes.
+export const settingsSchema = z.object({ language: languageSchema });
+export type Settings = z.infer<typeof settingsSchema>;
 
 // What the Windows folder picker returned: the chosen folder, or null when the learner cancelled.
 export const pickedFolderSchema = z.object({ folder: z.string().nullable() });
