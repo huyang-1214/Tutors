@@ -220,6 +220,7 @@ The Grill build assumed one Mode. Slice 18 must fix each of these:
 ## Further Notes
 
 - The teach skill asks Claude to write workspace files, search the web, open lessons from the command line and question the learner about the mission. Only the Read tool and `learnInstructions.md`'s workspace mapping hold it back; the spike (ticket 01) checks that this holds and records anything that needs the instructions or options changed, raising it with the user before ticket 02.
-- Spike numbers from the guide for progress messages: lesson 33–68 s.
+- **Machine prerequisite added by the spike (agreed 2026-10-25):** Poppler for Windows, with `pdftoppm` on the PATH the app runs with (`winget install oschwartz10612.Poppler`). Claude's Read tool needs it to read a PDF by page range: without it every page read fails (in Grill too, and for the Office PDF exports), and only whole-PDF reads work. See `spike-findings.md`, difference 1.
+- Spike numbers for progress messages: lesson 35–45 s on Opus 5.5 at high effort (guide: 33–68 s).
 - The guide's gotchas (§5.3) are binding; the Learn-relevant ones are: `/teach ` as a prompt prefix (never in `skills`), unequal quiz choice lengths, lesson text through the escape-first renderer with saved pages under a no-script CSP, and progress messages.
 - Definition of done is the Learn part of guide §5.4: Learn writes cited, cold-reader Lessons with fair Quizzes; Review lessons finish Learn; reference sheets open offline; both Modes share one Briefing and folder with separate conversations; Learn never changes Grill Statuses; close and reopen resumes Learn; Start over, Delete/Restore and Notes work in Learn.
