@@ -1,22 +1,23 @@
 // Ingest: checks dropped files against the conversion cache and ingests a batch into a Session folder. One
-// unsupported, empty or duplicate file rejects the whole batch before anything is written.
+// unsupported, empty or duplicate file, or one that needs a missing Office application, rejects the whole batch
+// before anything is written.
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { documentTypeOf, isConverted, unsupportedTypeProblem } from "../../shared/fileTypes";
-import type { DocumentCheck, SessionDocument } from "../../shared/schemas";
+import type { DocumentCheck, DocumentType, SessionDocument } from "../../shared/schemas";
 import { isWindowsReservedName } from "../../shared/sessionName";
 import { DocumentError } from "../errors";
-import { createConversionCache } from "./conversionCache";
+import { createConversionCache, type CachedConversion } from "./conversionCache";
 import { convertToText } from "./converters";
-import type { OfficePdfExporter } from "./officePdfExporter";
+import { isOfficeDocumentType, type OfficePdfExporter } from "./officePdfExporter";
 
 export type DroppedDocument = { fileName: string; bytes: Uint8Array };
 
 // A checked and converted batch, not yet in any Session folder.
 export type IngestedBatch = {
   documents: SessionDocument[];
-  // Writes the Document copies and their extracted text into the Session folder.
+  // Writes the Document copies, their extracted text and their PDF exports into the Session folder.
   writeInto(sessionFolder: string): Promise<void>;
 };
 
@@ -36,24 +37,48 @@ export type IngestOptions = {
 
 export const converterVersion = 2;
 
-type PreparedDocument = { document: SessionDocument; bytes: Uint8Array; text: string | null };
+type PreparedDocument = { document: SessionDocument; bytes: Uint8Array; conversion: CachedConversion | null };
 
-export function createIngest({ cacheDir, converterVersion: version = converterVersion }: IngestOptions): Ingest {
+export function createIngest({
+  cacheDir,
+  exporter,
+  converterVersion: version = converterVersion,
+}: IngestOptions): Ingest {
   const cache = createConversionCache(cacheDir, version);
 
-  // The cached text, or a fresh conversion, which is then cached.
-  const textOf = async (document: SessionDocument, bytes: Uint8Array): Promise<string> => {
-    const cached = await cache.read(document.sha256, document.type);
-    if (cached !== null) return cached;
+  // Why a Word or PowerPoint file can't be ingested on this machine, or null when its Office application is there.
+  const missingOfficeProblem = async (type: DocumentType): Promise<string | null> => {
+    if (!isOfficeDocumentType(type)) return null;
+    const application = await exporter.missingApplication(type);
+    return application === null
+      ? null
+      : `Microsoft ${application} isn't installed, and it's needed to export the file to PDF`;
+  };
+
+  // Converts the Document to text, and a Word or PowerPoint one to PDF too, then caches both.
+  const convert = async (document: SessionDocument, bytes: Uint8Array): Promise<CachedConversion> => {
+    const { name, type, sha256 } = document;
     let text: string;
     try {
-      text = await convertToText(document.name, document.type, bytes);
+      text = await convertToText(name, type, bytes);
     } catch (error) {
       // A damaged or mislabelled file, such as a renamed ZIP: the batch is rejected like any unusable file.
-      throw new DocumentError(`${document.name} couldn't be converted to text.`, { cause: error });
+      throw new DocumentError(`${name} couldn't be converted to text.`, { cause: error });
     }
-    await cache.store(document.sha256, document.type, text);
-    return text;
+    if (!isOfficeDocumentType(type)) return cache.store(sha256, type, text);
+    // Office opens a copy inside the cache's temp folder, never the original or the Session's copy.
+    const exportPdf = async (workFolder: string, outputPath: string): Promise<void> => {
+      const copy = join(workFolder, `source.${type}`);
+      await writeFile(copy, bytes);
+      try {
+        await exporter.exportPdf(copy, outputPath, type);
+      } catch (error) {
+        throw new DocumentError(`${name} couldn't be exported to PDF.`, { cause: error });
+      } finally {
+        await rm(copy, { force: true });
+      }
+    };
+    return cache.store(sha256, type, text, exportPdf);
   };
 
   return {
@@ -63,36 +88,56 @@ export function createIngest({ cacheDir, converterVersion: version = converterVe
           const type = documentTypeOf(name);
           if (type === null) return { name, conversion: "none", problem: unsupportedTypeProblem };
           if (!isConverted(type)) return { name, conversion: "none" };
-          return { name, conversion: (await cache.read(sha256, type)) === null ? "needed" : "cached" };
+          if ((await cache.read(sha256, type)) !== null) return { name, conversion: "cached" };
+          // Only a file still to convert needs Office: a cached one has its PDF export already.
+          const problem = await missingOfficeProblem(type);
+          return problem === null ? { name, conversion: "needed" } : { name, conversion: "needed", problem };
         }),
       );
     },
 
     async prepare(dropped) {
-      const planned = planDocuments(dropped);
+      const planned: PreparedDocument[] = [];
+      for (const { document, bytes } of planDocuments(dropped)) {
+        const conversion = isConverted(document.type) ? await cache.read(document.sha256, document.type) : null;
+        planned.push({ document, bytes, conversion });
+      }
+      // A file Office can't export rejects the whole batch, before anything is converted.
+      for (const { document, conversion } of planned) {
+        if (conversion !== null || !isConverted(document.type)) continue;
+        const problem = await missingOfficeProblem(document.type);
+        if (problem !== null) throw new DocumentError(`${document.name} can't be used: ${problem}.`);
+      }
       const prepared: PreparedDocument[] = [];
-      for (const { document, bytes } of planned) {
-        const text = isConverted(document.type) ? await textOf(document, bytes) : null;
-        prepared.push({
-          document: text === null ? document : { ...document, extractedPath: `docs/extracted/${document.name}.md` },
-          bytes,
-          text,
-        });
+      for (const { document, bytes, conversion: cached } of planned) {
+        const conversion = isConverted(document.type) ? (cached ?? (await convert(document, bytes))) : null;
+        prepared.push({ document: withConvertedPaths(document, conversion), bytes, conversion });
       }
       return {
         documents: prepared.map(({ document }) => document),
         async writeInto(sessionFolder) {
           await mkdir(join(sessionFolder, "docs"), { recursive: true });
-          for (const { document, bytes, text } of prepared) {
+          for (const { document, bytes, conversion } of prepared) {
             await writeFile(join(sessionFolder, document.path), bytes);
-            if (text === null || document.extractedPath === undefined) continue;
+            if (conversion === null || document.extractedPath === undefined) continue;
             await mkdir(join(sessionFolder, "docs", "extracted"), { recursive: true });
-            await writeFile(join(sessionFolder, document.extractedPath), text);
+            await writeFile(join(sessionFolder, document.extractedPath), conversion.text);
+            if (conversion.pdf !== null && document.pdfExportPath !== undefined) {
+              await writeFile(join(sessionFolder, document.pdfExportPath), conversion.pdf);
+            }
           }
         },
       };
     },
   };
+}
+
+// The Session record's paths of a converted Document's extracted text and PDF export, under `docs/extracted/`.
+function withConvertedPaths(document: SessionDocument, conversion: CachedConversion | null): SessionDocument {
+  if (conversion === null) return document;
+  const extractedPath = `docs/extracted/${document.name}.md`;
+  if (conversion.pdf === null) return { ...document, extractedPath };
+  return { ...document, extractedPath, pdfExportPath: `docs/extracted/${document.name}.pdf` };
 }
 
 // Names and checks the copies of a dropped batch. One unsupported, empty or duplicate file rejects the whole batch.

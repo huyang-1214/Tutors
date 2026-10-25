@@ -10,7 +10,7 @@ import { createApp, type AppFolders } from "./app";
 import { fakeClaudeScript } from "./claude/fakeClaudeScript";
 import { createScriptedRunner } from "./claude/scriptedRunner";
 import { createSdkRunner } from "./claude/sdkRunner";
-import { createFakeOfficePdfExporter } from "./ingest/officePdfExporter";
+import { createPowerShellOfficePdfExporter } from "./ingest/officePdfExporter";
 import { createWindowsFolderPicker, sessionsFolderLock } from "./settings/sessionsFolders";
 
 const flags = new Set(process.argv.slice(2));
@@ -29,8 +29,7 @@ const folders: AppFolders = {
 const app = createApp({
   folders,
   runner: fakeClaude ? createScriptedRunner(fakeClaudeScript) : createSdkRunner(),
-  // Nothing exports PDFs until ticket 13 brings the PowerShell adapter.
-  exporter: createFakeOfficePdfExporter(),
+  exporter: createPowerShellOfficePdfExporter(join(codesDir, "scripts", "export-pdf.ps1")),
   folderPicker: createWindowsFolderPicker(),
   sessionsFolderLock: sessionsFolderLock(process.env),
   webRoot: dev ? undefined : join(codesDir, "dist", "web"),

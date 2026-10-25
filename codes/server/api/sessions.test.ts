@@ -114,8 +114,8 @@ describe("creating a Session", () => {
   it.each([
     [[], "Add at least one document."],
     [
-      [ok, { name: "slides.pptx", content: "x" }],
-      "slides.pptx can't be used: only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported.",
+      [ok, { name: "slides.key", content: "x" }],
+      "slides.key can't be used: only PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT and MD files are supported.",
     ],
     [[ok, { name: "empty.txt", content: "" }], "empty.txt is empty."],
     [[ok, { name: "copy.md", content: "ok" }], "copy.md has the same content as ok.md."],

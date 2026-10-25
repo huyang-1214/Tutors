@@ -72,12 +72,12 @@ describe("new-Session form", () => {
     const { user, start, drop } = renderForm();
 
     await drop(new File(["abc"], "notes.txt"), new File(["abc"], "copy.md"));
-    await drop(new File(["x"], "slides.pptx", { type: "" }));
+    await drop(new File(["x"], "slides.key", { type: "" }));
     await user.click(screen.getByRole("button", { name: "remove" }));
 
     expect(screen.getByText("copy.md has the same content as notes.txt, so it was left out.")).toBeTruthy();
     expect(
-      screen.getByText("slides.pptx: only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported"),
+      screen.getByText("slides.key: only PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT and MD files are supported"),
     ).toBeTruthy();
     expect(screen.queryByText("📄 copy.md")).toBeNull();
     expect(screen.queryByText("📄 notes.txt")).toBeNull();

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DocumentError } from "../errors";
 import { createIngest, type Ingest } from "./ingest";
-import { createFakeOfficePdfExporter } from "./officePdfExporter";
+import { createFakeOfficePdfExporter, type OfficePdfExporter } from "./officePdfExporter";
 
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(import.meta.dirname, "fixtures", name)));
 const text = (content: string): Uint8Array => new TextEncoder().encode(content);
@@ -19,12 +19,16 @@ afterEach(() => {
 });
 
 // An Ingest on a fresh temp cache, and a Session folder to ingest into.
-function setUp(converterVersion?: number): { ingest: Ingest; cacheDir: string; sessionFolder: string } {
+function setUp(exporter: OfficePdfExporter = createFakeOfficePdfExporter()): {
+  ingest: Ingest;
+  cacheDir: string;
+  sessionFolder: string;
+} {
   root = mkdtempSync(join(tmpdir(), "grill-ingest-"));
   const cacheDir = join(root, "cache");
   const sessionFolder = join(root, "session");
   mkdirSync(cacheDir);
-  const ingest = createIngest({ cacheDir, exporter: createFakeOfficePdfExporter(), converterVersion });
+  const ingest = createIngest({ cacheDir, exporter });
   return { ingest, cacheDir, sessionFolder };
 }
 
@@ -57,6 +61,7 @@ describe("converters", () => {
         path: "docs/water-cycle.docx",
         sha256: wordSha256,
         extractedPath: "docs/extracted/water-cycle.docx.md",
+        pdfExportPath: "docs/extracted/water-cycle.docx.pdf",
       },
     ]);
     expect(extracted("water-cycle.docx")).toBe(
@@ -97,6 +102,49 @@ describe("converters", () => {
     ]);
     expect(extracted("clouds.htm")).toBe(
       ["# Clouds", "", "Cumulus_clouds are *puffy*.", "", "## Kinds", "", "-   Cirrus", "-   Stratus", ""].join("\n"),
+    );
+  });
+
+  it("turns a deck into a section per slide in presentation order, keeping each paragraph's runs and spaces, with its notes", async () => {
+    const { ingest, sessionFolder } = setUp();
+
+    const { documents, extracted } = await ingestInto(ingest, sessionFolder, [
+      { fileName: "rain-deck.pptx", bytes: fixture("rain-deck.pptx") },
+    ]);
+
+    expect(documents).toMatchObject([{ type: "pptx", extractedPath: "docs/extracted/rain-deck.pptx.md" }]);
+    expect(extracted("rain-deck.pptx")).toBe(
+      [
+        "## Slide 1",
+        "",
+        "Water cycle",
+        "",
+        "Water moves between the sea & the air.",
+        "",
+        "**Notes:** Start with a question.",
+        "",
+        "## Slide 2",
+        "",
+        "Evaporation",
+        "",
+        "The sun heats the sea.",
+        "Warm water rises.",
+        "",
+        "Vapour cools at < 0 °C high up.",
+        "",
+        "Heat in",
+        "",
+        "## Slide 3",
+        "",
+        "Rain",
+        "",
+        "Clouds release rain over the land.",
+        "",
+        "**Notes:** Hidden in the show,",
+        "",
+        "but page 3 of the PDF.",
+        "",
+      ].join("\n"),
     );
   });
 
@@ -159,7 +207,7 @@ describe("conversion cache", () => {
 
     expect(readdirSync(cacheDir)).toEqual([`${wordSha256}-v2`]);
     const entry = join(cacheDir, `${wordSha256}-v2`);
-    expect(readdirSync(entry).sort()).toEqual(["meta.json", "text.md"]);
+    expect(readdirSync(entry).sort()).toEqual(["export.pdf", "meta.json", "text.md"]);
     expect(readFileSync(join(entry, "text.md"), "utf8")).toBe(extracted("water-cycle.docx"));
     expect(JSON.parse(readFileSync(join(entry, "meta.json"), "utf8"))).toMatchObject({
       sha256: wordSha256,
@@ -225,7 +273,7 @@ describe("conversion cache", () => {
 
     expect(checked).toEqual([{ name: "water-cycle.docx", conversion: "needed" }]);
     expect(extracted("water-cycle.docx")).toMatch(/^# Water cycle\n/);
-    expect(readdirSync(entry).sort()).toEqual(["meta.json", "text.md"]);
+    expect(readdirSync(entry).sort()).toEqual(["export.pdf", "meta.json", "text.md"]);
     expect(readFileSync(join(entry, "text.md"), "utf8")).toMatch(/^# Water cycle\n/);
   });
 
@@ -246,7 +294,7 @@ describe("conversion cache", () => {
     const sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     const checked = await ingest.check(
-      ["paper.pdf", "notes.txt", "README.md", "slides.pptx", "page.HTM"].map((name) => ({ name, sha256 })),
+      ["paper.pdf", "notes.txt", "README.md", "slides.key", "page.HTM"].map((name) => ({ name, sha256 })),
     );
 
     expect(checked).toEqual([
@@ -254,9 +302,9 @@ describe("conversion cache", () => {
       { name: "notes.txt", conversion: "none" },
       { name: "README.md", conversion: "none" },
       {
-        name: "slides.pptx",
+        name: "slides.key",
         conversion: "none",
-        problem: "only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported",
+        problem: "only PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT and MD files are supported",
       },
       { name: "page.HTM", conversion: "needed" },
     ]);
@@ -270,8 +318,8 @@ describe("a dropped batch", () => {
   it.each([
     [[], "Add at least one document."],
     [
-      [word, { fileName: "slides.pptx", bytes: text("x") }],
-      "slides.pptx can't be used: only PDF, DOCX, XLSX, CSV, HTML, TXT and MD files are supported.",
+      [word, { fileName: "slides.key", bytes: text("x") }],
+      "slides.key can't be used: only PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT and MD files are supported.",
     ],
     [[word, { fileName: "empty.csv", bytes: text("") }], "empty.csv is empty."],
     [[word, ok, { fileName: "copy.txt", bytes: text("ok") }], "copy.txt has the same content as ok.md."],
@@ -295,6 +343,158 @@ describe("a dropped batch", () => {
     const sha256Of = (path: string): string => createHash("sha256").update(readFileSync(path)).digest("hex");
     expect(sha256Of(join(sessionFolder, "docs", "water-cycle.docx"))).toBe(wordSha256);
     expect(readFileSync(join(sessionFolder, "docs", "ok.md"), "utf8")).toBe("ok");
-    expect(readdirSync(join(sessionFolder, "docs", "extracted"))).toEqual(["water-cycle.docx.md"]);
+    expect(readdirSync(join(sessionFolder, "docs", "extracted"))).toEqual([
+      "water-cycle.docx.md",
+      "water-cycle.docx.pdf",
+    ]);
+  });
+});
+
+describe("Office PDF export", () => {
+  const deck = { fileName: "rain-deck.pptx", bytes: fixture("rain-deck.pptx") };
+  const deckSha256 = "1e0f66bf71aa22e432e784408beb1ab681519316fbb4b4ab8d8aa9a28b489eb2";
+  const word = { fileName: "water-cycle.docx", bytes: fixture("water-cycle.docx") };
+  const stubPdf = "%PDF-1.4\n% fake Office export\n%%EOF\n";
+
+  it("exports Word and PowerPoint Documents to PDF from a copy inside the cache, never from the original", async () => {
+    const exporter = createFakeOfficePdfExporter();
+    const { ingest, cacheDir, sessionFolder } = setUp(exporter);
+
+    const { documents } = await ingestInto(ingest, sessionFolder, [
+      deck,
+      word,
+      { fileName: "notes.md", bytes: text("Rain.") },
+    ]);
+
+    expect(documents).toEqual([
+      {
+        name: "rain-deck.pptx",
+        type: "pptx",
+        path: "docs/rain-deck.pptx",
+        sha256: deckSha256,
+        extractedPath: "docs/extracted/rain-deck.pptx.md",
+        pdfExportPath: "docs/extracted/rain-deck.pptx.pdf",
+      },
+      {
+        name: "water-cycle.docx",
+        type: "docx",
+        path: "docs/water-cycle.docx",
+        sha256: wordSha256,
+        extractedPath: "docs/extracted/water-cycle.docx.md",
+        pdfExportPath: "docs/extracted/water-cycle.docx.pdf",
+      },
+      { name: "notes.md", type: "md", path: "docs/notes.md", sha256: expect.any(String) },
+    ]);
+    expect(readFileSync(join(sessionFolder, "docs", "extracted", "rain-deck.pptx.pdf"), "utf8")).toBe(stubPdf);
+    expect(readFileSync(join(sessionFolder, "docs", "extracted", "water-cycle.docx.pdf"), "utf8")).toBe(stubPdf);
+    expect(exporter.exports.map(({ type, inputSha256 }) => [type, inputSha256])).toEqual([
+      ["pptx", deckSha256],
+      ["docx", wordSha256],
+    ]);
+    for (const { inputPath, outputPath } of exporter.exports) {
+      expect(inputPath.startsWith(join(cacheDir, sep))).toBe(true);
+      expect(outputPath.startsWith(join(cacheDir, sep))).toBe(true);
+      expect(existsSync(inputPath)).toBe(false);
+    }
+    expect(exporter.exports[0]?.inputPath).toMatch(/\.pptx$/);
+    expect(exporter.exports[1]?.inputPath).toMatch(/\.docx$/);
+    const entry = join(cacheDir, `${deckSha256}-v2`);
+    expect(readdirSync(entry).sort()).toEqual(["export.pdf", "meta.json", "text.md"]);
+    expect(readFileSync(join(entry, "export.pdf"), "utf8")).toBe(stubPdf);
+  });
+
+  it("reuses a cached PDF export for the same content under any name, without exporting again", async () => {
+    const { ingest, cacheDir, sessionFolder } = setUp();
+    await ingestInto(ingest, sessionFolder, [deck]);
+    writeFileSync(join(cacheDir, `${deckSha256}-v2`, "export.pdf"), "%PDF-1.4 from the cache");
+
+    const exporter = createFakeOfficePdfExporter();
+    const later = createIngest({ cacheDir, exporter });
+    const checked = await later.check([{ name: "Renamed deck.pptx", sha256: deckSha256 }]);
+    const other = join(sessionFolder, "..", "other");
+    const { documents } = await ingestInto(later, other, [{ fileName: "Renamed deck.pptx", bytes: deck.bytes }]);
+
+    expect(checked).toEqual([{ name: "Renamed deck.pptx", conversion: "cached" }]);
+    expect(exporter.exports).toEqual([]);
+    expect(documents).toMatchObject([{ pdfExportPath: "docs/extracted/Renamed deck.pptx.pdf" }]);
+    expect(readFileSync(join(other, "docs", "extracted", "Renamed deck.pptx.pdf"), "utf8")).toBe(
+      "%PDF-1.4 from the cache",
+    );
+  });
+
+  it("exports again when a cached Word or PowerPoint entry has lost its PDF export", async () => {
+    const { ingest, cacheDir, sessionFolder } = setUp();
+    await ingestInto(ingest, sessionFolder, [word]);
+    const entry = join(cacheDir, `${wordSha256}-v2`);
+    rmSync(join(entry, "export.pdf"));
+
+    const exporter = createFakeOfficePdfExporter();
+    const later = createIngest({ cacheDir, exporter });
+    const checked = await later.check([{ name: "water-cycle.docx", sha256: wordSha256 }]);
+    const { documents } = await ingestInto(later, join(sessionFolder, "..", "other"), [word]);
+
+    expect(checked).toEqual([{ name: "water-cycle.docx", conversion: "needed" }]);
+    expect(exporter.exports).toHaveLength(1);
+    expect(documents).toMatchObject([{ pdfExportPath: "docs/extracted/water-cycle.docx.pdf" }]);
+    expect(readdirSync(entry).sort()).toEqual(["export.pdf", "meta.json", "text.md"]);
+  });
+
+  it("names the missing Office application as the file's problem, and rejects a batch that needs it", async () => {
+    const exporter = createFakeOfficePdfExporter();
+    exporter.missing.add("pptx");
+    const { ingest, cacheDir, sessionFolder } = setUp(exporter);
+
+    const checked = await ingest.check([
+      { name: "rain-deck.pptx", sha256: deckSha256 },
+      { name: "water-cycle.docx", sha256: wordSha256 },
+    ]);
+    const error: unknown = await ingest.prepare([word, deck]).catch((rejected: unknown) => rejected);
+
+    expect(checked).toEqual([
+      {
+        name: "rain-deck.pptx",
+        conversion: "needed",
+        problem: "Microsoft PowerPoint isn't installed, and it's needed to export the file to PDF",
+      },
+      { name: "water-cycle.docx", conversion: "needed" },
+    ]);
+    expect(error).toBeInstanceOf(DocumentError);
+    expect((error as Error).message).toBe(
+      "rain-deck.pptx can't be used: Microsoft PowerPoint isn't installed, and it's needed to export the file to PDF.",
+    );
+    expect(exporter.exports).toEqual([]);
+    expect(readdirSync(cacheDir)).toEqual([]);
+    expect(existsSync(sessionFolder)).toBe(false);
+  });
+
+  it("needs no Office for a Document already converted and exported", async () => {
+    const exporter = createFakeOfficePdfExporter();
+    const { ingest, sessionFolder } = setUp(exporter);
+    await ingestInto(ingest, sessionFolder, [word]);
+    exporter.missing.add("docx");
+
+    const checked = await ingest.check([{ name: "water-cycle.docx", sha256: wordSha256 }]);
+    const { documents } = await ingestInto(ingest, join(sessionFolder, "..", "other"), [word]);
+
+    expect(checked).toEqual([{ name: "water-cycle.docx", conversion: "cached" }]);
+    expect(documents).toMatchObject([{ pdfExportPath: "docs/extracted/water-cycle.docx.pdf" }]);
+    expect(exporter.exports).toHaveLength(1);
+  });
+
+  it("rejects the whole batch when Office fails to export a file, caching nothing for it", async () => {
+    const failing: OfficePdfExporter = {
+      missingApplication: async () => null,
+      exportPdf: async () => {
+        throw new Error("PowerPoint stopped responding.");
+      },
+    };
+    const { ingest, cacheDir, sessionFolder } = setUp(failing);
+
+    const error: unknown = await ingest.prepare([deck]).catch((rejected: unknown) => rejected);
+
+    expect(error).toBeInstanceOf(DocumentError);
+    expect((error as Error).message).toBe("rain-deck.pptx couldn't be exported to PDF.");
+    expect(readdirSync(cacheDir)).toEqual([]);
+    expect(existsSync(sessionFolder)).toBe(false);
   });
 });

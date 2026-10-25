@@ -1,6 +1,9 @@
 // Converters: turn a Document into Markdown text whose headings label the locations Claude cites (guide §2.4).
 import ExcelJS from "exceljs";
+import { XMLParser } from "fast-xml-parser";
+import JSZip from "jszip";
 import mammoth from "mammoth";
+import { posix } from "node:path";
 import TurndownService from "turndown";
 import type { DocumentType } from "../../shared/schemas";
 
@@ -16,6 +19,8 @@ export async function convertToText(name: string, type: DocumentType, bytes: Uin
       const html = decodeText(bytes).replace(/<head[\s>][\s\S]*?<\/head\s*>/gi, "");
       return withFinalNewline(markdownOf(html, ["script", "style", "head", "title"]));
     }
+    case "pptx":
+      return deckText(bytes);
     case "xlsx":
       return sheetsText(await workbookSheets(bytes));
     case "csv":
@@ -23,6 +28,111 @@ export async function convertToText(name: string, type: DocumentType, bytes: Uin
     default:
       throw new Error(`${type} Documents aren't converted.`);
   }
+}
+
+// An element of a part parsed with `preserveOrder`: `{ [tag]: children, ":@": attributes }`, or `{ "#text": text }`.
+type XmlNode = Record<string, unknown>;
+
+// Whitespace is kept (`trimValues: false`), or the words of neighbouring runs glue together; values stay strings.
+const xmlParser = new XMLParser({
+  preserveOrder: true,
+  ignoreAttributes: false,
+  attributeNamePrefix: "",
+  trimValues: false,
+  parseTagValue: false,
+  parseAttributeValue: false,
+});
+
+// A `## Slide N` section per slide in the presentation's order, then the slide's speaker notes as `**Notes:**`.
+// Hidden slides are kept, so slide N is page N of the PDF export too.
+async function deckText(bytes: Uint8Array): Promise<string> {
+  const zip = await JSZip.loadAsync(bytes);
+  const part = async (path: string): Promise<XmlNode[]> => {
+    const file = zip.file(path);
+    if (file === null) throw new Error(`The deck has no ${path}.`);
+    return xmlParser.parse(await file.async("string")) as XmlNode[];
+  };
+  // A part's relationships by id: the type's last word and the target part's path in the package.
+  const relationshipsOf = async (path: string): Promise<Map<string, { type: string; target: string }>> => {
+    const folder = posix.dirname(path);
+    const relationshipsPath = `${folder}/_rels/${posix.basename(path)}.rels`;
+    const relationships = new Map<string, { type: string; target: string }>();
+    if (zip.file(relationshipsPath) === null) return relationships;
+    for (const node of elementsNamed(await part(relationshipsPath), "Relationship")) {
+      const { Id, Type, Target, TargetMode } = attributesOf(node);
+      if (Id === undefined || Type === undefined || Target === undefined || TargetMode === "External") continue;
+      const target = Target.startsWith("/") ? Target.slice(1) : posix.join(folder, Target);
+      relationships.set(Id, { type: Type.slice(Type.lastIndexOf("/") + 1), target });
+    }
+    return relationships;
+  };
+
+  const presentation = "ppt/presentation.xml";
+  const slides = await relationshipsOf(presentation);
+  const sections: string[] = [];
+  for (const slideId of elementsNamed(await part(presentation), "p:sldId")) {
+    const slidePath = slides.get(attributesOf(slideId)["r:id"] ?? "")?.target;
+    if (slidePath === undefined) continue;
+    const lines = [`## Slide ${sections.length + 1}`, ...paragraphsOf(await part(slidePath))];
+    const notesPath = [...(await relationshipsOf(slidePath)).values()].find(
+      ({ type }) => type === "notesSlide",
+    )?.target;
+    const [firstNote, ...otherNotes] = notesPath === undefined ? [] : paragraphsOf(await part(notesPath));
+    if (firstNote !== undefined) lines.push(`**Notes:** ${firstNote}`, ...otherNotes);
+    sections.push(lines.join("\n\n"));
+  }
+  return `${sections.join("\n\n")}\n`;
+}
+
+// The text of every non-empty paragraph, in document order: all its runs joined as they are, a line break as one.
+// The slide-number placeholder is left out: on a notes page it is a lone paragraph holding just the number.
+function paragraphsOf(nodes: XmlNode[]): string[] {
+  const paragraphs: string[] = [];
+  const visit = (node: XmlNode): void => {
+    const tag = tagOf(node);
+    if (tag === "p:sp" && elementsNamed([node], "p:ph").some((ph) => attributesOf(ph).type === "sldNum")) return;
+    if (tag === "a:p") {
+      const text = paragraphText(childrenOf(node)).trim();
+      if (text !== "") paragraphs.push(text);
+      return;
+    }
+    childrenOf(node).forEach(visit);
+  };
+  nodes.forEach(visit);
+  return paragraphs;
+}
+
+function paragraphText(nodes: XmlNode[]): string {
+  return nodes
+    .map((node) => {
+      const tag = tagOf(node);
+      if (tag === "a:br") return "\n";
+      if (tag === "a:t")
+        return childrenOf(node)
+          .map((child) => String(child["#text"] ?? ""))
+          .join("");
+      return paragraphText(childrenOf(node));
+    })
+    .join("");
+}
+
+// Every element with this tag, in document order, not looking inside the ones found.
+function elementsNamed(nodes: XmlNode[], tag: string): XmlNode[] {
+  return nodes.flatMap((node) => (tagOf(node) === tag ? [node] : elementsNamed(childrenOf(node), tag)));
+}
+
+function tagOf(node: XmlNode): string | undefined {
+  return Object.keys(node).find((key) => key !== ":@");
+}
+
+function childrenOf(node: XmlNode): XmlNode[] {
+  const tag = tagOf(node);
+  const children = tag === undefined ? undefined : node[tag];
+  return Array.isArray(children) ? (children as XmlNode[]) : [];
+}
+
+function attributesOf(node: XmlNode): Record<string, string | undefined> {
+  return (node[":@"] ?? {}) as Record<string, string | undefined>;
 }
 
 type Sheet = { name: string; rows: string[][] };
