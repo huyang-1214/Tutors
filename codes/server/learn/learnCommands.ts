@@ -29,7 +29,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
       grill: await store.readGrill(sessionId),
     });
     const lesson = newLesson(learn, "idea", [idea.id], written.content, written.quiz, new Date().toISOString());
-    const progress = applyLearnEvent(learn, { type: "lessonWritten", lesson });
+    const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
     await store.write({ ...session, glossary: written.glossary });
     await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
   }
@@ -66,7 +66,7 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
           return;
         }
         // Past its Briefing, Learn locks the Key ideas; that is saved first, so Retry writes only the Lesson.
-        const active = applyLearnEvent(progress, { type: "briefingAccepted" });
+        const active = applyLearnEvent(progress, session.ideas, { type: "briefingAccepted" });
         await store.writeLearn(sessionId, active);
         const idea = ideaToTeach(active, looked.session.ideas, await store.readGrill(sessionId), command.ideaId);
         try {
@@ -74,6 +74,19 @@ export function createLearnCommands(store: SessionStore, tutor: LearnTutor): Com
         } catch (error) {
           throw new RetryWithCommandError({ type: "openLesson", ideaId: idea.id }, error);
         }
+        return;
+      }
+
+      // Checked here, with no Claude call. The answer is kept as practice: Grill's Statuses never change.
+      case "answerQuiz": {
+        const learn = await store.readLearn(sessionId);
+        if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
+        const session = await store.read(sessionId);
+        const { lessonNumber, questionIndex, chosenIndexes } = command;
+        await store.writeLearn(
+          sessionId,
+          applyLearnEvent(learn, session.ideas, { type: "quizAnswered", lessonNumber, questionIndex, chosenIndexes }),
+        );
         return;
       }
 

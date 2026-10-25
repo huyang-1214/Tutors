@@ -100,7 +100,15 @@ export function LearnScreen({
           {writing !== null ? (
             <p className="muted">⏳ {writing.message} (usually 30–70 seconds)</p>
           ) : lesson !== undefined ? (
-            <LessonView key={lesson.number} session={session} learn={learn} lesson={lesson} onOpenIdea={setSelected} />
+            <LessonView
+              key={lesson.number}
+              session={session}
+              learn={learn}
+              lesson={lesson}
+              onOpenIdea={setSelected}
+              quizLocked={busy || !active}
+              send={send}
+            />
           ) : selectedIdea !== undefined ? (
             <p className="muted">
               No lesson on “<MathText text={selectedIdea.title} glossary={session.glossary} />” yet: click it in the

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { GrillProgress, KeyIdea, LearnProgress, Lesson, QuizQuestion } from "../../shared/schemas";
-import { applyLearnEvent, ideaToTeach, lessonFileName, nextLessonNumber, shuffleQuiz } from "./rules";
+import {
+  applyLearnEvent,
+  ideaToTeach,
+  isLearnFinished,
+  lessonFileName,
+  nextLessonNumber,
+  planReviewLessons,
+  shuffleQuiz,
+} from "./rules";
 
 const ideas: KeyIdea[] = [1, 2, 3, 4].map((n) => ({ id: `i${n}`, title: `Idea ${n}`, description: "", sources: [] }));
 
@@ -132,18 +140,131 @@ describe("ideaToTeach", () => {
 describe("applyLearnEvent", () => {
   it("moves Learn past its Briefing once", () => {
     const briefing: LearnProgress = { stage: "briefing", lessons: [], sideQuestions: [] };
-    expect(applyLearnEvent(briefing, { type: "briefingAccepted" }).stage).toBe("active");
-    expect(() => applyLearnEvent(active(), { type: "briefingAccepted" })).toThrow(
+    expect(applyLearnEvent(briefing, ideas, { type: "briefingAccepted" }).stage).toBe("active");
+    expect(() => applyLearnEvent(active(), ideas, { type: "briefingAccepted" })).toThrow(
       "Learn has already gone past its Briefing.",
     );
   });
 
   it("adds a written Lesson only while Learn is active", () => {
     const lesson = lessonOn("i1", 1);
-    expect(applyLearnEvent(active(), { type: "lessonWritten", lesson }).lessons).toEqual([lesson]);
+    expect(applyLearnEvent(active(), ideas, { type: "lessonWritten", lesson }).lessons).toEqual([lesson]);
     const briefing: LearnProgress = { stage: "briefing", lessons: [], sideQuestions: [] };
-    expect(() => applyLearnEvent(briefing, { type: "lessonWritten", lesson })).toThrow(
+    expect(() => applyLearnEvent(briefing, ideas, { type: "lessonWritten", lesson })).toThrow(
       "Start learning from the Briefing first.",
     );
+  });
+});
+
+const answered = (lesson: Lesson): Lesson => ({
+  ...lesson,
+  quiz: lesson.quiz.map((question) => ({ ...question, chosenIndexes: [0] })),
+});
+
+const reviewOn = (ideaIds: string[], number: number): Lesson => ({
+  ...lessonOn(ideaIds[0]!, number),
+  kind: "review",
+  ideaIds,
+});
+
+describe("answering a Quiz question", () => {
+  const quizAnswered = (lessonNumber: number, questionIndex: number, chosenIndexes: number[]) =>
+    ({ type: "quizAnswered", lessonNumber, questionIndex, chosenIndexes }) as const;
+
+  it("keeps the answer, sorted, replacing an earlier one", () => {
+    const once = applyLearnEvent(active([lessonOn("i1", 1)]), ideas, quizAnswered(1, 1, [2]));
+    const again = applyLearnEvent(once, ideas, quizAnswered(1, 1, [1]));
+
+    expect(once.lessons[0]!.quiz[1]!.chosenIndexes).toEqual([2]);
+    expect(again.lessons[0]!.quiz[1]!.chosenIndexes).toEqual([1]);
+    expect(again.lessons[0]!.quiz[0]!.chosenIndexes).toBeUndefined();
+  });
+
+  it.each<[string, Lesson[], ReturnType<typeof quizAnswered>, string]>([
+    ["a lesson that doesn't exist", [], quizAnswered(4, 0, [0]), "There is no lesson 4."],
+    ["a question that doesn't exist", [lessonOn("i1", 1)], quizAnswered(1, 5, [0]), "Lesson 1 has no quiz question 6."],
+    [
+      "a choice that doesn't exist",
+      [lessonOn("i1", 1)],
+      quizAnswered(1, 0, [3]),
+      "That choice isn't one of the question's.",
+    ],
+    ["no choice", [lessonOn("i1", 1)], quizAnswered(1, 0, []), "Pick at least one choice."],
+    ["two choices on a single question", [lessonOn("i1", 1)], quizAnswered(1, 0, [0, 1]), "Pick one choice."],
+  ])("refuses %s", (_case, lessons, event, error) => {
+    expect(() => applyLearnEvent(active(lessons), ideas, event)).toThrow(error);
+  });
+
+  it("is refused once Learn has finished", () => {
+    const finished: LearnProgress = { stage: "finished", lessons: [lessonOn("i1", 1)], sideQuestions: [] };
+    expect(() => applyLearnEvent(finished, ideas, quizAnswered(1, 0, [0]))).toThrow(
+      "The quizzes can be answered only while Learn is going.",
+    );
+  });
+
+  it("finishes Learn with the last answer of a Session's only Key idea, which has no Review lesson", () => {
+    const one = [ideas[0]!];
+    const halfDone: Lesson = {
+      ...lessonOn("i1", 1),
+      quiz: [{ ...lessonOn("i1", 1).quiz[0]!, chosenIndexes: [0] }, lessonOn("i1", 1).quiz[1]!],
+    };
+
+    expect(applyLearnEvent(active([halfDone]), one, quizAnswered(1, 1, [2])).stage).toBe("finished");
+  });
+
+  it("doesn't finish Learn while Review lessons are still to come", () => {
+    const lessons = [
+      answered(lessonOn("i1", 1)),
+      answered(lessonOn("i2", 2)),
+      answered(lessonOn("i3", 3)),
+      lessonOn("i4", 4),
+    ];
+    const last = lessons.at(-1)!;
+    const done = applyLearnEvent(active(lessons), ideas, quizAnswered(last.number, 0, [0]));
+    const all = applyLearnEvent(done, ideas, quizAnswered(last.number, 1, [0]));
+
+    expect(all.stage).toBe("active");
+  });
+});
+
+describe("planReviewLessons", () => {
+  const many = (count: number): KeyIdea[] =>
+    Array.from({ length: count }, (_, index) => ({ id: `i${index + 1}`, title: "", description: "", sources: [] }));
+
+  it.each([
+    [1, []],
+    [2, [2]],
+    [6, [6]],
+    [7, [4, 3]],
+    [8, [4, 4]],
+    [12, [6, 6]],
+    [13, [5, 4, 4]],
+    [15, [5, 5, 5]],
+  ])("groups %i ideas into Review lessons of %j", (count, sizes) => {
+    expect(planReviewLessons(many(count)).map((group) => group.length)).toEqual(sizes);
+  });
+
+  it("keeps Briefing order within and across the groups", () => {
+    expect(planReviewLessons(many(7))).toEqual([
+      ["i1", "i2", "i3", "i4"],
+      ["i5", "i6", "i7"],
+    ]);
+  });
+});
+
+describe("isLearnFinished", () => {
+  const allIdeaLessons = ideas.map(({ id }, index) => answered(lessonOn(id, index + 1)));
+
+  it("needs every idea Lesson done and the one Review lesson for four ideas done", () => {
+    expect(isLearnFinished(active(allIdeaLessons), ideas)).toBe(false);
+    expect(isLearnFinished(active([...allIdeaLessons, reviewOn(["i1", "i2", "i3", "i4"], 5)]), ideas)).toBe(false);
+    expect(isLearnFinished(active([...allIdeaLessons, answered(reviewOn(["i1", "i2", "i3", "i4"], 5))]), ideas)).toBe(
+      true,
+    );
+  });
+
+  it("isn't, while an idea Lesson written again is not done again", () => {
+    const rewritten = [lessonOn("i1", 1), ...allIdeaLessons.slice(1), answered(reviewOn(["i1", "i2", "i3", "i4"], 5))];
+    expect(isLearnFinished(active(rewritten), ideas)).toBe(false);
   });
 });

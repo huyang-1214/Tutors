@@ -571,6 +571,48 @@ button {
   margin-right: 8px;
 }
 
+.quiz ol {
+  padding-left: 20px;
+}
+
+.quiz-question + .quiz-question {
+  margin-top: 16px;
+}
+
+.quiz-question p {
+  margin: 0 0 6px;
+}
+
+.quiz-choices {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-choice {
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.quiz-choice.correct {
+  background: color-mix(in srgb, var(--good) 22%, transparent);
+}
+
+.quiz-choice.wrong {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+}
+
+.quiz-feedback {
+  padding: 8px 12px;
+  border-left: 3px solid var(--line);
+  background: var(--soft);
+}
+
+.quiz-done {
+  margin-top: 16px;
+  color: var(--good);
+}
+
 .lesson-footer {
   margin-top: 24px;
   padding-top: 12px;

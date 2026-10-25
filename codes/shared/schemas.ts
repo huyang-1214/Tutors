@@ -281,6 +281,13 @@ export const learnCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("learnAcceptBriefing"), ideaId: z.string().optional() }),
   // Writes the Lesson on a Key idea that has none: `ideaId`'s, else the next one Learn picks.
   z.object({ type: z.literal("openLesson"), ideaId: z.string().optional() }),
+  // Checks one Quiz question with no Claude call; the latest answer replaces any earlier one.
+  z.object({
+    type: z.literal("answerQuiz"),
+    lessonNumber: z.number().int().positive(),
+    questionIndex: z.number().int().nonnegative(),
+    chosenIndexes: z.array(z.number().int().nonnegative()),
+  }),
   z.object({ type: z.literal("learnSimplify"), target: learnSimplifyTargetSchema }),
 ]);
 export type LearnCommand = z.infer<typeof learnCommandSchema>;

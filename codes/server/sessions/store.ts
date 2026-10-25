@@ -3,6 +3,7 @@
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isConverted, readAsItIs } from "../../shared/fileTypes";
+import { isLessonDone } from "../../shared/lessonProgress";
 import type { z } from "zod";
 import {
   grillProgressSchema,
@@ -222,7 +223,7 @@ export function createSessionStore(sessionsFolder: string, claudeConfigDir: stri
       understoodCount: grill?.ideaProgress.filter(({ status }) => status === "understood").length ?? 0,
       ideaCount: session.ideas.length,
       ...(learn === null ? {} : { learnStage: learn.stage }),
-      lessonsDoneCount: 0,
+      lessonsDoneCount: learn?.lessons.filter((lesson) => lesson.kind === "idea" && isLessonDone(lesson)).length ?? 0,
       modes:
         started.length > 0 ? started : session.startedWith !== undefined ? [session.startedWith] : modeSchema.options,
       ...(session.removedAt === undefined ? {} : { removedAt: session.removedAt }),

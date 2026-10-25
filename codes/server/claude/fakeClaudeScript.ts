@@ -118,14 +118,14 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             kind: "single",
             choices: ["The right answer", "A wrong answer", "Another wrong answer"],
             correctIndexes: [0],
-            explanation: "Fake Claude marks the first choice right.",
+            explanation: "Fake Claude marks “The right answer” right.",
           },
           {
             question: "Which of these are true?",
             kind: "multiple",
             choices: ["This is true", "This is too", "This is false"],
             correctIndexes: [0, 1],
-            explanation: "Fake Claude marks the first two choices true.",
+            explanation: "Fake Claude marks “This is true” and “This is too” true.",
           },
         ],
       };

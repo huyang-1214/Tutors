@@ -1,14 +1,18 @@
 // Learn's rules (pure): which Key idea a Lesson may be written on, how a written Lesson is numbered, named and has its
 // Quiz shuffled, and how Learn progress changes. Commands dry-run them before spending a Claude call.
-import { ideaLessonOf, ideasInLearningOrder } from "../../shared/lessonProgress";
+import { ideaLessonOf, ideasInLearningOrder, isLessonDone } from "../../shared/lessonProgress";
 import type { GrillProgress, KeyIdea, LearnProgress, Lesson, LessonContent, QuizQuestion } from "../../shared/schemas";
 import { LearnRuleError } from "../errors";
 
 export type LearnEvent =
   // The learner started learning from the Briefing: the Key ideas lock.
-  { type: "briefingAccepted" } | { type: "lessonWritten"; lesson: Lesson };
+  | { type: "briefingAccepted" }
+  | { type: "lessonWritten"; lesson: Lesson }
+  // The learner checked a Quiz question: the latest answer replaces any earlier one.
+  | { type: "quizAnswered"; lessonNumber: number; questionIndex: number; chosenIndexes: number[] };
 
-export function applyLearnEvent(learn: LearnProgress, event: LearnEvent): LearnProgress {
+// `ideas` are the Session's Key ideas, which decide when Learn has finished.
+export function applyLearnEvent(learn: LearnProgress, ideas: readonly KeyIdea[], event: LearnEvent): LearnProgress {
   switch (event.type) {
     case "briefingAccepted":
       if (learn.stage !== "briefing") throw new LearnRuleError("Learn has already gone past its Briefing.");
@@ -16,7 +20,68 @@ export function applyLearnEvent(learn: LearnProgress, event: LearnEvent): LearnP
     case "lessonWritten":
       if (learn.stage !== "active") throw new LearnRuleError("Start learning from the Briefing first.");
       return { ...learn, lessons: [...learn.lessons, event.lesson] };
+    case "quizAnswered": {
+      // A finished Learn keeps its answers as they are.
+      if (learn.stage !== "active") throw new LearnRuleError("The quizzes can be answered only while Learn is going.");
+      const answered = answeredQuiz(learn, event);
+      const progress = {
+        ...learn,
+        lessons: learn.lessons.map((lesson) => (lesson.number === event.lessonNumber ? answered : lesson)),
+      };
+      return isLearnFinished(progress, ideas) ? { ...progress, stage: "finished" } : progress;
+    }
   }
+}
+
+// The Lesson with the question's answer replaced, or a rule error for an answer the question can't take.
+function answeredQuiz(learn: LearnProgress, event: Extract<LearnEvent, { type: "quizAnswered" }>): Lesson {
+  const lesson = learn.lessons.find(({ number }) => number === event.lessonNumber);
+  if (lesson === undefined) throw new LearnRuleError(`There is no lesson ${event.lessonNumber}.`);
+  const question = lesson.quiz[event.questionIndex];
+  if (question === undefined) {
+    throw new LearnRuleError(`Lesson ${lesson.number} has no quiz question ${event.questionIndex + 1}.`);
+  }
+  const chosen = [...new Set(event.chosenIndexes)].sort((a, b) => a - b);
+  if (chosen.some((index) => index >= question.choices.length)) {
+    throw new LearnRuleError("That choice isn't one of the question's.");
+  }
+  if (chosen.length === 0) throw new LearnRuleError("Pick at least one choice.");
+  if (question.kind === "single" && chosen.length !== 1) throw new LearnRuleError("Pick one choice.");
+  return {
+    ...lesson,
+    quiz: lesson.quiz.map((each, index) => (index === event.questionIndex ? { ...each, chosenIndexes: chosen } : each)),
+  };
+}
+
+// The Review lessons Learn has once every idea's Lesson is done: the ideas in Briefing order, in as few groups of at
+// most six as hold them, as even as possible, larger groups first (7 ideas → 4 + 3, 13 → 5 + 4 + 4). A single idea
+// has none: a Review lesson connects two or more.
+export function planReviewLessons(ideas: readonly KeyIdea[]): string[][] {
+  if (ideas.length < 2) return [];
+  const count = Math.ceil(ideas.length / maxReviewIdeas);
+  const smaller = Math.floor(ideas.length / count);
+  const larger = ideas.length % count;
+  const groups: string[][] = [];
+  let next = 0;
+  for (let group = 0; group < count; group++) {
+    const size = group < larger ? smaller + 1 : smaller;
+    groups.push(ideas.slice(next, next + size).map(({ id }) => id));
+    next += size;
+  }
+  return groups;
+}
+
+const maxReviewIdeas = 6;
+
+// Finished: every idea's Lesson done, and every planned Review lesson written and done. Done-ness follows the Quiz
+// answers, so a Lesson written again has to be done again.
+export function isLearnFinished(learn: LearnProgress, ideas: readonly KeyIdea[]): boolean {
+  const ideaLessonsDone = ideas.every(({ id }) => {
+    const lesson = ideaLessonOf(learn, id);
+    return lesson !== undefined && isLessonDone(lesson);
+  });
+  const reviews = learn.lessons.filter(({ kind }) => kind === "review");
+  return ideaLessonsDone && reviews.length === planReviewLessons(ideas).length && reviews.every(isLessonDone);
 }
 
 // The Key idea a new Lesson is written on: `ideaId`'s, which must have none yet, else the first in learning order

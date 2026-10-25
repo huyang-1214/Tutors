@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Lesson, SessionCommand, SessionView } from "../../../shared/schemas";
+import { Quiz } from "./Quiz";
+
+afterEach(cleanup);
+
+const lesson: Lesson = {
+  number: 2,
+  kind: "idea",
+  ideaIds: ["i1"],
+  createdAt: "2026-10-25T10:00:00.000Z",
+  fileName: "0002-why-water-rises.html",
+  content: {
+    title: "Why water rises",
+    whyItMatters: "Why.",
+    sections: [{ heading: "H", text: "T", sources: [{ file: "water.pdf" }] }],
+    example: { text: "E" },
+    recap: ["R"],
+    buildsOnIdeaIds: [],
+    referenceEntries: [],
+  },
+  quiz: [
+    {
+      question: "What lifts water?",
+      kind: "single",
+      choices: ["Wind", "The sun's heat", "Cold air"],
+      correctIndexes: [1],
+      explanation: "Heat makes vapour.",
+    },
+    {
+      question: "Which are true?",
+      kind: "multiple",
+      choices: ["Sun warms sea", "Rain falls up", "Steam goes up"],
+      correctIndexes: [0, 2],
+      explanation: "Both happen.",
+    },
+  ],
+};
+
+const answered = (chosen: (number[] | undefined)[]): Lesson => ({
+  ...lesson,
+  quiz: lesson.quiz.map((question, index) => {
+    const chosenIndexes = chosen[index];
+    return chosenIndexes === undefined ? question : { ...question, chosenIndexes };
+  }),
+});
+
+function renderQuiz(shown: Lesson, locked = false) {
+  const sent: SessionCommand[] = [];
+  const send = async (command: SessionCommand) => {
+    sent.push(command);
+    return {} as SessionView;
+  };
+  const view = render(<Quiz lesson={shown} glossary={[]} locked={locked} send={send} />);
+  const question = (index: number) =>
+    screen.getAllByRole("listitem").filter((item) => item.matches(".quiz-question"))[index]!;
+  return {
+    user: userEvent.setup(),
+    sent,
+    question,
+    rerender: (next: Lesson) => view.rerender(<Quiz lesson={next} glossary={[]} locked={locked} send={send} />),
+  };
+}
+
+describe("the Quiz", () => {
+  it("asks a single question with radios and a multiple one with checkboxes, saying to select all that apply", () => {
+    const { question } = renderQuiz(lesson);
+
+    expect(within(question(0)).getAllByRole("radio")).toHaveLength(3);
+    expect(within(question(1)).getAllByRole("checkbox")).toHaveLength(3);
+    expect(question(1).querySelector("p")?.textContent).toBe("Which are true? (select all that apply)");
+  });
+
+  it("checks a question only once something is picked, sending the picks", async () => {
+    const { user, sent, question } = renderQuiz(lesson);
+    const check = within(question(1)).getByRole("button", { name: "Check" }) as HTMLButtonElement;
+    expect(check.disabled).toBe(true);
+
+    await user.click(within(question(1)).getByRole("checkbox", { name: "Steam goes up" }));
+    await user.click(within(question(1)).getByRole("checkbox", { name: "Sun warms sea" }));
+    await user.click(check);
+
+    expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 2, questionIndex: 1, chosenIndexes: [2, 0] }]);
+  });
+
+  it("shows a checked answer locked, with the correct choices marked, the chosen wrong one too, and why", () => {
+    const { question } = renderQuiz(answered([[0], [0, 2]]));
+
+    expect(within(question(0)).getByText("✗ Not quite")).toBeTruthy();
+    expect(within(question(0)).getByText("Heat makes vapour.")).toBeTruthy();
+    const marks = [...question(0).querySelectorAll(".quiz-choice")].map((choice) => choice.className);
+    expect(marks).toEqual(["quiz-choice wrong", "quiz-choice correct", "quiz-choice"]);
+    expect(
+      within(question(0))
+        .getAllByRole("radio")
+        .every((radio) => (radio as HTMLInputElement).disabled),
+    ).toBe(true);
+    expect(within(question(1)).getByText("✓ Right")).toBeTruthy();
+  });
+
+  it("says the Lesson is done once every question is answered", () => {
+    renderQuiz(answered([[1], [0, 2]]));
+
+    expect(
+      screen.getByText("✓ Lesson done. Your answers are kept as practice; Grill statuses don't change."),
+    ).toBeTruthy();
+  });
+
+  it("clears a question on Redo, and the next Check sends the new answer", async () => {
+    const { user, sent, question } = renderQuiz(answered([[0]]));
+
+    await user.click(within(question(0)).getByRole("button", { name: "Redo" }));
+    expect(within(question(0)).queryByText("✗ Not quite")).toBeNull();
+    expect(
+      within(question(0))
+        .getAllByRole("radio")
+        .some((radio) => (radio as HTMLInputElement).checked),
+    ).toBe(false);
+    await user.click(within(question(0)).getByRole("radio", { name: "The sun's heat" }));
+    await user.click(within(question(0)).getByRole("button", { name: "Check" }));
+
+    expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 2, questionIndex: 0, chosenIndexes: [1] }]);
+  });
+
+  it("can't be answered or redone while locked", () => {
+    const { question } = renderQuiz(answered([[0]]), true);
+
+    expect((within(question(0)).getByRole("button", { name: "Redo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      within(question(1))
+        .getAllByRole("checkbox")
+        .every((box) => (box as HTMLInputElement).disabled),
+    ).toBe(true);
+  });
+});
