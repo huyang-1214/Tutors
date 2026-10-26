@@ -610,7 +610,8 @@ export type FoundItem = z.infer<typeof foundItemSchema>;
 
 // A crawl as the form follows it, and each event of its stream: running (the items found so far, and the address
 // being fetched, null until the first page's fetch); ended with its items (done, stopped at the limit with more left,
-// cancelled); or refused before any page was fetched, with the reason worded in the Language.
+// cancelled) and how many items were left out because an earlier one had their content (`duplicates`: the limit
+// counts them too); or refused before any page was fetched, with the reason worded in the Language.
 const crawlFields = { id: z.string(), url: z.string(), maxPages: z.number() };
 export const crawlViewSchema = z.discriminatedUnion("state", [
   z.object({ ...crawlFields, state: z.literal("running"), found: z.number(), fetching: z.string().nullable() }),
@@ -618,6 +619,7 @@ export const crawlViewSchema = z.discriminatedUnion("state", [
     ...crawlFields,
     state: z.enum(["done", "stoppedAtLimit", "cancelled"]),
     items: z.array(foundItemSchema),
+    duplicates: z.number().int().nonnegative(),
   }),
   z.object({ ...crawlFields, state: z.literal("refused"), refusal: z.string() }),
 ]);

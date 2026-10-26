@@ -30,7 +30,8 @@ type Found = Omit<FoundItem, "problem"> & { problem?: WebProblem };
 
 // How a crawl ended; a refusal of null is a crawl the app itself failed.
 type Ended =
-  { state: "done" | "stoppedAtLimit" | "cancelled"; items: Found[] } | { state: "refused"; refusal: WebProblem | null };
+  | { state: "done" | "stoppedAtLimit" | "cancelled"; items: Found[]; duplicates: number }
+  | { state: "refused"; refusal: WebProblem | null };
 
 type Job = {
   id: string;
@@ -95,7 +96,7 @@ export function createCrawls({
     const items = ended.items.map(({ problem, ...item }) =>
       problem === undefined ? item : { ...item, problem: strings.problem(problem) },
     );
-    return { ...fields, state: ended.state, items };
+    return { ...fields, state: ended.state, items, duplicates: ended.duplicates };
   };
 
   const changed = (job: Job): void => {
@@ -189,8 +190,8 @@ function linkProblem(link: string): WebProblem | null {
 // A fetched original's title, size and readability, and whether the store held it before this crawl.
 type Reading = { title: string | null; words: number | null; readable: boolean; alreadyFetched: boolean };
 
-// Lists the items, leaving out duplicates (their content is listed once, at the item that has it). Each fetched item's
-// name is unique within the crawl.
+// Lists the items, leaving out duplicates (their content is listed once, at the item that has it) but counting them.
+// Each fetched item's name is unique within the crawl.
 function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
   if (result.end === "refused") return { state: "refused", refusal: result.refusal };
   const usedNames = new Set<string>();
@@ -217,7 +218,8 @@ function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
     usedNames.add(name.toLowerCase());
     items.push({ id: item.sha256, name, address: item.finalAddress, type: item.type, words, readable, alreadyFetched });
   }
-  return { state: result.end, items };
+  const duplicates = result.items.filter((item) => item.kind === "duplicate").length;
+  return { state: result.end, items, duplicates };
 }
 
 // A fetched item's title (an HTML page's), its word count (null for a PDF, whose text the server doesn't read) and

@@ -55,7 +55,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 ### Settled in the grilling
 
 - Scope: same site (scheme, host and port), pages whose path starts with the link's path, found by following links in the pages; plus supported files linked from them under the same path. *(Q1, Q7)*
-- Limit 50 pages by default, adjustable up to 200; "stopped at the limit" shown. *(Q2)*
+- Limit 50 pages by default, adjustable up to 200; "stopped at the limit" shown. *(Q2)* The limit counts every page checked, failed and duplicate ones included, so the message says how they add up: "Stopped after checking 50 pages: 31 listed, 12 the same as another, 7 failed" (review fix, 2026-10-26).
 - One Document per page, named by the page's title; a snapshot, never re-fetched. *(Q3, Q4)*
 - Links and dropped files mix freely; several links per Session. *(Q5)*
 - "Find pages" crawls first and lists the pages with tick boxes before Start; Start uses exactly the fetched pages. *(Q6, Q16)*

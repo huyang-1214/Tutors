@@ -3,6 +3,10 @@
 import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
 
+// What a crawl that stopped at the limit checked: every item counted, those listed, those the same as another, and
+// those that failed.
+export type CheckedPages = { checked: number; listed: number; duplicates: number; failed: number };
+
 const en = {
   // The Session name rules' messages, shown live in the new-Session form and sent by the server.
   nameRules: {
@@ -82,7 +86,14 @@ const en = {
     cancel: "Cancel",
     // The scope a crawled link covers: the folder's address.
     pagesUnder: (folder: string): string => `Pages under ${folder}`,
-    stoppedAtLimit: (max: number): string => `stopped at the limit of ${max} ${max === 1 ? "page" : "pages"}`,
+    // The limit counts every page checked: listed, the same as another (left out), or failed (listed with its problem).
+    stoppedAtLimit: ({ checked, listed, duplicates, failed }: CheckedPages): string =>
+      `Stopped after checking ${checked} ${checked === 1 ? "page" : "pages"}: ` +
+      [
+        `${listed} listed`,
+        ...(duplicates === 0 ? [] : [`${duplicates} the same as another`]),
+        ...(failed === 0 ? [] : [`${failed} failed`]),
+      ].join(", "),
     cancelled: "cancelled; the pages found by then are kept",
     alreadyListed: (count: number): string =>
       count === 1
@@ -235,7 +246,13 @@ const zh: HomeStrings = {
     found: (count) => `已找到 ${count} 个网页…`,
     cancel: "取消",
     pagesUnder: (folder) => `${folder} 下的网页`,
-    stoppedAtLimit: (max) => `达到 ${max} 个网页的上限，已停止`,
+    stoppedAtLimit: ({ checked, listed, duplicates, failed }) =>
+      `检查了 ${checked} 个网页后停止：` +
+      [
+        `列出 ${listed} 个`,
+        ...(duplicates === 0 ? [] : [`${duplicates} 个与其他网页相同`]),
+        ...(failed === 0 ? [] : [`${failed} 个失败`]),
+      ].join("，"),
     cancelled: "已取消；保留目前找到的网页",
     alreadyListed: (count) => `找到的网页中有 ${count} 个已在列表里，已略过。`,
     lostCrawl: "跟丢了这次查找。请重新查找网页。",

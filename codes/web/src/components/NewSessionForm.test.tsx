@@ -310,12 +310,18 @@ describe("a Web link on the new-Session form", () => {
     found,
     fetching,
   });
-  const ended = (state: "done" | "stoppedAtLimit" | "cancelled", items: FoundItem[], url = guide): CrawlView => ({
+  const ended = (
+    state: "done" | "stoppedAtLimit" | "cancelled",
+    items: FoundItem[],
+    url = guide,
+    duplicates = 0,
+  ): CrawlView => ({
     id: `crawl ${url}`,
     url,
     maxPages: 50,
     state,
     items,
+    duplicates,
   });
 
   // Every request the form makes, and the answers: a started crawl runs, a cancel answers `cancelled`, a check
@@ -460,17 +466,29 @@ describe("a Web link on the new-Session form", () => {
     const { user, start, find, stream } = renderLinkForm();
     const other = "https://example.org/notes";
 
-    await find(guide, "2");
-    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 2 });
-    stream().emit({ ...ended("stoppedAtLimit", [page(1), page(2)]), maxPages: 2 } as CrawlView);
-    expect(screen.getByText("stopped at the limit of 2 pages")).toBeTruthy();
+    await find(guide, "4");
+    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 4 });
+    const gone = page(9, {
+      id: null,
+      readable: false,
+      words: null,
+      problem: "The site answered with HTTP status 404.",
+    });
+    stream().emit({ ...ended("stoppedAtLimit", [page(1), page(2), gone], guide, 1), maxPages: 4 } as CrawlView);
+    // Every page checked counts towards the limit: those listed, those the same as another, and those that failed.
+    expect(screen.getByText("Stopped after checking 4 pages: 2 listed, 1 the same as another, 1 failed")).toBeTruthy();
     expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
     expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe("");
 
     await find(other);
     stream().emit(ended("done", [page(3, { address: `${other}/page-3.html` })], other));
     expect(screen.getByText("Pages under https://example.org/notes/")).toBeTruthy();
-    expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 1.html", "🌐 Page 2.html", "🌐 Page 3.html"]);
+    expect(ticks().map(([name]) => name)).toEqual([
+      "🌐 Page 1.html",
+      "🌐 Page 2.html",
+      "🌐 Page 9.html",
+      "🌐 Page 3.html",
+    ]);
 
     await user.click(screen.getAllByRole("button", { name: "remove" })[0]!);
     expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 3.html"]);
@@ -578,7 +596,7 @@ describe("a Web link on the new-Session form", () => {
       maxPages: 2,
     } as CrawlView);
 
-    expect(screen.getByText("达到 2 个网页的上限，已停止")).toBeTruthy();
+    expect(screen.getByText("检查了 2 个网页后停止：列出 2 个")).toBeTruthy();
     expect(screen.getByText("https://example.com/guide/ 下的网页")).toBeTruthy();
     expect(screen.getByText("160,000 字")).toBeTruthy();
     expect(screen.getByText("✓ 已抓取过")).toBeTruthy();

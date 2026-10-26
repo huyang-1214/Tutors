@@ -17,7 +17,12 @@ type FoundPage = FoundItem & { ticked: boolean };
 export type WebLink = {
   key: number;
   url: string;
-  ended: { state: "done" | "stoppedAtLimit" | "cancelled"; maxPages: number; items: FoundPage[] } | null;
+  ended: {
+    state: "done" | "stoppedAtLimit" | "cancelled";
+    maxPages: number;
+    items: FoundPage[];
+    duplicates: number;
+  } | null;
 };
 
 // The crawl being followed; `crawlId` is null until the server has started it.
@@ -80,7 +85,7 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
     const link: WebLink = {
       key: nextKey.current++,
       url: view.url,
-      ended: { state: view.state, maxPages: view.maxPages, items },
+      ended: { state: view.state, maxPages: view.maxPages, items, duplicates: view.duplicates },
     };
     setLinks((current) =>
       current.some(({ url }) => url === view.url)
@@ -326,13 +331,17 @@ export function FoundItemRows({
   const text = strings.webLink;
   const { link, items, leftOut } = listed;
   if (link.ended === null) return null;
-  const { state, maxPages } = link.ended;
+  const { state, items: found, duplicates } = link.ended;
+  // Every item the crawl checked counts towards the limit: those listed, those failed, and those left out because an
+  // earlier one has their content.
+  const failed = found.filter((item) => item.id === null).length;
+  const checked = { checked: found.length + duplicates, listed: found.length - failed, duplicates, failed };
   return (
     <>
       <li className="web-link-group">
         <strong>🌐 {link.url}</strong>
         <span className="muted">{text.pagesUnder(scopeFolderOf(new URL(link.url)).href)}</span>
-        {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(maxPages)}</span>}
+        {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
         {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>
           {strings.form.remove}

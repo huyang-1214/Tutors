@@ -157,9 +157,15 @@ describe("Crawl API", () => {
     ]);
   });
 
+  it("counts the items left out because an earlier one has their content", async () => {
+    const crawl = await crawlToEnd("https://x.com/guide/");
+    // copy-of-a.html is a.html again.
+    expect(crawl).toMatchObject({ state: "done", duplicates: 1 });
+  });
+
   it("stops at the limit and says so", async () => {
     const crawl = await crawlToEnd("https://x.com/guide/", 2);
-    expect(crawl).toMatchObject({ state: "stoppedAtLimit", maxPages: 2 });
+    expect(crawl).toMatchObject({ state: "stoppedAtLimit", maxPages: 2, duplicates: 0 });
     expect(crawl.items.map((item: { address: string }) => item.address)).toEqual([
       "https://x.com/guide/",
       "https://x.com/guide/a.html",

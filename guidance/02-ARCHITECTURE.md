@@ -262,7 +262,7 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `GET /api/settings` | | `Settings { language: "en"\|"zh" }` |
 | `PUT /api/settings` | `{ language }` | `Settings` after saving; an invalid value is 400 "Invalid request." |
 | `POST /api/crawls` | `{ url, maxPages? }` (1–200, default 50) | `CrawlView` (201), running; a link that isn't an http/https address is 400, worded in the Language |
-| `GET /api/crawls/:id` | | `CrawlView`: `running {found, fetching}` \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[]}` \| `refused {refusal}` |
+| `GET /api/crawls/:id` | | `CrawlView`: `running {found, fetching}` \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[], duplicates}` (`duplicates`: items left out because an earlier one has their content; the limit counts them) \| `refused {refusal}` |
 | `GET /api/crawls/:id/events` | | SSE: the `CrawlView` now, then at each change; the stream ends after the ended view |
 | `POST /api/crawls/:id/cancel` | | the ended `CrawlView`, keeping what was found |
 
