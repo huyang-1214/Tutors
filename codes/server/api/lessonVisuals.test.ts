@@ -165,6 +165,37 @@ describe("a Lesson's Visuals", () => {
     expect(lesson.content.sections).toEqual(lessonReply.sections);
   });
 
+  it("are named in the one fix request beside the step's own problem, and kept once fixed", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    const invented = {
+      ...table,
+      rows: [
+        ["Simple", "£1,500"],
+        ["Compound", "£1,700"],
+      ],
+    };
+    const [first, ...rest] = lessonReply.quiz;
+    const uneven = {
+      ...withSectionVisual(invented),
+      quiz: [{ ...first, choices: ["Compound interest", "Simple", "Neither one"] }, ...rest],
+    };
+    harness.setReply("lesson", ({ prompt }) =>
+      prompt.includes("Your previous reply was rejected") ? withSectionVisual(table) : uneven,
+    );
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(
+      "Your previous reply was rejected: quiz question 1 has choices of 2, 1, 2 words: give every choice the same number of words. " +
+        "section 1's visual: £1,700 isn't in the documents it cites (interest.txt)",
+    );
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.sections[0].visual).toEqual(table);
+  });
+
   it("are held to the checks in a Review lesson too", async () => {
     harness = await createTestApp();
     await learning(harness, 2);

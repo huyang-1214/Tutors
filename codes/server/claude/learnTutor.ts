@@ -120,7 +120,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
   ): Promise<LessonWritten> => {
     const { reply, sdkSessionId, writtenIn } = await callStep(runner, {
       ...call,
-      softCheckReply: (written) => call.softCheckReply?.(written) ?? lessonVisualsProblem(written, documentTexts),
+      softCheckReply: (written) =>
+        everyProblem(call.softCheckReply?.(written) ?? null, lessonVisualsProblem(written, documentTexts)),
     });
     return lessonWritten(reply, writtenIn, sdkSessionId, documentTexts);
   };
@@ -219,7 +220,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       const common = {
         prompt,
         ...stepBase(call),
-        softCheckReply: (written: WrittenLesson) => unmarkedProblem(written) ?? choiceWordsProblem(written),
+        softCheckReply: (written: WrittenLesson) => everyProblem(unmarkedProblem(written), choiceWordsProblem(written)),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
       return lesson.kind === "idea"
@@ -385,8 +386,14 @@ function choiceWordsProblem(reply: Pick<LessonReply, "quiz">): string | null {
   for (const [index, { choices }] of reply.quiz.entries()) {
     const words = choices.map(countWords);
     if (new Set(words).size > 1) {
-      return `quiz question ${index + 1} has choices of ${words.join(", ")} words: give every choice the same number of words`;
+      return `quiz question ${index + 1} has choices of ${words.join(", ")} words: give every choice the same number of words.`;
     }
   }
   return null;
+}
+
+// The soft checks' problems together, so the one retry names each: a Visual it doesn't name would be dropped unasked.
+function everyProblem(...problems: (string | null)[]): string | null {
+  const found = problems.filter((problem) => problem !== null);
+  return found.length === 0 ? null : found.join(" ");
 }

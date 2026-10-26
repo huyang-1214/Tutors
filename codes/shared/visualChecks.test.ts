@@ -238,9 +238,10 @@ describe("a Lesson reply's Visuals", () => {
     example: { text: "£1,000 at 5%.", visual: { ...chart, series: [{ name: "Simple", values: [1, 2, 3] }] } },
   };
 
-  it("gives the first problem, saying which Visual has it", () => {
+  it("names every Visual's problem, saying which Visual has it", () => {
     expect(lessonVisualsProblem(reply, documents)).toBe(
-      "section 3's visual: step 1's label has 7 words: keep it to 6.",
+      "section 3's visual: step 1's label has 7 words: keep it to 6. " +
+        "the example's visual: 1 isn't in the documents it cites (interest.pdf): use their numbers, or say how they were worked out in workedOutFrom.",
     );
     expect(lessonVisualsProblem({ ...reply, sections: reply.sections.slice(0, 2) }, documents)).toMatch(
       /^the example's visual: 1 isn't in the documents it cites/,

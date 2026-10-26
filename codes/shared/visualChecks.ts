@@ -39,15 +39,18 @@ export function visualProblem(visual: Visual, documentTexts: DocumentTexts): str
   return summaryProblem(visual.summary) ?? kindProblem(visual) ?? numbersProblem(visual, documentTexts);
 }
 
-// The first problem with any Visual in a Lesson reply, saying where it is: the soft check that earns one retry.
+// Every Visual's problem in a Lesson reply, each saying where it is, or null when all are fine: the soft check that
+// earns one retry, which names every Visual that would otherwise be dropped.
 export function lessonVisualsProblem(reply: VisualHolder, documentTexts: DocumentTexts): string | null {
-  for (const [index, { visual }] of reply.sections.entries()) {
+  const parts = [
+    ...reply.sections.map((section, index) => [`section ${index + 1}'s visual`, section] as const),
+    ["the example's visual", reply.example] as const,
+  ];
+  const problems = parts.flatMap(([where, { visual }]) => {
     const problem = visual === undefined ? null : visualProblem(visual, documentTexts);
-    if (problem !== null) return `section ${index + 1}'s visual: ${problem}`;
-  }
-  const { visual } = reply.example;
-  const problem = visual === undefined ? null : visualProblem(visual, documentTexts);
-  return problem === null ? null : `the example's visual: ${problem}`;
+    return problem === null ? [] : [`${where}: ${problem}`];
+  });
+  return problems.length === 0 ? null : problems.join(" ");
 }
 
 // The reply with every Visual that breaks a rule dropped, and the rest as it was: after the one retry.
