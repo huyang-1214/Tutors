@@ -10,6 +10,7 @@ import {
   roundTextSchema,
   sideQuestionTextSchema,
   sourceLocationSchema,
+  visualSchema,
 } from "../../shared/schemas";
 
 // A glossary term as Claude writes it: what it was written in, its Translations and whether the learner edited it are
@@ -77,17 +78,27 @@ export const sideQuestionReplySchema = z.object({
 // wait-what's restatement, in the Session glossary's words.
 export const simplifyReplySchema = z.object({ simpler: z.string().min(1) });
 
-// A Lesson on one Key idea (guide §3.6): its content and Quiz side by side, the choices in Claude's order.
+// A Lesson on one Key idea (guide §3.6): its content and Quiz side by side, the choices in Claude's order. A section
+// and the Example may each carry a Visual, held to the Visual checks after zod's.
 export const lessonReplySchema = z.object({
   title: z.string().min(1),
   whyItMatters: z.string().min(1),
   sections: z
     .array(
-      z.object({ heading: z.string().min(1), text: z.string().min(1), sources: z.array(sourceLocationSchema).min(1) }),
+      z.object({
+        heading: z.string().min(1),
+        text: z.string().min(1),
+        sources: z.array(sourceLocationSchema).min(1),
+        visual: visualSchema.optional(),
+      }),
     )
     .min(1)
     .max(6),
-  example: z.object({ text: z.string().min(1), source: sourceLocationSchema.optional() }),
+  example: z.object({
+    text: z.string().min(1),
+    source: sourceLocationSchema.optional(),
+    visual: visualSchema.optional(),
+  }),
   recap: z.array(z.string().min(1)).min(2).max(5),
   buildsOnIdeaIds: z.array(z.string()),
   referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
@@ -110,14 +121,7 @@ export type LessonReply = z.infer<typeof lessonReplySchema>;
 // A Review lesson connecting a group of Key ideas: like a Lesson, but each section and quiz question names its ideas.
 export const reviewLessonReplySchema = lessonReplySchema.extend({
   sections: z
-    .array(
-      z.object({
-        heading: z.string().min(1),
-        text: z.string().min(1),
-        sources: z.array(sourceLocationSchema).min(1),
-        ideaIds: z.array(z.string()).min(1),
-      }),
-    )
+    .array(lessonReplySchema.shape.sections.element.extend({ ideaIds: z.array(z.string()).min(1) }))
     .min(1)
     .max(8),
   quiz: z

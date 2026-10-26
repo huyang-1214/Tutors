@@ -1,7 +1,7 @@
 // The Translations modules: versions and the overlay, the Pieces, and the additions rule.
 import { describe, expect, it } from "vitest";
 import { idea, term } from "../server/api/translationTestSupport";
-import type { GrillProgress, LearnProgress, Lesson, Round, Session } from "./schemas";
+import type { GrillProgress, LearnProgress, Lesson, Round, Session, Visual } from "./schemas";
 import { withAdditionIn } from "./translationAdditions";
 import { missingPieces, translationMinutes, translationOffer } from "./translationPieces";
 import {
@@ -9,6 +9,7 @@ import {
   languageOf,
   overlayRecords,
   shownIn,
+  textOf,
   withTranslation,
   type SessionRecords,
 } from "./translations";
@@ -249,6 +250,117 @@ describe("the overlay", () => {
     const translated = withTranslation(lesson(1), "zh", lessonInChinese);
     const shown = overlayRecords(records({ learn: learn({ lessons: [translated] }) }), "en");
     expect(shown.learn?.lessons[0]?.content.title).toBe("Lesson 1");
+  });
+});
+
+describe("a Lesson's Visuals", () => {
+  const sources = [{ file: "water.pdf", page: 2 }];
+  const table: Visual = {
+    kind: "table",
+    summary: "The sea holds most of the water.",
+    sources,
+    columns: ["Store", "Share"],
+    rows: [["Sea", "97%"]],
+  };
+  const chart: Visual = {
+    kind: "chart",
+    chartKind: "bar",
+    summary: "More rain falls in winter.",
+    sources,
+    workedOutFrom: "Monthly totals added up.",
+    xLabel: "Season",
+    yLabel: "Rain (mm)",
+    xValues: ["Summer", 2026],
+    series: [{ name: "Rain", values: [40, 120] }],
+  };
+  const diagram: Visual = {
+    kind: "diagram",
+    summary: "Water goes round.",
+    sources,
+    steps: [{ label: "Evaporation", note: "The sun heats it." }, { label: "Rain" }],
+    loops: true,
+  };
+  const withVisuals = lesson(1, {
+    content: {
+      ...lesson(1).content,
+      sections: [
+        { ...lesson(1).content.sections[0]!, visual: table },
+        { ...lesson(1).content.sections[1]!, visual: diagram },
+      ],
+      example: { ...lesson(1).content.example, visual: chart },
+    },
+  });
+  const visualsInChinese = {
+    ...lessonInChinese,
+    content: {
+      ...lessonInChinese.content,
+      sections: [
+        {
+          ...lessonInChinese.content.sections[0]!,
+          visual: { summary: "海洋存水最多。", columns: ["储存", "占比"], rows: [["海洋", "97%"]] },
+        },
+        {
+          ...lessonInChinese.content.sections[1]!,
+          visual: { summary: "水循环。", steps: [{ label: "蒸发", note: "太阳加热。" }, { label: "降雨" }] },
+        },
+      ],
+      example: {
+        ...lessonInChinese.content.example,
+        visual: {
+          summary: "冬季降雨更多。",
+          workedOutFrom: "月度总量相加。",
+          xLabel: "季节",
+          yLabel: "降雨（毫米）",
+          xValues: ["夏季", 2026],
+          series: [{ name: "降雨" }],
+        },
+      },
+    },
+  };
+
+  it("are translated by their words: summary, labels, cells, steps, notes and how they were worked out", () => {
+    const text = textOf("lesson", withVisuals);
+    expect(text.content.sections.map(({ visual }) => visual)).toEqual([
+      { summary: "The sea holds most of the water.", columns: ["Store", "Share"], rows: [["Sea", "97%"]] },
+      { summary: "Water goes round.", steps: [{ label: "Evaporation", note: "The sun heats it." }, { label: "Rain" }] },
+    ]);
+    expect(text.content.example.visual).toEqual({
+      summary: "More rain falls in winter.",
+      workedOutFrom: "Monthly totals added up.",
+      xLabel: "Season",
+      yLabel: "Rain (mm)",
+      xValues: ["Summer", 2026],
+      series: [{ name: "Rain" }],
+    });
+  });
+
+  it("are shown in the Language with their kind, sources and numbers as they were", () => {
+    const shown = shownIn("lesson", withTranslation(withVisuals, "zh", visualsInChinese), "zh");
+    expect(shown.content.sections[0]?.visual).toEqual({
+      ...table,
+      summary: "海洋存水最多。",
+      columns: ["储存", "占比"],
+      rows: [["海洋", "97%"]],
+    });
+    expect(shown.content.sections[1]?.visual).toEqual({
+      ...diagram,
+      summary: "水循环。",
+      steps: [{ label: "蒸发", note: "太阳加热。" }, { label: "降雨" }],
+    });
+    expect(shown.content.example.visual).toEqual({
+      ...chart,
+      summary: "冬季降雨更多。",
+      workedOutFrom: "月度总量相加。",
+      xLabel: "季节",
+      yLabel: "降雨（毫米）",
+      xValues: ["夏季", 2026],
+      series: [{ name: "降雨", values: [40, 120] }],
+    });
+  });
+
+  it("leave a Lesson missing in the Language until its Translation has their words", () => {
+    expect(hasVersionIn("lesson", withTranslation(withVisuals, "zh", lessonInChinese), "zh")).toBe(false);
+    expect(hasVersionIn("lesson", withTranslation(withVisuals, "zh", visualsInChinese), "zh")).toBe(true);
   });
 });
 

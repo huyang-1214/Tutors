@@ -237,7 +237,63 @@ export const quizQuestionSchema = z.object({
 });
 export type QuizQuestion = z.infer<typeof quizQuestionSchema>;
 
-// What a Lesson teaches, as Claude wrote it. Its text uses the safe renderer's block markup.
+// A Visual (ADR 0007): a table, chart or diagram as data, which the app checks and draws. Each carries a one-sentence
+// summary (what Claude sees of it later), the locations its content comes from, and, when its numbers are worked out
+// rather than quoted from the Documents, how (`workedOutFrom`, e.g. "A = P(1 + r)^t, P = £1,000, r = 5%"). The limits
+// zod can't state (each row as long as the columns, each series as long as the x values, word counts, the numbers
+// rule) are the Visual checks' (`visualChecks.ts`).
+const visualCommon = {
+  summary: z.string().min(1),
+  sources: z.array(sourceLocationSchema).min(1),
+  workedOutFrom: z.string().min(1).optional(),
+};
+
+export const maxTableColumns = 8;
+export const maxTableRows = 20;
+export const maxChartPoints = 40;
+export const maxChartSeries = 4;
+export const maxDiagramSteps = 8;
+
+export const visualSchema = z.discriminatedUnion("kind", [
+  // A header row and rows of cells: short text, a number ("£1,628.89", "5%"), `$…$` maths or a glossary term.
+  z.object({
+    kind: z.literal("table"),
+    ...visualCommon,
+    columns: z.array(z.string().min(1)).min(2).max(maxTableColumns),
+    rows: z.array(z.array(z.string()).min(1).max(maxTableColumns)).min(1).max(maxTableRows),
+  }),
+  // Lines or groups of bars over the x values (labels or numbers), both axes labelled with their units.
+  z.object({
+    kind: z.literal("chart"),
+    ...visualCommon,
+    chartKind: z.enum(["line", "bar"]),
+    xLabel: z.string().min(1),
+    yLabel: z.string().min(1),
+    xValues: z
+      .array(z.union([z.string().min(1), z.number()]))
+      .min(1)
+      .max(maxChartPoints),
+    series: z
+      .array(z.object({ name: z.string().min(1), values: z.array(z.number()).min(1).max(maxChartPoints) }))
+      .min(1)
+      .max(maxChartSeries),
+  }),
+  // A chain of steps, no branches; `loops` takes the last step back to the first, for a cycle.
+  z.object({
+    kind: z.literal("diagram"),
+    ...visualCommon,
+    steps: z
+      .array(z.object({ label: z.string().min(1), note: z.string().min(1).optional() }))
+      .min(2)
+      .max(maxDiagramSteps),
+    loops: z.boolean(),
+  }),
+]);
+export type Visual = z.infer<typeof visualSchema>;
+export type VisualKind = Visual["kind"];
+
+// What a Lesson teaches, as Claude wrote it. Its text uses the safe renderer's block markup. A section and the Example
+// may each hold one Visual, shown after its text.
 export const lessonContentSchema = z.object({
   title: z.string().min(1),
   whyItMatters: z.string().min(1),
@@ -251,11 +307,16 @@ export const lessonContentSchema = z.object({
         ideaIds: z.array(z.string()).optional(),
         // Marks a section rewritten with a Side question's answer worked in ("Add to this lesson").
         addedFromQuestion: z.boolean().optional(),
+        visual: visualSchema.optional(),
       }),
     )
     .min(1)
     .max(8),
-  example: z.object({ text: z.string().min(1), source: sourceLocationSchema.optional() }),
+  example: z.object({
+    text: z.string().min(1),
+    source: sourceLocationSchema.optional(),
+    visual: visualSchema.optional(),
+  }),
   recap: z.array(z.string().min(1)).min(1),
   buildsOnIdeaIds: z.array(z.string()),
   // The compressed essence for the reference sheets: formulas, rules and definitions, one line each.
@@ -263,14 +324,33 @@ export const lessonContentSchema = z.object({
 });
 export type LessonContent = z.infer<typeof lessonContentSchema>;
 
+// A Visual's words, whichever its kind: its summary and `workedOutFrom`, a table's header and cells, a chart's axis
+// labels, x values and series names, a diagram's step labels and notes. Its kind, sources, chart kind, series values
+// and loop are the Visual's own, never translated. A number among the x values stays a number; numbers written in the
+// words (a cell's "£1,628.89") are the translation checks' to keep.
+export const visualTextSchema = z.object({
+  summary: z.string().min(1),
+  workedOutFrom: z.string().min(1).optional(),
+  columns: z.array(z.string()).optional(),
+  rows: z.array(z.array(z.string())).optional(),
+  xLabel: z.string().optional(),
+  yLabel: z.string().optional(),
+  xValues: z.array(z.union([z.string(), z.number()])).optional(),
+  series: z.array(z.object({ name: z.string() })).optional(),
+  steps: z.array(z.object({ label: z.string(), note: z.string().optional() })).optional(),
+});
+export type VisualText = z.infer<typeof visualTextSchema>;
+
 // A Lesson's text with its Quiz's, in the stored order: sections, recap lines, reference entries, Quiz questions and
 // their choices by position. The choices' order is the shuffled one, so the correct indexes hold for every version.
 export const lessonTextSchema = z.object({
   content: z.object({
     title: z.string().min(1),
     whyItMatters: z.string().min(1),
-    sections: z.array(z.object({ heading: z.string().min(1), text: z.string().min(1) })),
-    example: z.object({ text: z.string().min(1) }),
+    sections: z.array(
+      z.object({ heading: z.string().min(1), text: z.string().min(1), visual: visualTextSchema.optional() }),
+    ),
+    example: z.object({ text: z.string().min(1), visual: visualTextSchema.optional() }),
     recap: z.array(z.string().min(1)),
     referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
   }),
