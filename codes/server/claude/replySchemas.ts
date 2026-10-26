@@ -1,6 +1,16 @@
 // The JSON each step asks Claude for. Each is also sent to Claude as the reply's JSON schema.
 import { z } from "zod";
-import { glossaryTermSchema, grillSummaryTextSchema, sourceLocationSchema } from "../../shared/schemas";
+import {
+  briefingTextSchema,
+  glossaryTermSchema,
+  glossaryTermTextSchema,
+  grillSummaryTextSchema,
+  keyIdeaTextSchema,
+  lessonTextSchema,
+  roundTextSchema,
+  sideQuestionTextSchema,
+  sourceLocationSchema,
+} from "../../shared/schemas";
 
 // A glossary term as Claude writes it: what it was written in, its Translations and whether the learner edited it are
 // the app's to record.
@@ -134,6 +144,24 @@ export const lessonRewriteReplySchema = lessonReplySchema.extend({
 export const reviewLessonRewriteReplySchema = reviewLessonReplySchema.extend({
   sections: z.array(reviewLessonReplySchema.shape.sections.element.extend(markedSection)).min(1).max(8),
 });
+
+// The translate step's replies, one per kind of piece: its text in the shape it was sent, which is the records' text
+// shape (shared/schemas.ts). The structure check holds a reply to exactly the fields and items sent.
+export const translateBriefingReplySchema = z.object({
+  briefing: briefingTextSchema.optional(),
+  ideas: z.array(keyIdeaTextSchema.extend({ id: z.string() })).optional(),
+  glossary: z.array(glossaryTermTextSchema).optional(),
+});
+// Each Quiz question's correct indexes go with its choices, so Claude keeps every choice in its place.
+export const translateLessonReplySchema = lessonTextSchema.extend({
+  quiz: z.array(
+    lessonTextSchema.shape.quiz.element.extend({ correctIndexes: z.array(z.number().int().nonnegative()) }),
+  ),
+});
+export const translateRoundReplySchema = roundTextSchema;
+// A Mode's Ask Claude answers, in their order.
+export const translateSideQuestionsReplySchema = z.object({ answers: z.array(sideQuestionTextSchema) });
+export const translateSummaryReplySchema = grillSummaryTextSchema;
 
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),

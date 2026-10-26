@@ -286,6 +286,22 @@ button {
   font-weight: 400;
 }
 
+/* The offer to translate, a slim strip under the top bar on every Session screen. */
+.translation-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 6px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.translation-banner .primary-button {
+  padding: 4px 14px;
+}
+
 .error-banner {
   display: flex;
   align-items: center;

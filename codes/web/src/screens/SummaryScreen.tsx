@@ -11,6 +11,7 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SourceLink } from "../components/SourceViewer";
 import { StartOverButton } from "../components/StartOverDialog";
+import { TranslationBanner } from "../components/TranslationBanner";
 import { useStrings } from "../language";
 import { copyPagePath, homePath, navigate } from "../router";
 import type { LiveSession } from "../useSession";
@@ -43,6 +44,7 @@ export function SummaryScreen({
         send={send}
         startOver={<StartOverButton view={view} send={send} />}
       />
+      <TranslationBanner view={view} send={send} />
       <div className="summary">
         <ErrorBanner mode="grill" view={view} send={send} />
         <h2>{heading}</h2>

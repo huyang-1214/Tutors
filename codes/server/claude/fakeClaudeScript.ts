@@ -183,5 +183,16 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
           takeaway: `Fake Claude's takeaway on “${title}”: one line on what to remember.`,
         })),
       };
+    case "translate":
+      // Each text marked as translated, whole, so its quotes and maths stay as they were and the checks pass.
+      return markedTexts(request.context.text, request.context.target === "zh" ? "[中文] " : "[EN] ");
   }
 };
+
+// Every text in the JSON with the marker before it; ids, numbers and other fixed values as they were.
+function markedTexts(value: unknown, marker: string, key = ""): unknown {
+  if (typeof value === "string") return key === "id" || key === "ideaId" ? value : `${marker}${value}`;
+  if (Array.isArray(value)) return value.map((item: unknown) => markedTexts(item, marker));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, markedTexts(field, marker, name)]));
+}

@@ -65,7 +65,7 @@ export function conversationRequest(
   { mode, modeInstructions }: ModeSetup,
   language: Language,
   { session, sessionFolder, sdkSessionId, signal }: ConversationCall,
-): Omit<RequestBase, "effort"> {
+): Omit<RequestBase, "effort"> & { mode: Mode } {
   return {
     mode,
     sessionFolder,

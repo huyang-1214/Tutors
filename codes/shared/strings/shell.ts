@@ -91,6 +91,16 @@ const en = {
   },
 
   levelBarTitle: (level: number, levelName: string): string => `Level ${level}: ${levelName}`,
+
+  // The offer at the top of a Session page to translate its pieces not in the current Language.
+  translation: {
+    label: "Translation",
+    languages: { en: "English", zh: "中文" } satisfies Record<Language, string>,
+    offer: (from: string, to: string, pieces: number, minutes: number): string =>
+      `Parts of this Session are in ${from}. Translate them into ${to}? (${pieces === 1 ? "1 piece" : `${pieces} pieces`}, about ${minutes === 1 ? "1 minute" : `${minutes} minutes`})`,
+    translate: "Translate",
+    notNow: "Not now",
+  },
 };
 
 const zh: ShellStrings = {
@@ -178,6 +188,15 @@ const zh: ShellStrings = {
   },
 
   levelBarTitle: (level, levelName) => `第 ${level} 级：${levelName}`,
+
+  translation: {
+    label: "翻译",
+    languages: { en: "英文", zh: "中文" },
+    offer: (from, to, pieces, minutes) =>
+      `本会话有部分内容是${from}。要把它们翻译成${to}吗？（${pieces} 项，约 ${minutes} 分钟）`,
+    translate: "翻译",
+    notNow: "以后再说",
+  },
 };
 
 export type ShellStrings = typeof en;

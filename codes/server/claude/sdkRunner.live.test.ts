@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import type { Lesson, Session } from "../../shared/schemas";
 import { learnInstructions } from "./instructions";
 import { briefReplySchema, lessonReplySchema } from "./replySchemas";
 import type { ClaudeRequest, ClaudeRunner } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
+import { createTranslator } from "./translator";
 import { createGrillTutor } from "./tutor";
 
 const sessionFolder = mkdtempSync(join(tmpdir(), "grill-live-"));
@@ -154,6 +156,83 @@ describe("SDK ClaudeRunner (live)", () => {
     expect(briefed.summary).toMatch(/\p{Script=Han}/u);
     expect(outputs.length).toBeGreaterThan(0);
     for (const output of outputs) expect(briefReplySchema.safeParse(output).success).toBe(true);
+  });
+
+  // Ticket translation-02: the translate step on real Claude, one-off, its reply passing the checks (else it throws).
+  it("translates a Lesson into Chinese, keeping its structure, quote and maths", async () => {
+    const now = new Date().toISOString();
+    const source = { file: "money.pdf", page: 1 };
+    const lesson: Lesson = {
+      number: 1,
+      kind: "idea",
+      ideaIds: ["i1"],
+      createdAt: now,
+      fileName: "0001-compound-interest.html",
+      content: {
+        title: "Compound interest",
+        whyItMatters: "It decides how fast your savings grow, which is what your plan depends on.",
+        sections: [
+          {
+            heading: "What it is",
+            text: "**Compound interest** is interest paid on interest. The page puts it this way: “interest is added to the principal, so the interest itself earns interest”.",
+            sources: [source],
+          },
+          {
+            heading: "The formula",
+            text: "After $n$ years at rate $r$, a sum $P$ grows to:\n\n$$A = P(1 + r)^n$$\n\nIn words: multiply by one plus the rate, once for every year.",
+            sources: [source],
+          },
+        ],
+        example: { text: "100 saved at 10% a year is 110 after one year and 121 after two.", source },
+        recap: ["Interest earns interest.", "Time matters more than the starting sum."],
+        buildsOnIdeaIds: [],
+        referenceEntries: [{ label: "Compound growth", text: "$A = P(1 + r)^n$" }],
+      },
+      quiz: [
+        {
+          question: "What does compound interest earn interest on?",
+          kind: "single",
+          choices: ["The interest already added", "Only the starting sum", "Nothing after year one"],
+          correctIndexes: [0],
+          explanation: "Interest is added to the principal, so later interest is paid on it too.",
+        },
+        {
+          question: "Which make a compounded sum grow faster?",
+          kind: "multiple",
+          choices: ["A higher rate", "More years", "A smaller sum"],
+          correctIndexes: [0, 1],
+          explanation: "The rate and the years are in the formula's growth; a smaller sum only grows less.",
+        },
+      ],
+      writtenIn: "en",
+    };
+    const session: Session = {
+      id: "translate-session",
+      title: "Savings",
+      createdAt: now,
+      updatedAt: now,
+      model: "claude-sonnet-5-5",
+      directions: "For my savings plan.",
+      files: [{ name: "money.pdf", type: "pdf", path: "docs/money.pdf", sha256: "0".repeat(64) }],
+      ideas: [],
+      glossary: [],
+      notes: [],
+    };
+
+    const translated = await createTranslator(createSdkRunner()).translatePiece({
+      records: { session, grill: null, learn: { stage: "active", lessons: [lesson], sideQuestions: [] } },
+      piece: { kind: "lesson", lessonNumber: 1 },
+      target: "zh",
+      sessionFolder,
+    });
+
+    const text = translated.learn?.lessons[0]?.translations?.zh;
+    expect(text?.content.title).toMatch(/\p{Script=Han}/u);
+    expect(text?.content.sections[0]?.text).toContain(
+      "interest is added to the principal, so the interest itself earns interest",
+    );
+    expect(text?.content.sections[1]?.text).toContain("$$A = P(1 + r)^n$$");
+    expect(text?.quiz.map(({ choices }) => choices.length)).toEqual([3, 3]);
   });
 });
 

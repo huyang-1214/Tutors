@@ -8,6 +8,7 @@ import { MathText } from "../components/MathText";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SimplerText } from "../components/SimplerText";
 import { StartOverButton } from "../components/StartOverDialog";
+import { TranslationBanner } from "../components/TranslationBanner";
 import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 
@@ -97,6 +98,7 @@ export function BriefingScreen({
         send={send}
         startOver={<StartOverButton mode={mode} view={view} send={send} />}
       />
+      <TranslationBanner view={view} send={send} />
       <div className="briefing">
         <ErrorBanner mode={mode} view={view} send={send} />
         <h2>{briefingText.heading}</h2>
