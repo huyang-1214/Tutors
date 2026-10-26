@@ -24,7 +24,7 @@ import {
   type ModeSetup,
   type ModeSteps,
 } from "./modeSteps";
-import { directionsLine, freshContext, glossaryLine, ideaLine, ideaOf, oneLine } from "./promptLines";
+import { directionsLine, freshContext, glossaryLine, ideaLine, ideaOf, oneLine, orList } from "./promptLines";
 import {
   buildRoundReplySchema,
   explainReplySchema,
@@ -36,7 +36,7 @@ import {
   type SummarizeReply,
   type WrittenReply,
 } from "./replySchemas";
-import { needsVariety, orList, roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
+import { needsVariety, roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
 import type { ClaudeRunner } from "./runner";
 import { callStep, markedWrittenIn } from "./stepCaller";
 

@@ -2,8 +2,8 @@
 // is kept. The rules make the addition on the original; these functions move it to the version in the Language the
 // call was made in. Both versions are always kept.
 import { overlaid, stillTranslates, type Json } from "./jsonWalk";
-import type { GrillProgress, Language } from "./schemas";
-import { asTextOf, hasVersionIn, languageOf, textOf, type UnitKind, type Units } from "./translations";
+import { languageSchema, type GrillProgress, type Language } from "./schemas";
+import { asTextOf, hasVersionIn, languageOf, textOf, withTranslation, type UnitKind, type Units } from "./translations";
 
 // The unit once Claude has added text to it in the Language: `after` is `before` with the addition made on the
 // original by the rules. The addition belongs on the unit's version in the Language:
@@ -38,6 +38,38 @@ export function grillWithAdditionsIn(before: GrillProgress, after: GrillProgress
       const was = before.sideQuestions[index];
       return was === undefined ? asked : withAdditionIn("sideQuestion", was, asked, language);
     }),
+  };
+}
+
+// Grill once the rules have closed a choice Question with its explanation as feedback: `after` is `before` with the
+// Question closed. The explanation is the Round's own text, so the feedback is kept on the Round's original, in its
+// Language, and each Translation of the Round takes its own version of the explanation as its feedback: the Round
+// stays shown in either Language with no new Translation.
+export function withExplanationAsFeedback(
+  before: GrillProgress,
+  after: GrillProgress,
+  questionId: string,
+): GrillProgress {
+  const round = before.rounds.find(({ questions }) => questions.some(({ id }) => id === questionId));
+  if (round === undefined) return after;
+  const kept = grillWithAdditionsIn(before, after, languageOf("round", round));
+  return {
+    ...kept,
+    rounds: kept.rounds.map((saved) =>
+      saved.number !== round.number
+        ? saved
+        : languageSchema.options.reduce((unit, language) => {
+            const text = unit.translations?.[language];
+            if (text === undefined) return unit;
+            return withTranslation(unit, language, {
+              questions: text.questions.map((question) =>
+                question.id === questionId && question.explanation !== undefined
+                  ? { ...question, feedback: question.explanation }
+                  : question,
+              ),
+            });
+          }, saved),
+    ),
   };
 }
 

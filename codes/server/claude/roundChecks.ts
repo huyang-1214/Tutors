@@ -4,6 +4,7 @@
 // formats when its slots allow two. Every problem is named, so the one fix request covers them all.
 import { isChoiceFormat, questionFormatSchema, type QuestionFormat } from "../../shared/schemas";
 import { countWords } from "../../shared/words";
+import { orList } from "./promptLines";
 import type { BuildRoundReply, WrittenReply } from "./replySchemas";
 
 // A slot by its number, with the formats its Question may take.
@@ -103,9 +104,4 @@ function slotNumbersProblem(reply: BuildRoundReply, slotCount: number): string |
   if (numbers.length === slotCount && numbers.every((number, index) => number === index + 1)) return null;
   const expected = slotCount === 1 ? "number the question 1" : `number the questions 1 to ${slotCount}, once each`;
   return `${expected} (got ${numbers.join(", ")}).`;
-}
-
-// "open", "open or multiple", "open, single or multiple".
-export function orList(formats: readonly QuestionFormat[]): string {
-  return formats.length <= 1 ? formats.join("") : `${formats.slice(0, -1).join(", ")} or ${formats.at(-1)}`;
 }

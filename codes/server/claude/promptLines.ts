@@ -39,6 +39,11 @@ export function oneLine(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
+// Words joined as a prompt or fix request lists them: "open", "open or multiple", "open, single or multiple".
+export function orList(words: readonly string[]): string {
+  return words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+}
+
 // Ends every step that may bring in jargon.
 export function glossaryLine(session: Session): string {
   const terms = session.glossary.map(({ term }) => term).join(", ");
