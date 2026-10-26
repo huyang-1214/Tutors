@@ -215,6 +215,8 @@ describe("answering a choice Question", () => {
     ["no pick on a Single choice", "r1q1", { picked: [] }],
     ["no pick on a Multiple choice", "r1q2", { picked: [] }],
     ["a pick past the last option", "r1q2", { picked: [0, 5] }],
+    ["the same option picked twice on a Single choice", "r1q1", { picked: [1, 1] }],
+    ["the same option picked twice on a Multiple choice", "r1q2", { picked: [0, 2, 2] }],
     ["a written Answer to a choice Question", "r1q1", { answer: "The sun." }],
     ["a written Answer and picks together", "r1q1", { answer: "The sun.", picked: [1] }],
     ["picks on an Open answer Question", "r1q3", { picked: [0] }],

@@ -603,7 +603,7 @@ const picked = (...indexes: number[]) => ({ type: "choicesPicked" as const, ques
 
 describe("answering a choice Question", () => {
   it("closes it with the picks in order, the Verdict, the explanation as feedback and the stored quote", () => {
-    const progress = applyGrillEvent(choiceAskingAt("multiple", 2), ideas, picked(3, 1, 3));
+    const progress = applyGrillEvent(choiceAskingAt("multiple", 2), ideas, picked(3, 1));
 
     expect(progress.rounds[0]?.questions[0]).toEqual({
       id: "r1q1",
@@ -642,6 +642,8 @@ describe("answering a choice Question", () => {
     ["no pick on a Single choice", choiceAskingAt("single", 1), []],
     ["no pick on a Multiple choice", choiceAskingAt("multiple", 1), []],
     ["a pick past the last option", choiceAskingAt("multiple", 1), [1, 5]],
+    ["the same option picked twice on a Single choice", choiceAskingAt("single", 1), [1, 1]],
+    ["the same option picked twice on a Multiple choice", choiceAskingAt("multiple", 1), [1, 3, 3]],
     ["picks on an Open answer Question", askingAt(1), [0]],
     ["picks on a closed choice Question", applyGrillEvent(choiceAskingAt("single", 1), ideas, picked(1)), [1]],
   ])("refuses %s with a rule error", (_case, progress, indexes) => {

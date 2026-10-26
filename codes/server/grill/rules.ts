@@ -160,7 +160,8 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
     case "choicesPicked": {
       const question = questionToAnswer(progress, event.questionId);
       if (!isChoiceQuestion(question)) throw new GrillRuleError("That question takes a written answer.");
-      const picked = [...new Set(event.picked)].sort((a, b) => a - b);
+      const picked = [...event.picked].sort((a, b) => a - b);
+      if (new Set(picked).size !== picked.length) throw new GrillRuleError("Pick each option only once.");
       if (picked.some((index) => index >= question.choices.length)) {
         throw new GrillRuleError("That option isn't one of the question's.");
       }
