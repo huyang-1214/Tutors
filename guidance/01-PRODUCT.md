@@ -28,7 +28,8 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Summary** | Grill's record: Directions, each idea's Status and takeaway, mistakes with corrections and quotes, glossary, full history. Written when Grill finishes, or on demand as "Summary so far". |
 | **Finished** | Grill: every idea understood **and** the Final round(s) passed. Learn: every Review lesson done. |
 | **Lesson** | Learn: a short page teaching one Key idea, ending with a Quiz. |
-| **Quiz** | 2–4 practice questions (single or multiple choice) with instant feedback, checked without calling Claude. Never changes a Status. |
+| **Quiz** | As many practice questions as the Quiz length (single or multiple choice) with instant feedback, checked without calling Claude. Never changes a Status. |
+| **Quiz length** | The Setting for how many questions each new Quiz has: 1 to 8, 4 by default, remembered between launches. |
 | **Review lesson** | Learn: unlocked once every idea's Lesson is done; connects ideas. Learn's equivalent of the Final round. |
 | **Reference sheet** | Printable HTML pages built from Lessons: "Key ideas at a glance" and "How it all fits together". |
 | **Note for Claude** | A correction or instruction you write that sticks (Learn uses it in every later Lesson and answer). Can be pinned to one Key idea. |
@@ -84,7 +85,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - **One Lesson per Key idea.** Written only when you open it (no prefetch; ~30–70 s), with a progress state "Writing your lesson…".
 - **Next pick:** ideas without a done Lesson, ordered by Grill Status missed → partial → unseen → understood, then Briefing order (Briefing order alone if Grill hasn't run), never the idea whose Lesson is open: "Next lesson" always moves on, and an unfinished Quiz waits in the list. You can also open any idea's Lesson directly. Grill's "📘 Learn this" opens that idea's Lesson.
 - **Cold-reader friendly:** why it matters (in terms of Directions), plain words, every term defined in **bold** on first use, one idea per lesson, builds on earlier lessons, ≥1 concrete example, maths in LaTeX followed by words, every section cites sources, short recap.
-- **Quiz:** 2–4 questions, each single (exactly 1 correct) or multiple (≥2 correct). Choices of equal word count (Claude retried once if not). The app **shuffles choices** with a seeded RNG (seed = lesson number × 1000 + question index) so the order is stable and Claude's order gives nothing away. Each question checked at once, feedback + explanation shown; the latest answer is saved (Redo replaces it).
+- **Quiz:** exactly the Quiz length's number of questions (Claude retried once if not, then kept as written), each single (exactly 1 correct) or multiple (≥2 correct). Choices of equal word count (Claude retried once if not). The app **shuffles choices** with a seeded RNG (seed = lesson number × 1000 + question index) so the order is stable and Claude's order gives nothing away. Each question checked at once, feedback + explanation shown; the latest answer is saved (Redo replaces it).
 - **A Lesson is done** once every Quiz question is answered.
 - **Review lessons:** unlocked when every idea's Lesson is done. Ideas are grouped in Briefing order into as few groups as fit ≤6 ideas each, as even as possible. Each section connects 2–3 ideas; every idea covered; every quiz question involves ≥2 ideas. When every Review lesson is done → Learn **Finished**.
 - **Learn status:** briefing → active → finished.
@@ -102,6 +103,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - **Restore:** lists removed Sessions; or copy a Session folder in from elsewhere (validated, name must be free; each Mode continues in a fresh Claude conversation because transcripts are keyed by folder path).
 - **Copy as new session:** form prefilled with the original's Directions, model and Documents (each can be kept or dropped, more can be added); progress starts fresh.
 - **Sessions folders:** a bar on the home page shows the open folder, a picker to switch, "＋ Add folder…" (type a path or 📂 Browse… the Windows folder picker) and "Remove from list" (forgets it; nothing is deleted; the last one can't be removed). Saved in `settings.json` at the repo root (gitignored). A switch is refused while Claude is working. If env `SESSIONS_DIR` is set, the folder is fixed and the bar just shows it with the reason.
+- **Quiz length:** "Questions per quiz" on the Settings page, 1 to 8 (default 4), saved in `settings.json`. Every Quiz written from then on has that many questions: idea Lessons, Review lessons, Add to this lesson and Regenerate. Quizzes already written keep theirs until their Lesson is regenerated.
 - **Model dropdown** and **dark mode** switch on every page.
 - **Errors:** a failed Claude call shows its message with **Retry** (re-sends the failed command). Invalid Claude JSON is retried once automatically first.
 

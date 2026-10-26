@@ -121,7 +121,7 @@ A table, chart or diagram in a Lesson section or example, added only where it ma
 _Avoid_: Figure, graphic, illustration, image
 
 **Quiz**:
-Two to four choice questions at the end of a Lesson, checked instantly and never changing a Status.
+As many choice questions as the Quiz length, at the end of a Lesson, checked instantly and never changing a Status.
 _Avoid_: Test, exercise
 
 **Review lesson**:
@@ -155,6 +155,10 @@ _Avoid_: Preference, option, config
 **Language**:
 The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Each launch starts in English; a change lasts until the app is closed. Changing it affects what is written from then on; what was already written keeps its language until it is translated.
 _Avoid_: Locale
+
+**Quiz length**:
+The Setting for how many questions each Quiz has, from 1 to 8 (4 unless changed). It is remembered between launches. A change applies to every Quiz written from then on; a Quiz already written keeps its questions until its Lesson is written again.
+_Avoid_: Quiz size, question count
 
 **Translation**:
 A version of Claude's writing in a Session in the other Language, written by Claude on request and kept beside the original, so either Language can be shown. Quotes from the Documents and the learner's own words are never translated.
