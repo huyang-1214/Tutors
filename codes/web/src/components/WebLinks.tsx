@@ -6,7 +6,7 @@ import {
   type FoundItem,
   type WebProblem,
 } from "../../../shared/schemas";
-import { defaultMaxPages, largeCrawlWords, maxMaxPages } from "../../../shared/webLinks";
+import { defaultMaxPages, largeCrawlWords, maxMaxPages, scopeFolderOf } from "../../../shared/webLinks";
 import { cancelCrawl, crawlEventsPath, startCrawl } from "../api";
 import { useProblemOf, useStrings } from "../language";
 
@@ -331,6 +331,7 @@ export function FoundItemRows({
     <>
       <li className="web-link-group">
         <strong>🌐 {link.url}</strong>
+        <span className="muted">{text.pagesUnder(scopeFolderOf(new URL(link.url)).href)}</span>
         {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(maxPages)}</span>}
         {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>

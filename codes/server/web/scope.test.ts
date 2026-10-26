@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { scopeFolderOf } from "../../shared/webLinks";
 import { extractLinks } from "./links";
 import { normalisedAddress, scopeOf } from "./scope";
 
@@ -8,8 +9,24 @@ describe("a Web link's scope", () => {
   it("is the link's path up to and including its last /", () => {
     expect(scope.pathPrefix).toBe("/guide/");
     expect(scopeOf(new URL("https://x.com/guide/")).pathPrefix).toBe("/guide/");
-    expect(scopeOf(new URL("https://x.com/guide")).pathPrefix).toBe("/");
     expect(scopeOf(new URL("https://x.com")).pathPrefix).toBe("/");
+  });
+
+  it("takes a last segment with no extension as a folder, holding the folder and the link itself", () => {
+    const docs = scopeOf(new URL("https://x.com/docs?lang=en"));
+    expect(docs.pathPrefix).toBe("/docs/");
+    expect(docs.contains(new URL("https://x.com/docs"))).toBe(true);
+    expect(docs.contains(new URL("https://x.com/docs?lang=en"))).toBe(true);
+    expect(docs.contains(new URL("https://x.com/docs/start/a.html"))).toBe(true);
+    expect(docs.contains(new URL("https://x.com/docsearch"))).toBe(false);
+    expect(docs.contains(new URL("https://x.com/other.html"))).toBe(false);
+  });
+
+  it("is told to the learner as the folder's address", () => {
+    expect(scopeFolderOf(new URL("https://x.com/docs?lang=en#top")).href).toBe("https://x.com/docs/");
+    expect(scopeFolderOf(new URL("https://x.com/guide/intro.html")).href).toBe("https://x.com/guide/");
+    expect(scopeFolderOf(new URL("https://x.com/guide/")).href).toBe("https://x.com/guide/");
+    expect(scopeFolderOf(new URL("https://x.com")).href).toBe("https://x.com/");
   });
 
   it("holds pages on the same scheme, host and port under that path", () => {

@@ -1,19 +1,24 @@
-// A Web link's scope: the pages the Crawler may fetch for it. Same scheme, host and port as the link, and a path that
-// starts with the link's path up to and including its last "/": `https://x.com/guide/intro.html` covers
-// `https://x.com/guide/…`. Addresses are compared normalised: resolved, without their fragment, query kept.
+// A Web link's scope: the pages the Crawler may fetch for it. Same scheme, host and port as the link, and a path under
+// the folder `scopeFolderOf` gives (shared/webLinks.ts): `https://x.com/guide/intro.html` covers `https://x.com/guide/…`;
+// `https://x.com/docs`, whose last segment has no extension, covers `https://x.com/docs/…` and `/docs` itself.
+// Addresses are compared normalised: resolved, without their fragment, query kept.
+import { scopeFolderOf } from "../../shared/webLinks";
 
 export type Scope = {
-  // The path every page in scope starts with, as in "/guide/".
+  // The path every page in scope starts with, as in "/guide/" (bar a folder link itself, as "/docs").
   pathPrefix: string;
   contains(url: URL): boolean;
 };
 
 export function scopeOf(link: URL): Scope {
-  const pathPrefix = link.pathname.slice(0, link.pathname.lastIndexOf("/") + 1) || "/";
+  const pathPrefix = scopeFolderOf(link).pathname;
+  // A link to a folder without its trailing slash.
+  const folderItself = pathPrefix === `${link.pathname}/` ? link.pathname : null;
   return {
     pathPrefix,
     // `URL` lowercases the host and drops a default port, so `origin` compares as the site does.
-    contains: (url) => url.origin === link.origin && url.pathname.startsWith(pathPrefix),
+    contains: (url) =>
+      url.origin === link.origin && (url.pathname.startsWith(pathPrefix) || url.pathname === folderItself),
   };
 }
 

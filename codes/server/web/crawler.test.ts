@@ -86,6 +86,23 @@ describe("Crawler", () => {
       );
     });
 
+    it("takes a link without a trailing slash and with no extension as a folder", async () => {
+      const { crawl } = crawlOf({
+        pages: {
+          "https://x.com/docs": html(
+            `<a href="docs/a.html">A</a> <a href="/other.html">Other</a> <a href="/docsearch">Search</a>`,
+          ),
+          "https://x.com/docs/a.html": html(`<a href="/docs">Back</a>`),
+          "https://x.com/other.html": html(`other`),
+          "https://x.com/docsearch": html(`search`),
+        },
+      });
+      expect(addresses((await crawl("https://x.com/docs")).items)).toEqual([
+        "https://x.com/docs",
+        "https://x.com/docs/a.html",
+      ]);
+    });
+
     it("follows links in a page's declared charset", async () => {
       // `<a href="中文.html">` in GBK.
       const encode = (text: string) => new TextEncoder().encode(text);

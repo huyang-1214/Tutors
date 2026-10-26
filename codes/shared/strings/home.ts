@@ -80,6 +80,8 @@ const en = {
     copiedLink: "from the copied session; find its pages again for the site's latest content",
     found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
     cancel: "Cancel",
+    // The scope a crawled link covers: the folder's address.
+    pagesUnder: (folder: string): string => `Pages under ${folder}`,
     stoppedAtLimit: (max: number): string => `stopped at the limit of ${max} ${max === 1 ? "page" : "pages"}`,
     cancelled: "cancelled; the pages found by then are kept",
     alreadyListed: (count: number): string =>
@@ -232,6 +234,7 @@ const zh: HomeStrings = {
     copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
     found: (count) => `已找到 ${count} 个网页…`,
     cancel: "取消",
+    pagesUnder: (folder) => `${folder} 下的网页`,
     stoppedAtLimit: (max) => `达到 ${max} 个网页的上限，已停止`,
     cancelled: "已取消；保留目前找到的网页",
     alreadyListed: (count) => `找到的网页中有 ${count} 个已在列表里，已略过。`,

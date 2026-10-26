@@ -458,16 +458,18 @@ describe("a Web link on the new-Session form", () => {
 
   it("takes several links one after another, says where a crawl stopped at the limit, and removes a link's pages", async () => {
     const { user, start, find, stream } = renderLinkForm();
-    const other = "https://example.org/notes/";
+    const other = "https://example.org/notes";
 
     await find(guide, "2");
     expect(requests[0]?.body).toEqual({ url: guide, maxPages: 2 });
     stream().emit({ ...ended("stoppedAtLimit", [page(1), page(2)]), maxPages: 2 } as CrawlView);
     expect(screen.getByText("stopped at the limit of 2 pages")).toBeTruthy();
+    expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
     expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe("");
 
     await find(other);
-    stream().emit(ended("done", [page(3, { address: `${other}page-3.html` })], other));
+    stream().emit(ended("done", [page(3, { address: `${other}/page-3.html` })], other));
+    expect(screen.getByText("Pages under https://example.org/notes/")).toBeTruthy();
     expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 1.html", "🌐 Page 2.html", "🌐 Page 3.html"]);
 
     await user.click(screen.getAllByRole("button", { name: "remove" })[0]!);
@@ -577,6 +579,7 @@ describe("a Web link on the new-Session form", () => {
     } as CrawlView);
 
     expect(screen.getByText("达到 2 个网页的上限，已停止")).toBeTruthy();
+    expect(screen.getByText("https://example.com/guide/ 下的网页")).toBeTruthy();
     expect(screen.getByText("160,000 字")).toBeTruthy();
     expect(screen.getByText("✓ 已抓取过")).toBeTruthy();
     expect(screen.getByText("新抓取")).toBeTruthy();

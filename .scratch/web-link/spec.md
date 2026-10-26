@@ -78,7 +78,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 
 ### Taken at a sensible default (change any of these)
 
-- "The link's path" is the address up to and including its last "/": `https://x.com/guide/intro.html` crawls under `/guide/`. Fragments are ignored; query strings are kept as part of a page's address.
+- "The link's path" is the address up to and including its last "/": `https://x.com/guide/intro.html` crawls under `/guide/`. A last segment with no file extension names a folder: `https://x.com/docs` crawls under `/docs/`, plus `/docs` itself (review fix, 2026-10-26). The link's row tells the learner the scope ("Pages under https://x.com/docs/"). Fragments are ignored; query strings are kept as part of a page's address.
 - Each fetch: 20-second timeout, at most 10 MB, at most 5 redirects; a redirect leaving the scope ends that page as "moved outside the link's path".
 - Pause between requests: 1 second (0 in tests).
 - "Nothing readable": a page whose main text has fewer than 30 words.

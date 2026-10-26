@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { DocumentType, Validators, WebProblem } from "../../shared/schemas";
-import { defaultMaxPages, maxMaxPages } from "../../shared/webLinks";
+import { defaultMaxPages, maxMaxPages, urlExtension } from "../../shared/webLinks";
 import { charsetOfContentType } from "../ingest/converters";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
@@ -252,16 +252,10 @@ function typeOf(finalAddress: string, contentType: string): DocumentType | null 
   return mime === "text/plain" ? "txt" : null;
 }
 
-// The extension of an address's last path segment ("" when it has none).
-function extensionOf(url: URL): string {
-  const segment = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
-  return /\.[a-z0-9]{1,8}$/i.exec(segment)?.[0].toLowerCase() ?? "";
-}
-
 // Whether a linked address may be a page or a supported file: no extension, a page's, or a Document type's. An image
 // or an archive, say, is never fetched.
 function mayHoldDocument(url: URL): boolean {
-  const extension = extensionOf(url);
+  const extension = urlExtension(url);
   return extension === "" || pageExtensions.has(extension) || documentTypeOf(url.pathname) !== null;
 }
 
@@ -270,7 +264,7 @@ function typeSuggestedBy(address: string): DocumentType | null {
   const url = new URL(address);
   const byExtension = documentTypeOf(url.pathname);
   if (byExtension !== null) return byExtension;
-  const extension = extensionOf(url);
+  const extension = urlExtension(url);
   return extension === "" || pageExtensions.has(extension) ? "html" : null;
 }
 
