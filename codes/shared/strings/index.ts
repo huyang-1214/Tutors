@@ -39,8 +39,4 @@ export function stringsFor(language: Language): Strings {
   return strings[language];
 }
 
-// Each Language's name in its own language, whatever the current one is.
-export const languageNames: Record<Language, string> = { en: "English", zh: "中文" };
-
-// The `lang` attribute of the web document and the saved pages.
-export const languageTags: Record<Language, string> = { en: "en", zh: "zh-CN" };
+export { languageNames, languageTags } from "./languages";

@@ -2,10 +2,11 @@
 // translated into it, one Claude call per piece in translation order, the Briefing first so its translated glossary is
 // given to every later piece. Each piece is saved as soon as it passes the checks (which renders its files again), so
 // the learner sees it translated at once and nothing done is lost or paid for twice.
-import type { Language, Mode, SharedCommand } from "../../shared/schemas";
+import type { Language, SharedCommand, TranslationPiece } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
 import type { ServerStrings } from "../../shared/strings/server";
-import { missingPieces, type SessionRecords, type TranslationPiece } from "../../shared/translations";
+import { missingPieces, modesOf, pieceName, savedIn } from "../../shared/translationPieces";
+import type { SessionRecords } from "../../shared/translations";
 import { ClaudeReplyError } from "../claude/stepCaller";
 import type { Translator } from "../claude/translator";
 import { RuleError, SessionNotFoundError, SessionRuleError } from "../errors";
@@ -20,23 +21,9 @@ export function createTranslateSession(
   translator: Translator,
   language: () => Language,
 ): CommandHandler<TranslateSessionCommand> {
-  const readRecords = async (sessionId: string): Promise<SessionRecords> => ({
-    session: await store.read(sessionId),
-    grill: await store.readGrill(sessionId),
-    learn: await store.readLearn(sessionId),
-  });
-
-  // Saves the record a translated piece changed: the Session for the Briefing, else its Mode's progress.
-  const save = async (sessionId: string, piece: TranslationPiece, records: SessionRecords): Promise<void> => {
-    if (piece.kind === "briefing") await store.write(records.session);
-    else if (modesOf(piece).includes("learn")) {
-      if (records.learn !== null) await store.writeLearn(sessionId, records.learn);
-    } else if (records.grill !== null) await store.writeGrill(sessionId, records.grill);
-  };
-
   return async (sessionId, _command, context) => {
     const target = language();
-    const pieces = missingPieces(await readRecords(sessionId), target);
+    const pieces = missingPieces(await store.readRecords(sessionId), target);
     if (pieces.length === 0) throw new SessionRuleError(stringsFor(target).server.translation.nothingMissing);
 
     // A piece whose reply fails the checks twice stays untranslated, and the rest carry on.
@@ -52,7 +39,7 @@ export function createTranslateSession(
         if (context.signal.aborted) return;
         context.setBusy(stringsFor(target).server.busy.translating(index + 1, pieces.length));
         // Read afresh, so each piece is given the glossary as the pieces before it left it.
-        const records = await readRecords(sessionId);
+        const records = await store.readRecords(sessionId);
         let translated: SessionRecords;
         try {
           translated = await translator.translatePiece({
@@ -67,7 +54,7 @@ export function createTranslateSession(
           failed.push({ piece, error });
           continue;
         }
-        if (translated !== records) await save(sessionId, piece, translated);
+        if (translated !== records) await store.writeRecords(sessionId, keeping(piece, translated));
       }
     } catch (error) {
       // Any other error ends the run at once. The pieces that failed before it are still named, so the learner knows
@@ -86,32 +73,7 @@ export function createTranslateSession(
   };
 }
 
-// The Modes a piece belongs to: the Briefing is both Modes'.
-function modesOf(piece: TranslationPiece): Mode[] {
-  switch (piece.kind) {
-    case "briefing":
-      return ["grill", "learn"];
-    case "lesson":
-      return ["learn"];
-    case "sideQuestions":
-      return [piece.mode];
-    case "round":
-    case "summary":
-      return ["grill"];
-  }
-}
-
-function pieceName(names: ServerStrings["translation"]["pieces"], piece: TranslationPiece): string {
-  switch (piece.kind) {
-    case "briefing":
-      return names.briefing;
-    case "lesson":
-      return names.lesson(piece.lessonNumber);
-    case "round":
-      return names.round(piece.roundNumber);
-    case "sideQuestions":
-      return names.sideQuestions[piece.mode];
-    case "summary":
-      return names.summary;
-  }
+// Of the records, the one that keeps the piece: the only one its translation changed.
+function keeping(piece: TranslationPiece, { session, grill, learn }: SessionRecords): Partial<SessionRecords> {
+  return { session: { session }, grill: { grill }, learn: { learn } }[savedIn(piece)];
 }

@@ -1,11 +1,9 @@
 // The translate step's checks (ADR 0005): a Translation must have the original's structure, keep every quote from the
 // Documents word for word, and keep every maths expression as it was. Each takes the JSON sent to Claude and the JSON
-// it returned, and gives the first problem, or null.
-
+// it returned, and gives the first problem, or null. Fields that name a part (`identityKeys`) must come back as they
+// were.
+import { identityKeys, isRecord, type Json } from "../../shared/jsonWalk";
 import { countWords } from "../../shared/words";
-
-// Fields that name a part rather than say anything: they must come back as they were.
-const identityKeys = ["id", "ideaId"];
 
 // Opening and closing quotation marks: straight, curly and Chinese corner brackets.
 const quotation = /"([^"\n]+)"|“([^”\n]+)”|「([^」\n]+)」|『([^』\n]+)』/g;
@@ -18,11 +16,6 @@ const quoteWords = 4;
 // "$5 and $10" stays text.
 const displayMaths = /\$\$[\s\S]+?\$\$/g;
 const inlineMaths = /\$(?=\S)[^$]+?(?<=\S)\$/g;
-
-type Json = unknown;
-
-const isRecord = (value: Json): value is Record<string, Json> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 // The translation has every field and item the original has, and no other, in the same order; ids, numbers and
 // other fixed values (a Quiz's correct indexes) unchanged; and text wherever the original has text.

@@ -11,7 +11,8 @@ import type {
   Session,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { overlayLearn, overlaySession, withAddedText } from "../../shared/translations";
+import { withAdditionIn } from "../../shared/translationAdditions";
+import { overlayLearn, overlaySession } from "../../shared/translations";
 import type { LearnTutor } from "../claude/learnTutor";
 import { LearnRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
@@ -341,7 +342,7 @@ export function createLearnCommands(
               ...progress,
               sideQuestions: progress.sideQuestions.map((asked, index) =>
                 index === target.sideQuestionIndex
-                  ? withAddedText(
+                  ? withAdditionIn(
                       "sideQuestion",
                       asked,
                       { ...asked, simpler: simplified.simpler },

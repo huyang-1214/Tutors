@@ -1,5 +1,6 @@
 // The shell's own text: the left bar, the Settings page and the components both Modes share.
 import type { Language, Mode } from "../schemas";
+import { languageNames } from "./languages";
 
 const en = {
   learnButton: "📘 Learn",
@@ -95,7 +96,8 @@ const en = {
   // The offer at the top of a Session page to translate its pieces not in the current Language.
   translation: {
     label: "Translation",
-    languages: { en: "English", zh: "中文" } satisfies Record<Language, string>,
+    // The Languages named in the banner's own Language: in English, each by its own name.
+    languages: languageNames,
     offer: (from: string, to: string, pieces: number, minutes: number): string =>
       `Parts of this Session are in ${from}. Translate them into ${to}? (${pieces === 1 ? "1 piece" : `${pieces} pieces`}, about ${minutes === 1 ? "1 minute" : `${minutes} minutes`})`,
     translate: "Translate",
@@ -191,7 +193,8 @@ const zh: ShellStrings = {
 
   translation: {
     label: "翻译",
-    languages: { en: "英文", zh: "中文" },
+    // English is 英文 in Chinese.
+    languages: { ...languageNames, en: "英文" },
     offer: (from, to, pieces, minutes) =>
       `本会话有部分内容是${from}。要把它们翻译成${to}吗？（${pieces} 项，约 ${minutes} 分钟）`,
     translate: "翻译",

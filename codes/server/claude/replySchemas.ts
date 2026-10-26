@@ -159,7 +159,7 @@ export const translateLessonReplySchema = lessonTextSchema.extend({
   ),
 });
 export const translateRoundReplySchema = roundTextSchema;
-// A Mode's Ask Claude answers, in their order.
+// Claude's answers to a Mode's Side questions, in their order.
 export const translateSideQuestionsReplySchema = z.object({ answers: z.array(sideQuestionTextSchema) });
 export const translateSummaryReplySchema = grillSummaryTextSchema;
 

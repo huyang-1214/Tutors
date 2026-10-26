@@ -3,7 +3,8 @@
 import { isQuestionClosed } from "../../shared/grillLimits";
 import type { GrillCommand, GrillProgress, Language, Session, SimplifyTarget } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { grillWithAddedText, overlayGrill, overlaySession } from "../../shared/translations";
+import { grillWithAdditionsIn } from "../../shared/translationAdditions";
+import { overlayGrill, overlaySession } from "../../shared/translations";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
@@ -148,7 +149,7 @@ export function createGrillCommands(
           question: questionToAnswer(seen.grill, question.id),
           answer,
         });
-        const progress = grillWithAddedText(
+        const progress = grillWithAdditionsIn(
           grill,
           applyGrillEvent(grill, session.ideas, {
             type: "answerGraded",
@@ -191,7 +192,7 @@ export function createGrillCommands(
           sdkSessionId: grill.sdkSessionId,
           question: questionToHint(seen.grill, question.id),
         });
-        const progress = grillWithAddedText(
+        const progress = grillWithAdditionsIn(
           grill,
           applyGrillEvent(grill, session.ideas, { type: "hintGiven", questionId: question.id, hint: hinted.hint }),
           hinted.writtenIn,
@@ -215,7 +216,7 @@ export function createGrillCommands(
           sdkSessionId: grill.sdkSessionId,
           question: questionToAnswer(seen.grill, question.id),
         });
-        const progress = grillWithAddedText(
+        const progress = grillWithAdditionsIn(
           grill,
           applyGrillEvent(grill, session.ideas, {
             type: "gaveUp",
@@ -299,7 +300,7 @@ export function createGrillCommands(
             };
             break;
         }
-        await store.writeGrill(sessionId, grillWithAddedText(grill, progress, simplified.writtenIn));
+        await store.writeGrill(sessionId, grillWithAdditionsIn(grill, progress, simplified.writtenIn));
         return;
       }
 

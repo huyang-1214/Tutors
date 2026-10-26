@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { StepRequest } from "../claude/runner";
 import { createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
+import { folderFile, id, quote, send, studiedInEnglish } from "./translationTestSupport";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -11,71 +12,13 @@ afterEach(async () => {
   harness = undefined;
 });
 
-const id = "Water cycle";
-const water = { name: "water.pdf", content: "%PDF-1.4 water" };
-const quote = { text: "Rain runs down to the sea in rivers.", location: { file: "water.pdf", page: 4 } };
-
-async function send(app: TestApp, command: unknown): Promise<void> {
-  expect((await sendCommand(app, id, command)).status).toBe(200);
-  await app.whenIdle(id);
-}
-
-const lessonReply = {
-  title: "Why water rises",
-  whyItMatters: "Your class needs to see how water moves.",
-  sections: [
-    {
-      heading: "The sun warms the sea",
-      text: "Warm water turns into vapour.",
-      sources: [{ file: "water.pdf", page: 1 }],
-    },
-  ],
-  example: { text: "A sunny day at the sea.", source: { file: "water.pdf", page: 1 } },
-  recap: ["The sun warms water.", "Vapour rises."],
-  buildsOnIdeaIds: [],
-  referenceEntries: [{ label: "Evaporation", text: "Sun warms water, vapour rises." }],
-  quiz: [0, 1].map((n) => ({
-    question: `Question ${n + 1}?`,
-    kind: "single",
-    choices: ["Heat from the sun", "Wind across the waves", "Cold air from above"],
-    correctIndexes: [0],
-    explanation: "The sun's heat does it.",
-  })),
-};
-
-// A Session studied in English with every kind of piece: the Briefing, Learn's Lesson 1 (a Quiz answer given) and an
-// Ask Claude answer, Grill's Round 1 (r1q1 answered, with a quote) and an Ask Claude answer, the Summary, and a Note.
-async function studiedInEnglish(app: TestApp): Promise<void> {
-  app.setReply("brief", () => ({
-    summary: "Water moves between sea, sky and land.",
-    ideas: ["Evaporation", "Rain", "Rivers", "Ice", "Clouds"].map((title, index) => ({
-      title,
-      description: `What ${title} is.`,
-      sources: [{ file: "water.pdf", page: index + 1 }],
-    })),
-    glossary: [{ term: "Vapour", definition: "Water as a gas.", source: { file: "water.pdf", page: 1 } }],
-  }));
-  app.setReply("buildRound", (request) => ({
-    questions: request.context.slots.map(({ number }) => ({ number, text: `Question ${number} of round 1?` })),
-  }));
-  app.setReply("grade", (request) => ({
-    verdicts: request.context.ideas.map(({ id: ideaId }) => ({ ideaId, verdict: "partial" })),
-    feedback: "Half right.",
-    quote,
-  }));
-  app.setReply("summarize", (request) => ({
-    overview: "You know the sun's part.",
-    takeaways: request.context.ideas.map(({ id: ideaId, title }) => ({ ideaId, takeaway: `Remember ${title}.` })),
-  }));
-  app.setReply("lesson", () => lessonReply);
-  await postSession(app, { name: id, directions: "For a geography exam.", files: [water] });
-  await app.whenIdle(id);
-  await send(app, { type: "acceptBriefing" });
+// A Session studied in English with every kind of piece: the Briefing, Learn's Lesson 1 (a Quiz answer given) and a
+// Side question, Grill's Round 1 (r1q1 answered, with a quote) and a Side question, the Summary, and a Note.
+async function studiedEveryPiece(app: TestApp): Promise<void> {
+  await studiedInEnglish(app);
   await send(app, { type: "answer", questionId: "r1q1", answer: "The sun heats the sea." });
   await send(app, { type: "sideQuestion", question: "What is rain?" });
   await send(app, { type: "writeSummary" });
-  await send(app, { type: "learnStart" });
-  await send(app, { type: "learnAcceptBriefing" });
   await send(app, { type: "answerQuiz", lessonNumber: 1, questionIndex: 0, chosenIndexes: [1] });
   await send(app, { type: "learnSideQuestion", question: "Why salt?" });
   await send(app, { type: "addNote", text: "Keep it short." });
@@ -95,14 +38,10 @@ const everyPiece = [
   { kind: "summary" },
 ];
 
-function folderFile(app: TestApp, path: string): string {
-  return readFileSync(join(app.folders.sessionsFolder, id, path), "utf8");
-}
-
 describe("translateSession", () => {
   it("translates every piece in order, the Briefing first, saving each as it passes, with progress", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const app = harness;
     // What the page shows as each piece is sent: the busy message, and whether the piece before it is saved.
@@ -164,7 +103,7 @@ describe("translateSession", () => {
 
   it("leaves a piece that fails twice untranslated, carries on, and Retry translates only what's missing", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     // Round 1 comes back with its Questions lost, every time.
     harness.setReply("translate", (request) =>
@@ -197,7 +136,7 @@ describe("translateSession", () => {
   it("names every failed piece, in English when that is the Language", async () => {
     harness = await createTestApp();
     await setLanguage(harness, "zh");
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "en");
     harness.setReply("translate", (request) =>
       request.context.piece.kind === "briefing" || request.context.piece.kind === "lesson"
@@ -216,7 +155,7 @@ describe("translateSession", () => {
   it("still names the pieces that failed when another error ends the run, with that error, and Retry carries on", async () => {
     harness = await createTestApp();
     await setLanguage(harness, "zh");
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "en");
     // Round 1 fails its checks twice; then Claude itself fails on the Summary.
     harness.setReply("translate", (request) => {
@@ -244,7 +183,7 @@ describe("translateSession", () => {
 
   it("stops after the piece in progress when the Language is switched, keeping what is done", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const app = harness;
     harness.setReply("translate", async (request) => {
@@ -263,13 +202,13 @@ describe("translateSession", () => {
     const view = await readView(harness, id);
     expect(view.learn.lessons[0].content.title).toBe("[中文] Why water rises");
     expect(view.grill.rounds[0].questions[0].text).toBe("Question 1 of round 1?");
-    // Learn's and Grill's Ask Claude, Round 1 and the Summary.
+    // Learn's and Grill's Side questions, Round 1 and the Summary.
     expect(view.translation).toEqual({ missingPieces: 4, minutes: 2 });
   });
 
   it("translates only the new pieces after more study in the other Language", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     await send(harness, { type: "translateSession" });
     await setLanguage(harness, "en");
@@ -291,7 +230,7 @@ describe("translateSession", () => {
 
   it("is refused when nothing is missing in the current Language", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
 
     const response = await sendCommand(harness, id, { type: "translateSession" });
 
@@ -322,7 +261,7 @@ function holdPiece(app: TestApp, kind: string): { reached: Promise<void>; releas
 describe("Start over", () => {
   it("drops that Mode's Translations with its progress and keeps the Briefing's and the other Mode's", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     await send(harness, { type: "translateSession" });
 
@@ -343,7 +282,7 @@ describe("Start over", () => {
 
   it("cancels a translation working on its Mode's piece, without an error, keeping the pieces done", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const hold = holdPiece(harness, "round");
 
@@ -365,7 +304,7 @@ describe("Start over", () => {
 
   it("lets a translation on the other Mode's piece go on, and runs after it", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const hold = holdPiece(harness, "round");
 
@@ -384,7 +323,7 @@ describe("Start over", () => {
 
   it("stops a translation as it reaches the pieces of the Mode starting over", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const hold = holdPiece(harness, "lesson");
 
@@ -403,7 +342,7 @@ describe("Start over", () => {
 
   it("of either Mode cancels a translation working on the Briefing", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     const hold = holdPiece(harness, "briefing");
 
@@ -425,7 +364,7 @@ describe("Start over", () => {
 describe("Copy, Delete and Restore", () => {
   it("Copy starts without Translations", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     await send(harness, { type: "translateSession" });
 
@@ -445,7 +384,7 @@ describe("Copy, Delete and Restore", () => {
 
   it("Delete and Restore keep them", async () => {
     harness = await createTestApp();
-    await studiedInEnglish(harness);
+    await studiedEveryPiece(harness);
     await setLanguage(harness, "zh");
     await send(harness, { type: "translateSession" });
     const before = await readView(harness, id);

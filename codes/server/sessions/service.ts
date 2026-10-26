@@ -3,7 +3,8 @@
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
 import { modeOfCommand, modesWorkedFor, modeStartedOverBy } from "../../shared/modes";
 import type { Language, Mode, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
-import { overlayRecords, translationOffer } from "../../shared/translations";
+import { translationOffer } from "../../shared/translationPieces";
+import { overlayRecords } from "../../shared/translations";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 

@@ -1,29 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { GlossaryTerm, GrillProgress, KeyIdea, LearnProgress, Lesson, Session } from "../../shared/schemas";
-import { missingPieces, withTranslation, type SessionRecords } from "../../shared/translations";
+import type { GrillProgress, LearnProgress, Lesson, Session } from "../../shared/schemas";
+import { missingPieces } from "../../shared/translationPieces";
+import { withTranslation, type SessionRecords } from "../../shared/translations";
+import { idea, term } from "../api/translationTestSupport";
 import { fakeClaudeScript } from "./fakeClaudeScript";
 import { chineseInstruction, translationInstructions } from "./instructions";
 import type { StepRequest } from "./runner";
 import { createScriptedRunner, type ClaudeScript } from "./scriptedRunner";
 import { ClaudeReplyError } from "./stepCaller";
 import { createTranslator } from "./translator";
-
-const idea = (n: number, extra: Partial<KeyIdea> = {}): KeyIdea => ({
-  id: `i${n}`,
-  title: `Idea ${n}`,
-  description: `What idea ${n} is.`,
-  sources: [{ file: "money.pdf", page: n }],
-  writtenIn: "en",
-  ...extra,
-});
-
-const term = (name: string, extra: Partial<GlossaryTerm> = {}): GlossaryTerm => ({
-  term: name,
-  definition: `What ${name} means.`,
-  source: { file: "money.pdf", page: 1 },
-  writtenIn: "en",
-  ...extra,
-});
 
 const session: Session = {
   id: "Money",
@@ -159,7 +144,8 @@ describe("the translate step", () => {
     });
 
     const prompt = requestsOf(runner)[0]?.prompt ?? "";
-    expect(prompt).toContain("Step: translation of lesson 1 and its quiz into Simplified Chinese (简体中文).");
+    // The Language by its own name; the Language instruction says it is Simplified Chinese.
+    expect(prompt).toContain("Step: translation of lesson 1 and its quiz into 中文.");
     expect(prompt).toContain("Directions from the learner: For my savings plan.");
     expect(prompt).toContain("Glossary so far, translated: Interest → 利息. Use these translations of its terms.");
     expect(prompt).toContain(

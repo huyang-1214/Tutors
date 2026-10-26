@@ -1,9 +1,8 @@
 import { createContext, useContext, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import type { Language, SessionView } from "../../../shared/schemas";
+import type { SessionView } from "../../../shared/schemas";
+import { otherLanguage } from "../../../shared/translations";
 import { useLanguage, useStrings } from "../language";
 import type { LiveSession } from "../useSession";
-
-const otherLanguages = { en: "zh", zh: "en" } as const satisfies Record<Language, Language>;
 
 type Visit = { dismissed: boolean; dismiss: () => void };
 
@@ -33,7 +32,7 @@ export function TranslationBanner({
   const dismissed = visit?.dismissed ?? dismissedHere;
   const { translation, busy } = view;
   if (translation === null || dismissed || busy?.command.type === "translateSession") return null;
-  const from = strings.languages[otherLanguages[language]];
+  const from = strings.languages[otherLanguage(language)];
   const to = strings.languages[language];
   return (
     <section className="translation-banner" aria-label={strings.label}>

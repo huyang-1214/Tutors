@@ -1,78 +1,14 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Lesson, Round } from "../../shared/schemas";
+import type { Lesson } from "../../shared/schemas";
 import { withTranslation } from "../../shared/translations";
-import { createTestApp, postSession, readEvents, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
+import { createTestApp, readEvents, readView, setLanguage, type TestApp } from "./testApp";
+import { folderFile, id, roundInChinese, send, studiedInEnglish } from "./translationTestSupport";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
   await harness?.cleanup();
   harness = undefined;
 });
-
-const id = "Water cycle";
-const water = { name: "water.pdf", content: "%PDF-1.4 water" };
-const quote = { text: "Rain runs down to the sea in rivers.", location: { file: "water.pdf", page: 4 } };
-
-async function send(app: TestApp, command: unknown): Promise<void> {
-  expect((await sendCommand(app, id, command)).status).toBe(200);
-  await app.whenIdle(id);
-}
-
-const lessonReply = {
-  title: "Why water rises",
-  whyItMatters: "Your class needs to see how water moves.",
-  sections: [
-    {
-      heading: "The sun warms the sea",
-      text: "Warm water turns into vapour.",
-      sources: [{ file: "water.pdf", page: 1 }],
-    },
-  ],
-  example: { text: "A sunny day at the sea.", source: { file: "water.pdf", page: 1 } },
-  recap: ["The sun warms water.", "Vapour rises."],
-  buildsOnIdeaIds: [],
-  referenceEntries: [{ label: "Evaporation", text: "Sun warms water, vapour rises." }],
-  quiz: [0, 1].map((n) => ({
-    question: `Question ${n + 1}?`,
-    kind: "single",
-    choices: ["Heat from the sun", "Wind across the waves", "Cold air from above"],
-    correctIndexes: [0],
-    explanation: "The sun's heat does it.",
-  })),
-};
-
-// A Session written in English: the Briefing, Grill's Round 1, and Learn's first Lesson.
-async function studiedInEnglish(app: TestApp): Promise<void> {
-  app.setReply("brief", () => ({
-    summary: "Water moves between sea, sky and land.",
-    ideas: ["Evaporation", "Rain", "Rivers", "Ice", "Clouds"].map((title, index) => ({
-      title,
-      description: `What ${title} is.`,
-      sources: [{ file: "water.pdf", page: index + 1 }],
-    })),
-    glossary: [{ term: "Vapour", definition: "Water as a gas.", source: { file: "water.pdf", page: 1 } }],
-  }));
-  app.setReply("buildRound", (request) => ({
-    questions: request.context.slots.map(({ number }) => ({ number, text: `Question ${number} of round 1?` })),
-  }));
-  app.setReply("grade", (request) => ({
-    verdicts: request.context.ideas.map(({ id: ideaId }) => ({ ideaId, verdict: "partial" })),
-    feedback: "Half right.",
-    quote,
-  }));
-  app.setReply("summarize", (request) => ({
-    overview: "You know the sun's part.",
-    takeaways: request.context.ideas.map(({ id: ideaId, title }) => ({ ideaId, takeaway: `Remember ${title}.` })),
-  }));
-  app.setReply("lesson", () => lessonReply);
-  await postSession(app, { name: id, directions: "For a geography exam.", files: [water] });
-  await app.whenIdle(id);
-  await send(app, { type: "acceptBriefing" });
-  await send(app, { type: "learnStart" });
-  await send(app, { type: "learnAcceptBriefing" });
-}
 
 const lessonInChinese = {
   content: {
@@ -90,15 +26,6 @@ const lessonInChinese = {
   })),
 };
 
-const roundInChinese = (round: Round): Round =>
-  withTranslation(round, "zh", {
-    questions: round.questions.map(({ id: questionId, hints }) => ({
-      id: questionId,
-      text: `[中文] 第 ${questionId} 题？`,
-      hints: hints.map((hint) => `[中文] ${hint}`),
-    })),
-  });
-
 // Lesson 1 and the Briefing summary with hand-made Chinese Translations.
 async function translateByHand(app: TestApp): Promise<void> {
   await app.changeRecords(id, ({ session, grill, learn }) => ({
@@ -109,10 +36,6 @@ async function translateByHand(app: TestApp): Promise<void> {
       lessons: learn.lessons.map((lesson: Lesson) => withTranslation(lesson, "zh", lessonInChinese)),
     },
   }));
-}
-
-function folderFile(app: TestApp, path: string): string {
-  return readFileSync(join(app.folders.sessionsFolder, id, path), "utf8");
 }
 
 // Opens the Session page as the web app does, on its events stream.
@@ -189,7 +112,7 @@ describe("the view", () => {
     expect((await readView(harness, id)).translation).toBeNull();
 
     await setLanguage(harness, "en");
-    // The Briefing, Lesson 1, Learn's Ask Claude, Round 1, Grill's Ask Claude and the Summary.
+    // The Briefing, Lesson 1, Learn's Side questions, Round 1, Grill's Side questions and the Summary.
     expect((await readView(harness, id)).translation).toEqual({ missingPieces: 6, minutes: 3 });
   });
 

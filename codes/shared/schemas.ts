@@ -410,6 +410,17 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
 ]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
 
+// A Piece: one part of a Session translated as a whole, by one translate call (ADR 0005).
+export const translationPieceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("briefing") }),
+  z.object({ kind: z.literal("lesson"), lessonNumber: z.number().int().positive() }),
+  z.object({ kind: z.literal("round"), roundNumber: z.number().int().positive() }),
+  // A Mode's Side questions: Claude's answers to them.
+  z.object({ kind: z.literal("sideQuestions"), mode: modeSchema }),
+  z.object({ kind: z.literal("summary") }),
+]);
+export type TranslationPiece = z.infer<typeof translationPieceSchema>;
+
 // The offer to translate: how many pieces have no version in the current Language, and about how many minutes
 // translating them takes. Null when every piece has one.
 export const translationOfferSchema = z.object({

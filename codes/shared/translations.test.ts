@@ -1,32 +1,17 @@
+// The Translations modules: versions and the overlay, the Pieces, and the additions rule.
 import { describe, expect, it } from "vitest";
-import type { GlossaryTerm, GrillProgress, KeyIdea, LearnProgress, Lesson, Round, Session } from "./schemas";
+import { idea, term } from "../server/api/translationTestSupport";
+import type { GrillProgress, LearnProgress, Lesson, Round, Session } from "./schemas";
+import { withAdditionIn } from "./translationAdditions";
+import { missingPieces, translationMinutes, translationOffer } from "./translationPieces";
 import {
   hasVersionIn,
   languageOf,
-  missingPieces,
   overlayRecords,
   shownIn,
-  translationMinutes,
-  translationOffer,
-  withAddedText,
   withTranslation,
   type SessionRecords,
 } from "./translations";
-
-const idea = (n: number, extra: Partial<KeyIdea> = {}): KeyIdea => ({
-  id: `i${n}`,
-  title: `Idea ${n}`,
-  description: `What idea ${n} is.`,
-  sources: [{ file: "water.pdf", page: n }],
-  ...extra,
-});
-
-const term = (name: string, extra: Partial<GlossaryTerm> = {}): GlossaryTerm => ({
-  term: name,
-  definition: `What ${name} means.`,
-  source: { file: "water.pdf", page: 1 },
-  ...extra,
-});
 
 const session: Session = {
   id: "Water cycle",
@@ -345,7 +330,7 @@ describe("text Claude adds later", () => {
   it("goes on the Translation into the Language when there is one, which becomes the original", () => {
     const before = withTranslation(round(1), "zh", roundInChinese);
 
-    const after = withAddedText("round", before, hinted(before, "[中文] 想想雨。"), "zh");
+    const after = withAdditionIn("round", before, hinted(before, "[中文] 想想雨。"), "zh");
 
     expect(after.writtenIn).toBe("zh");
     expect(after.questions[0]).toEqual({
@@ -374,7 +359,7 @@ describe("text Claude adds later", () => {
       { answer: "[中文] 落下的水。", simpler: "[中文] 水滴。" },
     );
 
-    const after = withAddedText("sideQuestion", before, { ...before, simpler: "Water drops." }, "en");
+    const after = withAdditionIn("sideQuestion", before, { ...before, simpler: "Water drops." }, "en");
 
     expect(after).toMatchObject({ answer: "Water falling.", simpler: "Water drops.", writtenIn: "en" });
     expect(after.translations).toEqual({ zh: { answer: "[中文] 落下的水。" } });
@@ -384,7 +369,7 @@ describe("text Claude adds later", () => {
   it("goes on the original when there is no version in the Language, which keeps the original's language", () => {
     const { writtenIn: _writtenIn, ...unrecorded } = round(1);
 
-    const after = withAddedText("round", unrecorded, hinted(unrecorded, "[中文] 想想雨。"), "zh");
+    const after = withAdditionIn("round", unrecorded, hinted(unrecorded, "[中文] 想想雨。"), "zh");
 
     expect(after.questions[0]?.hints).toEqual(["Think of the sun.", "[中文] 想想雨。"]);
     // Detection would now find a Han character: the record keeps the English it was judged to be in.
@@ -395,7 +380,7 @@ describe("text Claude adds later", () => {
   it("leaves a unit whose text is unchanged as it is", () => {
     const before = withTranslation(round(1), "zh", roundInChinese);
     const after = { ...before, questions: before.questions.map((question) => ({ ...question, gaveUp: true })) };
-    expect(withAddedText("round", before, after, "zh")).toEqual(after);
+    expect(withAdditionIn("round", before, after, "zh")).toEqual(after);
   });
 });
 

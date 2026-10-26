@@ -3,17 +3,18 @@
 // for the Language. The reply is checked (structure, quotes, maths) and retried once with the reason before the step
 // fails. Nothing is saved here: the command saves what comes back.
 import type { z } from "zod";
-import { lessonTextSchema, type GlossaryTerm, type Language } from "../../shared/schemas";
+import { lessonTextSchema, type GlossaryTerm, type Language, type TranslationPiece } from "../../shared/schemas";
+import { languageNames } from "../../shared/strings";
+import { unitsOf, type PieceKind, type PieceOf } from "../../shared/translationPieces";
 import {
   hasVersionIn,
   isLearnersOwn,
   languageOf,
+  otherLanguage,
   textOf,
-  unitsOf,
   withTranslation,
   type PieceUnit,
   type SessionRecords,
-  type TranslationPiece,
   type UnitKind,
 } from "../../shared/translations";
 import { instructionsIn, translationInstructions } from "./instructions";
@@ -48,7 +49,106 @@ export type Translator = {
   translatePiece(call: TranslatePieceCall): Promise<SessionRecords>;
 };
 
-const languageNames: Record<Language, string> = { en: "English", zh: "Simplified Chinese (简体中文)" };
+// One call: `what` the piece is, its text sent as JSON, the reply's schema, and any lines of its own for the prompt.
+type Ask = <R extends object>(
+  what: string,
+  sent: Record<string, unknown>,
+  replySchema: z.ZodType<R>,
+  lines?: string[],
+) => Promise<R>;
+
+// A unit sent, with its translated text.
+type TranslatedUnit = [unit: PieceUnit["unit"], text: unknown];
+
+// How a kind of piece is translated: what is sent, with which reply schema, and how the reply's texts go back to the
+// units. `units` are the piece's units with no version in the target.
+type PieceRequest<K extends PieceKind> = (
+  units: readonly PieceUnit[],
+  piece: PieceOf<K>,
+  ask: Ask,
+) => Promise<TranslatedUnit[]>;
+
+const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
+  // One call for its summary, Claude's Key ideas and glossary entries.
+  async briefing(units, _piece, ask) {
+    const [summary] = ofKind(units, "briefing");
+    const ideas = ofKind(units, "idea");
+    const terms = ofKind(units, "glossaryTerm");
+    const reply = await ask(
+      "the briefing (its summary, key ideas and glossary)",
+      {
+        ...(summary === undefined ? {} : { briefing: textOf("briefing", summary.unit) }),
+        ...(ideas.length === 0 ? {} : { ideas: ideas.map(({ unit }) => ({ id: unit.id, ...textOf("idea", unit) })) }),
+        ...(terms.length === 0 ? {} : { glossary: terms.map(({ unit }) => textOf("glossaryTerm", unit)) }),
+      },
+      translateBriefingReplySchema,
+    );
+    return [
+      ...(summary === undefined ? [] : [[summary.unit, reply.briefing] satisfies TranslatedUnit]),
+      ...ideas.map(({ unit }, index): TranslatedUnit => {
+        const { id: _id, ...text } = reply.ideas?.[index] ?? { id: "" };
+        return [unit, text];
+      }),
+      ...terms.map(({ unit }, index): TranslatedUnit => [unit, reply.glossary?.[index]]),
+    ];
+  },
+
+  // Its Quiz's correct indexes are sent with the choices, so Claude keeps every choice in its place.
+  async lesson(units, { lessonNumber }, ask) {
+    const [lesson] = ofKind(units, "lesson");
+    if (lesson === undefined) return [];
+    const text = textOf("lesson", lesson.unit);
+    const reply = await ask(
+      `lesson ${lessonNumber} and its quiz`,
+      {
+        ...text,
+        quiz: text.quiz.map(({ question, choices, explanation }, index) => ({
+          question,
+          choices,
+          correctIndexes: lesson.unit.quiz[index]?.correctIndexes ?? [],
+          explanation,
+        })),
+      },
+      translateLessonReplySchema,
+      ["Each quiz question's correctIndexes say which of its choices are right: keep every choice in its place."],
+    );
+    return [[lesson.unit, lessonTextSchema.parse(reply)]];
+  },
+
+  async round(units, { roundNumber }, ask) {
+    const [round] = ofKind(units, "round");
+    if (round === undefined) return [];
+    const reply = await ask(
+      `round ${roundNumber}'s questions, hints and feedback`,
+      textOf("round", round.unit),
+      translateRoundReplySchema,
+    );
+    return [[round.unit, reply]];
+  },
+
+  // The answers, in their order; the learner's questions are not sent.
+  async sideQuestions(units, { mode }, ask) {
+    const answers = ofKind(units, "sideQuestion");
+    const reply = await ask(
+      `${mode === "learn" ? "Learn" : "Grill"}'s answers to the learner's side questions`,
+      { answers: answers.map(({ unit }) => textOf("sideQuestion", unit)) },
+      translateSideQuestionsReplySchema,
+    );
+    return answers.map(({ unit }, index) => [unit, reply.answers[index]]);
+  },
+
+  async summary(units, _piece, ask) {
+    const [summary] = ofKind(units, "summary");
+    if (summary === undefined) return [];
+    const reply = await ask("Grill's summary", textOf("summary", summary.unit), translateSummaryReplySchema);
+    return [[summary.unit, reply]];
+  },
+};
+
+// The table's entry for a kind. Given a piece's own kind, it takes that piece.
+function requestFor<K extends PieceKind>(kind: K): PieceRequest<K> {
+  return pieceRequests[kind];
+}
 
 export function createTranslator(runner: ClaudeRunner): Translator {
   return {
@@ -57,13 +157,7 @@ export function createTranslator(runner: ClaudeRunner): Translator {
       const units = unitsOf(records, piece).filter(({ kind, unit }) => !hasVersionIn(kind, unit, target));
       if (units.length === 0) return records;
 
-      // One call: the piece's text sent as JSON, the reply checked against it.
-      const ask = async <R extends object>(
-        what: string,
-        sent: Record<string, unknown>,
-        replySchema: z.ZodType<R>,
-        lines: string[] = [],
-      ): Promise<R> => {
+      const ask: Ask = async (what, sent, replySchema, lines = []) => {
         const quotes = quotesOf(sent);
         const name = languageNames[target];
         const { reply } = await callStep(runner, {
@@ -97,83 +191,8 @@ export function createTranslator(runner: ClaudeRunner): Translator {
         return reply;
       };
 
-      // Each unit sent, with its translated text.
-      const texts = new Map<object, unknown>();
-      switch (piece.kind) {
-        case "briefing": {
-          const summary = ofKind(units, "briefing")[0];
-          const ideas = ofKind(units, "idea");
-          const terms = ofKind(units, "glossaryTerm");
-          const reply = await ask(
-            "the briefing (its summary, key ideas and glossary)",
-            {
-              ...(summary === undefined ? {} : { briefing: textOf("briefing", summary.unit) }),
-              ...(ideas.length === 0
-                ? {}
-                : { ideas: ideas.map(({ unit }) => ({ id: unit.id, ...textOf("idea", unit) })) }),
-              ...(terms.length === 0 ? {} : { glossary: terms.map(({ unit }) => textOf("glossaryTerm", unit)) }),
-            },
-            translateBriefingReplySchema,
-          );
-          if (summary !== undefined) texts.set(summary.unit, reply.briefing);
-          ideas.forEach(({ unit }, index) => {
-            const { id: _id, ...text } = reply.ideas?.[index] ?? { id: "" };
-            texts.set(unit, text);
-          });
-          terms.forEach(({ unit }, index) => texts.set(unit, reply.glossary?.[index]));
-          break;
-        }
-        case "lesson": {
-          const [lesson] = ofKind(units, "lesson");
-          if (lesson === undefined) break;
-          const text = textOf("lesson", lesson.unit);
-          const reply = await ask(
-            `lesson ${piece.lessonNumber} and its quiz`,
-            {
-              ...text,
-              quiz: text.quiz.map(({ question, choices, explanation }, index) => ({
-                question,
-                choices,
-                correctIndexes: lesson.unit.quiz[index]?.correctIndexes ?? [],
-                explanation,
-              })),
-            },
-            translateLessonReplySchema,
-            ["Each quiz question's correctIndexes say which of its choices are right: keep every choice in its place."],
-          );
-          texts.set(lesson.unit, lessonTextSchema.parse(reply));
-          break;
-        }
-        case "round": {
-          const [round] = ofKind(units, "round");
-          if (round === undefined) break;
-          const reply = await ask(
-            `round ${piece.roundNumber}'s questions, hints and feedback`,
-            textOf("round", round.unit),
-            translateRoundReplySchema,
-          );
-          texts.set(round.unit, reply);
-          break;
-        }
-        case "sideQuestions": {
-          const answers = ofKind(units, "sideQuestion");
-          const reply = await ask(
-            `${piece.mode === "learn" ? "Learn" : "Grill"}'s answers to the learner's side questions`,
-            { answers: answers.map(({ unit }) => textOf("sideQuestion", unit)) },
-            translateSideQuestionsReplySchema,
-          );
-          answers.forEach(({ unit }, index) => texts.set(unit, reply.answers[index]));
-          break;
-        }
-        case "summary": {
-          const [summary] = ofKind(units, "summary");
-          if (summary === undefined) break;
-          const reply = await ask("Grill's summary", textOf("summary", summary.unit), translateSummaryReplySchema);
-          texts.set(summary.unit, reply);
-          break;
-        }
-      }
-      return withTexts(records, target, texts);
+      const translated = await requestFor(piece.kind)(units, piece, ask);
+      return withTexts(records, target, new Map(translated));
     },
   };
 }
@@ -185,7 +204,7 @@ function ofKind<K extends UnitKind>(units: readonly PieceUnit[], kind: K): Extra
 // The glossary's terms with a version in both Languages, as source → target, for Claude to translate them the same
 // way everywhere.
 function glossaryPairsLine(glossary: readonly GlossaryTerm[], target: Language): string {
-  const source: Language = target === "zh" ? "en" : "zh";
+  const source = otherLanguage(target);
   const termIn = (term: GlossaryTerm, language: Language): string | undefined =>
     languageOf("glossaryTerm", term) === language ? term.term : term.translations?.[language]?.term;
   const pairs = glossary

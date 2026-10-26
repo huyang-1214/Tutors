@@ -88,14 +88,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     whenIdle: (sessionId) => app.service.whenIdle(sessionId),
     async changeRecords(sessionId, change) {
       const { store } = app;
-      const changed = change({
-        session: await store.read(sessionId),
-        grill: await store.readGrill(sessionId),
-        learn: await store.readLearn(sessionId),
-      });
-      await store.write(changed.session);
-      if (changed.grill !== null) await store.writeGrill(sessionId, changed.grill);
-      if (changed.learn !== null) await store.writeLearn(sessionId, changed.learn);
+      await store.writeRecords(sessionId, change(await store.readRecords(sessionId)));
     },
     restart() {
       app = build();

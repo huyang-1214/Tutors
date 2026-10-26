@@ -2,7 +2,8 @@
 // learner added, whichever Mode accepts.
 import type { GlossaryTerm, Language, Session } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { overlaySession, shownTexts, withAddedText } from "../../shared/translations";
+import { withAdditionIn } from "../../shared/translationAdditions";
+import { overlaySession, shownTexts } from "../../shared/translations";
 import type { ModeSteps } from "../claude/modeSteps";
 import { mergeGlossary } from "../claude/stepCaller";
 import type { CommandContext } from "./service";
@@ -39,7 +40,7 @@ export function glossaryWith(glossary: readonly GlossaryTerm[], added: readonly 
 }
 
 // The Briefing with the simpler version of its summary, written in the Language: kept on the Briefing's version in it
-// (see `withAddedText`), the summary as it is.
+// (see `withAdditionIn`), the summary as it is.
 export function withSimplerSummary(
   session: Session,
   simpler: string,
@@ -47,7 +48,7 @@ export function withSimplerSummary(
 ): NonNullable<Session["briefing"]> {
   const { briefing } = session;
   if (briefing === undefined) throw new Error("The Briefing isn't written yet.");
-  return withAddedText("briefing", briefing, { ...briefing, simplerSummary: simpler }, language);
+  return withAdditionIn("briefing", briefing, { ...briefing, simplerSummary: simpler }, language);
 }
 
 export type LookedUp = {

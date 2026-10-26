@@ -6,9 +6,9 @@ import {
   ideaStatusSchema,
   languageSchema,
   levelSchema,
-  modeSchema,
   roundKindSchema,
   sourceLocationSchema,
+  translationPieceSchema,
   type Language,
   type Mode,
   type Model,
@@ -91,13 +91,7 @@ export const stepContextSchemas = {
     addingAnswerTo: z.string().optional(),
   }),
   translate: z.object({
-    piece: z.discriminatedUnion("kind", [
-      z.object({ kind: z.literal("briefing") }),
-      z.object({ kind: z.literal("lesson"), lessonNumber: z.number().int().positive() }),
-      z.object({ kind: z.literal("round"), roundNumber: z.number().int().positive() }),
-      z.object({ kind: z.literal("sideQuestions"), mode: modeSchema }),
-      z.object({ kind: z.literal("summary") }),
-    ]),
+    piece: translationPieceSchema,
     // The Language translated into, and the piece's text as sent, whose shape the reply keeps.
     target: languageSchema,
     text: z.record(z.string(), z.unknown()),
