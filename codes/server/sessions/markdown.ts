@@ -1,13 +1,15 @@
 // The Markdown files the store renders into a Session folder from its records.
-import {
-  ideaStandingOf,
-  isChoiceQuestion,
-  optionsAt,
-  wasQuestionMissed,
-  type ChoiceQuestion,
-} from "../../shared/grillLimits";
+import { ideaStandingOf, isChoiceQuestion, optionsAt, wasQuestionMissed } from "../../shared/grillLimits";
 import { statusIcons } from "../../shared/levels";
-import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Question, Session } from "../../shared/schemas";
+import type {
+  ChoiceQuestion,
+  GlossaryTerm,
+  GrillProgress,
+  GrillSummary,
+  Language,
+  Question,
+  Session,
+} from "../../shared/schemas";
 import { stringsFor, type Strings } from "../../shared/strings";
 
 type SummaryText = Strings["server"]["summary"];

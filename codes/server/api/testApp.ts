@@ -4,8 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ChoiceQuestion } from "../../shared/grillLimits";
-import type { FetchedItem, Language, Mode, QuestionFormat } from "../../shared/schemas";
+import type { ChoiceParts, FetchedItem, Language, Mode, QuestionFormat } from "../../shared/schemas";
 import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
@@ -194,9 +193,6 @@ export async function answerEveryQuestion(app: TestApp, sessionId: string, lesso
     await app.whenIdle(sessionId);
   }
 }
-
-// A choice Question's own parts, as Claude writes them with it.
-export type ChoiceParts = Pick<ChoiceQuestion, "format" | "choices" | "correctIndexes" | "explanation" | "quote">;
 
 // Makes a saved Round's open Question a choice Question with these parts, as stored (the options already in the
 // order they are shown): how a test puts one in front of the learner without building a Round.

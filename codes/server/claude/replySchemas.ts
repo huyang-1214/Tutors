@@ -2,6 +2,8 @@
 import { z } from "zod";
 import {
   briefingTextSchema,
+  choicePartsSchema,
+  choicesSchema,
   glossaryTermSchema,
   glossaryTermTextSchema,
   grillSummaryTextSchema,
@@ -44,17 +46,16 @@ export type FindSourcesReply = z.infer<typeof findSourcesReplySchema>;
 const quoteSchema = z.object({ text: z.string().min(1), location: sourceLocationSchema });
 
 // Each Question in the format Claude picked for its slot (absent means open). A single or multiple Question also has
-// its choices in Claude's order, the right ones, an explanation and a quote: the Round checks hold it to them.
+// its choice parts, its options in Claude's order: the Round checks hold it to every one. Its quote, like every quote
+// Claude writes, is never empty.
 export const buildRoundReplySchema = z.object({
   questions: z
     .array(
       z.object({
         number: z.number().int(),
-        format: questionFormatSchema.optional(),
         text: z.string().min(1),
-        choices: z.array(z.string().min(1)).min(3).max(5).optional(),
-        correctIndexes: z.array(z.number().int().nonnegative()).optional(),
-        explanation: z.string().min(1).optional(),
+        ...choicePartsSchema.partial().shape,
+        format: questionFormatSchema.optional(),
         quote: quoteSchema.optional(),
       }),
     )
@@ -63,6 +64,8 @@ export const buildRoundReplySchema = z.object({
   newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;
+// One Question of a build-Round reply.
+export type WrittenReply = BuildRoundReply["questions"][number];
 
 export const gradeReplySchema = z.object({
   verdicts: z.array(z.object({ ideaId: z.string(), verdict: z.enum(["correct", "partial", "wrong"]) })).min(1),
@@ -123,7 +126,7 @@ export const lessonReplySchema = z.object({
       z.object({
         question: z.string().min(1),
         kind: z.enum(["single", "multiple"]),
-        choices: z.array(z.string().min(1)).min(3).max(5),
+        choices: choicesSchema,
         correctIndexes: z.array(z.number().int().nonnegative()).min(1),
         explanation: z.string().min(1),
       }),
@@ -145,7 +148,7 @@ export const reviewLessonReplySchema = lessonReplySchema.extend({
       z.object({
         question: z.string().min(1),
         kind: z.enum(["single", "multiple"]),
-        choices: z.array(z.string().min(1)).min(3).max(5),
+        choices: choicesSchema,
         correctIndexes: z.array(z.number().int().nonnegative()).min(1),
         explanation: z.string().min(1),
         ideaIds: z.array(z.string()).min(1),

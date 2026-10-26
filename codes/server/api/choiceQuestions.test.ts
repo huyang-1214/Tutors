@@ -1,16 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { sessionViewSchema } from "../../shared/schemas";
-import {
-  createTestApp,
-  makeChoiceQuestion,
-  postSession,
-  readView,
-  sendCommand,
-  type ChoiceParts,
-  type TestApp,
-} from "./testApp";
+import { sessionViewSchema, type ChoiceParts } from "../../shared/schemas";
+import { createTestApp, makeChoiceQuestion, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {

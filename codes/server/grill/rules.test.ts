@@ -50,6 +50,34 @@ describe("Round 1", () => {
       },
     ]);
   });
+
+  it("keeps a choice Question's parts as written, and an Open answer's text alone", () => {
+    const choice = {
+      format: "single" as const,
+      choices: ["A", "B", "C"],
+      correctIndexes: [1],
+      explanation: "B is what the sun does.",
+      quote: { text: "The sun heats the sea.", location: { file: "water.pdf", page: 1 } },
+    };
+
+    const progress = applyGrillEvent(atBriefing, ideas, {
+      type: "roundBuilt",
+      writtenIn: "en",
+      questions: [{ text: "Q one", choice }, { text: "Q two" }, { text: "Q three" }],
+    });
+
+    const [first, second] = progress.rounds[0]?.questions ?? [];
+    expect(first).toEqual({
+      id: "r1q1",
+      text: "Q one",
+      ideaIds: ["i1"],
+      level: 1,
+      ...choice,
+      hints: [],
+      gaveUp: false,
+    });
+    expect(second).toEqual({ id: "r1q2", text: "Q two", ideaIds: ["i2"], level: 1, hints: [], gaveUp: false });
+  });
 });
 
 // Grill after a Round whose one Question is closed, with each idea at the given Status and Level.

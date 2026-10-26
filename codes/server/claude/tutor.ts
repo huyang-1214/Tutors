@@ -4,6 +4,7 @@ import { countedVerdict, ideaStandingOf, isChoiceQuestion, maxHints, optionsAt }
 import { levelNames } from "../../shared/levels";
 import { allowedFormatsAt } from "../../shared/questionFormats";
 import {
+  choicePartsSchema,
   isChoiceFormat,
   type GlossaryTerm,
   type GrillProgress,
@@ -31,9 +32,9 @@ import {
   hintReplySchema,
   sideQuestionReplySchema,
   summarizeReplySchema,
-  type BuildRoundReply,
   type GradeReply,
   type SummarizeReply,
+  type WrittenReply,
 } from "./replySchemas";
 import { needsVariety, orList, roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
 import type { ClaudeRunner } from "./runner";
@@ -422,17 +423,11 @@ function choiceLines(slots: readonly SlotFormats[]): string[] {
   ];
 }
 
-// A Question as the Round keeps it: a choice Question's parts only with a choice format.
-function writtenQuestion({
-  format,
-  text,
-  choices,
-  correctIndexes,
-  explanation,
-  quote,
-}: BuildRoundReply["questions"][number]): WrittenQuestion {
-  if (!isChoiceFormat(format)) return { text };
-  return { text, format, choices, correctIndexes, explanation, quote };
+// A Question as the Round keeps it: a choice Question's parts only with a choice format, where the Round checks have
+// held it to every one.
+function writtenQuestion(question: WrittenReply): WrittenQuestion {
+  if (!isChoiceFormat(question.format)) return { text: question.text };
+  return { text: question.text, choice: choicePartsSchema.parse(question) };
 }
 
 // One Verdict for each tested idea, and none for another.

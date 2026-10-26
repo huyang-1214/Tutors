@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ChoiceParts } from "../../shared/schemas";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { StepRequest } from "../claude/runner";
 import {
@@ -10,7 +11,6 @@ import {
   readView,
   sendCommand,
   setLanguage,
-  type ChoiceParts,
   type TestApp,
 } from "./testApp";
 import { folderFile, id, lessonReply, quote, savedRecord, send, studiedInEnglish } from "./translationTestSupport";

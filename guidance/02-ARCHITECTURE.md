@@ -47,6 +47,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       sessionName.ts         # name rules + suggestions
       fileTypes.ts  locations.ts  ports.ts  toClaudeJsonSchema.ts
       grillLimits.ts         # maxHints=3, running statuses, isQuestionClosed, wasQuestionMissed, isChoiceQuestion
+                             # (saved), isShownChoiceQuestion (from a Session view), optionsAt, grillAsShown
       questionFormats.ts     # allowedFormatsAt: the format-per-Level rule (Single choice only at Levels 1–2 unless it is the only format)
       modes.ts               # mode names, command-type map per mode, isBriefingEditable
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths

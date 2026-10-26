@@ -288,11 +288,11 @@ describe("SDK ClaudeRunner (live)", () => {
 
     expect(built.questions).toHaveLength(3);
     // Apply level is open or multiple.
-    expect(["open", "multiple", undefined]).toContain(built.questions[2]?.format);
-    for (const question of built.questions) {
-      if (question.format === undefined) continue;
-      expect(question.quote?.location.file).toBe("water-cycle.pdf");
-      expect(question.correctIndexes?.every((index) => index < (question.choices?.length ?? 0))).toBe(true);
+    expect(["multiple", undefined]).toContain(built.questions[2]?.choice?.format);
+    for (const { choice } of built.questions) {
+      if (choice === undefined) continue;
+      expect(choice.quote.location.file).toBe("water-cycle.pdf");
+      expect(choice.correctIndexes.every((index) => index < choice.choices.length)).toBe(true);
     }
     expect(outputs.length).toBeGreaterThan(0);
   });

@@ -1,13 +1,14 @@
 import type { ReactElement } from "react";
-import {
-  ideaStandingOf,
-  isChoiceQuestion,
-  optionsAt,
-  wasQuestionMissed,
-  type ChoiceQuestion,
-} from "../../../shared/grillLimits";
+import { ideaStandingOf, isShownChoiceQuestion, optionsAt, wasQuestionMissed } from "../../../shared/grillLimits";
 import { statusIcons } from "../../../shared/levels";
-import type { GrillProgress, GrillSummary, Question, Session, SessionView } from "../../../shared/schemas";
+import type {
+  GrillProgress,
+  GrillSummary,
+  Question,
+  Session,
+  SessionView,
+  ShownChoiceQuestion,
+} from "../../../shared/schemas";
 import type { GrillStrings } from "../../../shared/strings/grill";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Feedback } from "../components/Feedback";
@@ -157,7 +158,7 @@ function SummarySections({
               <MathText text={question.text} glossary={glossary} />
             </p>
             <p className="question-answer">{answerText(question, session, grillText)}</p>
-            {isChoiceQuestion(question) && (
+            {isShownChoiceQuestion(question) && question.correctIndexes !== undefined && (
               <p>
                 {grillText.rightAnswerLabel}
                 <OptionsText question={question} indexes={question.correctIndexes} session={session} />
@@ -230,7 +231,7 @@ function titleOf(session: Session, ideaId: string): string {
 // yet —".
 function answerText(question: Question, session: Session, grillText: GrillStrings): ReactElement | string {
   if (question.answer !== undefined) return <MathText text={question.answer} glossary={session.glossary} />;
-  if (isChoiceQuestion(question) && question.picked !== undefined) {
+  if (isShownChoiceQuestion(question) && question.picked !== undefined) {
     return <OptionsText question={question} indexes={question.picked} session={session} />;
   }
   return question.gaveUp ? grillText.gaveUpAnswer : grillText.notAnsweredYet;
@@ -242,7 +243,7 @@ function OptionsText({
   indexes,
   session,
 }: {
-  question: ChoiceQuestion;
+  question: ShownChoiceQuestion;
   indexes: readonly number[];
   session: Session;
 }): ReactElement {

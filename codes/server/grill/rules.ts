@@ -1,21 +1,16 @@
 // Grill rules (guide §1.3), pure: what the next Round asks, and how an event changes Grill progress. Handlers run
 // them as a dry run before spending a Claude call. An event the progress doesn't allow throws a GrillRuleError.
-import {
-  countedVerdict,
-  isChoiceQuestion,
-  isQuestionClosed,
-  maxHints,
-  type ChoiceQuestion,
-} from "../../shared/grillLimits";
-import {
-  isChoiceFormat,
-  type GrillProgress,
-  type IdeaStatus,
-  type Language,
-  type Level,
-  type Question,
-  type Round,
-  type Verdict,
+import { countedVerdict, isChoiceQuestion, isQuestionClosed, maxHints } from "../../shared/grillLimits";
+import type {
+  ChoiceParts,
+  ChoiceQuestion,
+  GrillProgress,
+  IdeaStatus,
+  Language,
+  Level,
+  Question,
+  Round,
+  Verdict,
 } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
 import { seedOf, shuffleChoices } from "../shuffle";
@@ -30,12 +25,9 @@ export type RoundPlan = { number: number; kind: Round["kind"]; slots: RoundSlot[
 // Claude's judgement of an Answer for one tested idea; gave-up comes only from a Give up.
 export type GradedVerdict = { ideaId: string; verdict: Exclude<Verdict, "gave-up"> };
 
-// A Question as Claude wrote it for its slot: an Open answer's text alone (format absent or open), or a choice
-// Question's text with its options, the right ones, an explanation and a quote.
-export type WrittenQuestion = Pick<
-  Question,
-  "text" | "format" | "choices" | "correctIndexes" | "explanation" | "quote"
->;
+// A Question as Claude wrote it for its slot: an Open answer's text alone, or a choice Question's text with its choice
+// parts.
+export type WrittenQuestion = { text: string; choice?: ChoiceParts };
 
 export type GrillEvent =
   // Claude wrote the planned Round, in a Language: one Question per slot, in slot order.
@@ -127,13 +119,13 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
         throw new GrillRuleError(`The round has ${plan.slots.length} questions, not ${event.questions.length}.`);
       }
       const questions = plan.slots.map((slot, index): Question => {
-        const { text = "", format, choices, correctIndexes, explanation, quote } = event.questions[index] ?? {};
+        const { text = "", choice } = event.questions[index] ?? {};
         return {
           id: `r${plan.number}q${index + 1}`,
           text,
           ideaIds: slot.ideaIds,
           level: slot.level,
-          ...(isChoiceFormat(format) ? { format, choices, correctIndexes, explanation, quote } : {}),
+          ...choice,
           hints: [],
           gaveUp: false,
         };

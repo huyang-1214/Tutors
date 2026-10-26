@@ -1,6 +1,12 @@
 import { useState, type ReactElement } from "react";
-import { countedVerdict, isQuestionClosed, maxHints, wasQuestionMissed } from "../../../shared/grillLimits";
-import type { Question, Session, SessionView } from "../../../shared/schemas";
+import {
+  countedVerdict,
+  isQuestionClosed,
+  isShownChoiceQuestion,
+  maxHints,
+  wasQuestionMissed,
+} from "../../../shared/grillLimits";
+import type { Question, Session, SessionView, ShownChoiceQuestion } from "../../../shared/schemas";
 import { navigate, sessionPagePath } from "../router";
 import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
@@ -27,7 +33,7 @@ export function QuestionCard({
   const [answer, setAnswer] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
   // Only a choice Question has options.
-  const { choices } = question;
+  const choice = isShownChoiceQuestion(question) ? question : null;
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
   const closed = isQuestionClosed(question);
@@ -61,10 +67,9 @@ export function QuestionCard({
         <>
           {/* A choice Answer shows as the options picked. */}
           {question.picked === undefined && <AnswerEcho answer={question.answer} session={session} />}
-          {choices !== undefined && (
+          {choice !== null && (
             <ChoiceOptions
-              question={question}
-              choices={choices}
+              question={choice}
               picked={question.picked ?? []}
               locked
               session={session}
@@ -81,7 +86,7 @@ export function QuestionCard({
         </>
       ) : (
         <>
-          {choices === undefined ? (
+          {choice === null ? (
             <textarea
               className="text-input"
               rows={4}
@@ -92,8 +97,7 @@ export function QuestionCard({
             />
           ) : (
             <ChoiceOptions
-              question={question}
-              choices={choices}
+              question={choice}
               picked={picked}
               locked={busy !== null}
               session={session}
@@ -119,10 +123,10 @@ export function QuestionCard({
             <button
               type="button"
               className="primary-button"
-              disabled={busy !== null || (choices === undefined ? answer.trim() === "" : picked.length === 0)}
+              disabled={busy !== null || (choice === null ? answer.trim() === "" : picked.length === 0)}
               onClick={() =>
                 send(
-                  choices === undefined
+                  choice === null
                     ? { type: "answer", questionId: question.id, answer }
                     : { type: "answer", questionId: question.id, picked: [...picked].sort((a, b) => a - b) },
                 )
@@ -143,14 +147,12 @@ export function QuestionCard({
 // marks its choices. An open one's right options aren't in the view, so nothing is marked before then.
 function ChoiceOptions({
   question,
-  choices,
   picked,
   locked,
   session,
   onPick,
 }: {
-  question: Question;
-  choices: string[];
+  question: ShownChoiceQuestion;
   picked: number[];
   locked: boolean;
   session: Session;
@@ -168,7 +170,7 @@ function ChoiceOptions({
         {multiple && grillText.pickAllThatApply}
       </legend>
       <ul className="quiz-choices">
-        {choices.map((choice, index) => {
+        {question.choices.map((option, index) => {
           const isPicked = picked.includes(index);
           const isRight = right.includes(index);
           const marked = right.length > 0 && isPicked;
@@ -183,7 +185,7 @@ function ChoiceOptions({
                   disabled={locked}
                   onChange={(event) => pick(index, event.target.checked)}
                 />{" "}
-                <MathText text={choice} glossary={session.glossary} />
+                <MathText text={option} glossary={session.glossary} />
               </label>
               {marked && (
                 <>

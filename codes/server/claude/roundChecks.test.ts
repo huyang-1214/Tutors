@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BuildRoundReply } from "./replySchemas";
+import type { BuildRoundReply, WrittenReply as Written } from "./replySchemas";
 import { roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
-
-type Written = BuildRoundReply["questions"][number];
 
 const quote = { text: "Rain falls from clouds.", location: { file: "water.pdf", page: 3 } };
 const fileNames = ["water.pdf", "notes.md"];

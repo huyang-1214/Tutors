@@ -4,12 +4,10 @@
 // formats when its slots allow two. Every problem is named, so the one fix request covers them all.
 import { isChoiceFormat, questionFormatSchema, type QuestionFormat } from "../../shared/schemas";
 import { countWords } from "../../shared/words";
-import type { BuildRoundReply } from "./replySchemas";
+import type { BuildRoundReply, WrittenReply } from "./replySchemas";
 
 // A slot by its number, with the formats its Question may take.
 export type SlotFormats = { number: number; formats: readonly QuestionFormat[] };
-
-type WrittenReply = BuildRoundReply["questions"][number];
 
 // A Round needs at least this many slots for the variety check.
 const varietyFrom = 3;

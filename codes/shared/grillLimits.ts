@@ -1,32 +1,30 @@
 // Grill facts both the server's rules and the web's Question cards go by.
 import {
   isChoiceFormat,
+  type ChoiceQuestion,
   type GrillProgress,
   type IdeaStatus,
   type Level,
   type Question,
+  type ShownChoiceQuestion,
   type Verdict,
 } from "./schemas";
 
 export const maxHints = 3;
 
-// A Single or Multiple choice Question as stored, with the parts `questionSchema` holds every one of them to. A
-// Session view's open one has no `correctIndexes`, `explanation` or `quote` (`grillAsShown`), so the web reads those
-// parts as optional.
-export type ChoiceQuestion = Question & {
-  format: "single" | "multiple";
-  choices: string[];
-  correctIndexes: number[];
-  explanation: string;
-  quote: NonNullable<Question["quote"]>;
-};
-
+// A saved Single or Multiple choice Question, with every choice part `questionSchema` holds it to.
 export function isChoiceQuestion(question: Question): question is ChoiceQuestion {
   return isChoiceFormat(question.format);
 }
 
+// A Single or Multiple choice Question from a Session view. While it is open, its right options, explanation and
+// quote are left out (`grillAsShown`), so the web reads them as optional.
+export function isShownChoiceQuestion(question: Question): question is ShownChoiceQuestion {
+  return isChoiceFormat(question.format);
+}
+
 // A choice Question's options at the indexes, in the options' order: the ones picked, or the right ones, as text.
-export function optionsAt(question: ChoiceQuestion, indexes: readonly number[]): string[] {
+export function optionsAt(question: ShownChoiceQuestion, indexes: readonly number[]): string[] {
   return question.choices.filter((_choice, index) => indexes.includes(index));
 }
 

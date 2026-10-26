@@ -1,8 +1,9 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
-import { isChoiceQuestion, isQuestionClosed, type ChoiceQuestion } from "../../shared/grillLimits";
+import { isChoiceQuestion, isQuestionClosed } from "../../shared/grillLimits";
 import {
   languageSchema,
+  type ChoiceQuestion,
   type GrillCommand,
   type GrillProgress,
   type Language,

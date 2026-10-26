@@ -164,10 +164,28 @@ export const grillFormatsSchema = z
   .min(1)
   .refine((formats) => new Set(formats).size === formats.length);
 
+// A choice Question's options, as a Quiz question's: 3 to 5, none empty.
+export const minChoices = 3;
+export const maxChoices = 5;
+export const choicesSchema = z.array(z.string().min(1)).min(minChoices).max(maxChoices);
+
+// The passage from the Documents that settles an Answer, with its location.
+const quoteSchema = z.object({ text: z.string(), location: sourceLocationSchema });
+
+// What a Single or Multiple choice Question is written with: its options (`choices`, in the order the app shuffled
+// them into, so `correctIndexes` and `picked` count in that order), the right ones, an explanation and its quote.
+export const choicePartsSchema = z.object({
+  format: choiceFormatSchema,
+  choices: choicesSchema,
+  correctIndexes: z.array(z.number().int().nonnegative()).min(1),
+  explanation: z.string().min(1),
+  quote: quoteSchema,
+});
+export type ChoiceParts = z.infer<typeof choicePartsSchema>;
+
 // A Question is closed once it has Verdicts or a Give up. `format` is absent on an Open answer, as on every Question
-// saved before choice Questions, whose Answer is the learner's text (`answer`). A Single or Multiple choice Question is
-// written with its options (`choices`, in the order the app shuffled them into, so `correctIndexes` and `picked` count
-// in that order), an explanation and its quote; its Answer is the options `picked`, and once it is closed the
+// saved before choice Questions, whose Answer is the learner's text (`answer`) and whose quote, if any, comes with its
+// feedback. A choice Question has its choice parts; its Answer is the options `picked`, and once it is closed the
 // explanation is its feedback.
 const questionFieldsSchema = z.object({
   // `r<round>q<n>`
@@ -175,10 +193,8 @@ const questionFieldsSchema = z.object({
   text: z.string().min(1),
   ideaIds: z.array(z.string()).min(1),
   level: levelSchema,
+  ...choicePartsSchema.partial().shape,
   format: questionFormatSchema.optional(),
-  choices: z.array(z.string().min(1)).min(3).max(5).optional(),
-  correctIndexes: z.array(z.number().int().nonnegative()).min(1).optional(),
-  explanation: z.string().min(1).optional(),
   answer: z.string().optional(),
   picked: z.array(z.number().int().nonnegative()).min(1).optional(),
   hints: z.array(z.string()).default([]),
@@ -186,7 +202,6 @@ const questionFieldsSchema = z.object({
   verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
   feedback: z.string().optional(),
   simplerFeedback: z.string().optional(),
-  quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
 });
 
 // Whether a Question has the parts its format needs, every index naming one of its options. `answerHidden` also
@@ -215,12 +230,26 @@ export const questionSchema = questionFieldsSchema.refine(
 );
 export type Question = z.infer<typeof questionSchema>;
 
+// A choice Question as saved: `questionSchema` holds every one of them to all its choice parts.
+export const choiceQuestionSchema = questionFieldsSchema.extend(choicePartsSchema.shape);
+export type ChoiceQuestion = z.infer<typeof choiceQuestionSchema>;
+
 // A Question as a Session view sends it: an open choice Question comes without its right options, explanation and
 // quote, so its answer can't be read before it is answered (`grillAsShown`).
 const shownQuestionSchema = questionFieldsSchema.refine(
   (question) => hasFormatParts(question, true),
   formatPartsMessage,
 );
+// A choice Question as a Session view sends it: its right options, explanation and quote missing while it is open.
+export const shownChoiceQuestionSchema = choiceQuestionSchema.partial({
+  correctIndexes: true,
+  explanation: true,
+  quote: true,
+});
+export type ShownChoiceQuestion = z.infer<typeof shownChoiceQuestionSchema>;
+
+// A Round's Questions: one per slot, at most five.
+const roundQuestionsOf = <Q extends z.ZodType>(question: Q) => z.array(question).min(1).max(5);
 
 export const roundKindSchema = z.enum(["normal", "final"]);
 
@@ -245,7 +274,7 @@ export type RoundText = z.infer<typeof roundTextSchema>;
 export const roundSchema = z.object({
   number: z.number().int().positive(),
   kind: roundKindSchema,
-  questions: z.array(questionSchema).min(1).max(5),
+  questions: roundQuestionsOf(questionSchema),
   writtenIn: languageSchema.optional(),
   translations: translationsOf(roundTextSchema),
 });
@@ -298,7 +327,7 @@ export type GrillProgress = z.infer<typeof grillProgressSchema>;
 
 // Grill progress as a Session view sends it, its Questions as shown.
 const shownGrillProgressSchema = grillProgressSchema.extend({
-  rounds: z.array(roundSchema.extend({ questions: z.array(shownQuestionSchema).min(1).max(5) })).default([]),
+  rounds: z.array(roundSchema.extend({ questions: roundQuestionsOf(shownQuestionSchema) })).default([]),
 });
 
 export const learnStageSchema = z.enum(["briefing", "active", "finished"]);
@@ -310,7 +339,7 @@ export type LearnStage = z.infer<typeof learnStageSchema>;
 export const quizQuestionSchema = z.object({
   question: z.string().min(1),
   kind: z.enum(["single", "multiple"]),
-  choices: z.array(z.string().min(1)).min(3).max(5),
+  choices: choicesSchema,
   correctIndexes: z.array(z.number().int().nonnegative()).min(1),
   explanation: z.string().min(1),
   ideaIds: z.array(z.string()).optional(),
