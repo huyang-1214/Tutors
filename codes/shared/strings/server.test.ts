@@ -26,4 +26,13 @@ describe("a Web link's problems", () => {
       "Addresses on this computer can't be fetched.",
     );
   });
+
+  it("refuse link-local addresses as they refuse this computer's", () => {
+    expect(stringsFor("en").server.web.refusal({ kind: "linkLocal" })).toBe(
+      "Link-local addresses (such as a cloud server's metadata service) can't be fetched.",
+    );
+    expect(stringsFor("zh").server.web.problem({ kind: "linkLocal" })).toBe(
+      "不能抓取链路本地地址（比如云服务器的元数据服务）。",
+    );
+  });
 });

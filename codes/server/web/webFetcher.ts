@@ -1,5 +1,6 @@
 // The WebFetcher seam: gets one web address for the Crawler. Only http and https, never this computer (localhost,
-// loopback, the machine's own addresses, checked after resolving the name and again at each redirect), with a time
+// loopback, the machine's own addresses) nor a link-local address (a cloud server's metadata service), checked after
+// resolving the name and again at each redirect, with a time
 // limit, a size cap and a redirect limit, and our User-Agent. Each hop connects only to the addresses checked for it.
 // Private network addresses are allowed, for an intranet wiki. The rules are the same for both adapters; only the
 // network under them differs: Node's http and https and name resolution in the app, a table of addresses → responses
@@ -70,8 +71,11 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
     }
     if (addresses.length === 0) return { problem: { kind: "unreachable" } };
     const own = new Set(network.ownAddresses().map(canonicalAddress));
-    const onThisComputer = addresses.map(canonicalAddress).some((address) => isLoopback(address) || own.has(address));
-    return onThisComputer ? { problem: { kind: "thisComputer" } } : addresses;
+    const canonical = addresses.map(canonicalAddress);
+    if (canonical.some((address) => isLoopback(address) || own.has(address)))
+      return { problem: { kind: "thisComputer" } };
+    if (canonical.some(isLinkLocal)) return { problem: { kind: "linkLocal" } };
+    return addresses;
   };
 
   const follow = async (start: URL, signal: AbortSignal, options: WebGetOptions): Promise<WebFetchResult> => {
@@ -270,6 +274,12 @@ export function canonicalAddress(address: string): string {
 function isLoopback(address: string): boolean {
   if (isIPv4(address)) return address.startsWith("127.") || address.startsWith("0.");
   return address === "0:0:0:0:0:0:0:1" || address === "0:0:0:0:0:0:0:0";
+}
+
+// Link-local (169.254.0.0/16, fe80::/10), in canonical form: where cloud servers answer with their metadata.
+function isLinkLocal(address: string): boolean {
+  if (isIPv4(address)) return address.startsWith("169.254.");
+  return (parseInt(address.split(":")[0] ?? "", 16) & 0xffc0) === 0xfe80;
 }
 
 // A page of the fake site. A body's length is declared unless `undeclaredLength`; `hang` never answers (until the

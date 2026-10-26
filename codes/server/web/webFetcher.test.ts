@@ -90,7 +90,34 @@ describe("WebFetcher", () => {
       expect(await fetcher.get("http://intranet.example/")).toMatchObject({ status: 404 });
       expect(await fetcher.get("http://wiki.corp/")).toMatchObject({ status: 404 });
       expect(await fetcher.get("http://10.0.0.5/")).toMatchObject({ status: 404 });
+      expect(await fetcher.get("http://[fec0::1]/")).toMatchObject({ status: 404 });
+      expect(await fetcher.get("http://169.255.0.1/")).toMatchObject({ status: 404 });
     });
+  });
+
+  it("refuses link-local addresses, such as a cloud server's metadata service, after resolving the name", async () => {
+    const fetcher = createFakeSiteFetcher({
+      pages: { "https://x.com/away": { status: 302, location: "http://169.254.169.254/latest/meta-data/" } },
+      addresses: {
+        "metadata.example": ["169.254.169.254"],
+        "link6.example": ["fe80::1"],
+        "mixed.example": ["93.184.216.34", "169.254.0.1"],
+      },
+    });
+    for (const address of [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://169.254.0.1/",
+      "http://[fe80::1]/",
+      "http://[febf:ffff::1]/",
+      "http://[::ffff:169.254.169.254]/",
+      "http://metadata.example/",
+      "http://link6.example/",
+      "http://mixed.example/",
+      "https://x.com/away",
+    ]) {
+      expect(await fetcher.get(address), address).toEqual({ problem: { kind: "linkLocal" } });
+    }
+    expect(fetcher.requests.map((request) => request.url)).toEqual(["https://x.com/away"]);
   });
 
   it("counts a name that doesn't resolve, or a site that doesn't answer, as unreachable", async () => {

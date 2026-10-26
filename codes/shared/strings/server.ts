@@ -35,6 +35,8 @@ function enWebProblem(problem: WebProblem): string {
       return "Only http:// and https:// addresses can be fetched.";
     case "thisComputer":
       return "Addresses on this computer can't be fetched.";
+    case "linkLocal":
+      return "Link-local addresses (such as a cloud server's metadata service) can't be fetched.";
     case "unreachable":
       return "Couldn't reach the site.";
     case "timeout":
@@ -64,6 +66,8 @@ function zhWebProblem(problem: WebProblem): string {
       return "只能抓取 http:// 或 https:// 开头的网址。";
     case "thisComputer":
       return "不能抓取这台电脑上的地址。";
+    case "linkLocal":
+      return "不能抓取链路本地地址（比如云服务器的元数据服务）。";
     case "unreachable":
       return "连不上这个网站。";
     case "timeout":

@@ -69,7 +69,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 - Total size shown; above about 150,000 words Start warns but allows. *(Q15)*
 - Copy keeps web Documents and prefills the links. *(Q17)*
 - Images dropped, alt text kept. *(Q18)*
-- Only http/https; this computer's addresses refused; private network addresses allowed. *(Q19)*
+- Only http/https; this computer's addresses refused; private network addresses allowed. *(Q19)* Link-local addresses (169.254.0.0/16, fe80::/10, where cloud servers answer with their metadata) are refused too (review fix, 2026-10-26).
 - Suggested name from the starting page's title when there are no files. *(Q20)*
 - Identical content kept once; failed pages listed with their problem and unticked; the crawl carries on. *(Q21)*
 - Progress "Found N pages…" with Cancel, keeping what was found. *(Q22)*
