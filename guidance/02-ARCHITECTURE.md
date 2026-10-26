@@ -71,6 +71,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       composeGrillTutor.ts   # builds everything for one Sessions folder; switching rebuilds
       claude/                # runner.ts (seam), sdkRunner.ts, scriptedRunner.ts, fakeClaudeScript.ts,
                              # tutor.ts, learnTutor.ts, replySchemas.ts, instructions.ts,
+                             # roundChecks.ts (the build-Round checks, pure),
                              # grillInstructions.md, learnInstructions.md,
                              # translator.ts (the translate step), translationChecks.ts (pure),
                              # translationInstructions.md

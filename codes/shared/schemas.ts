@@ -636,8 +636,8 @@ export type TranslationOffer = z.infer<typeof translationOfferSchema>;
 
 // What a Session page renders: the Session and each Mode's progress (null before that Mode starts) as shown in the
 // current Language (each piece's version in it, else its original, with no `writtenIn` or `translations`; an open
-// choice Question without its answer), the offer to translate the rest, and the command Claude is working on or the last one that failed (its Retry re-sends
-// that command).
+// choice Question without its answer), the offer to translate the rest, and the command Claude is working on or the
+// last one that failed (its Retry re-sends that command).
 export const sessionViewSchema = z.object({
   session: sessionSchema,
   grill: shownGrillProgressSchema.nullable(),
