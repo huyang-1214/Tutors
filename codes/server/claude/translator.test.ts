@@ -216,7 +216,7 @@ describe("the translate step", () => {
               hints: ["想想利息。"],
               gaveUp: false,
               verdicts: [{ ideaId: "i1", verdict: "correct" }],
-              feedback: "对。",
+              feedback: "对。文件说“利息会再生利息”，也就是“复利”。",
               quote: { text: "利上加利", location: { file: "money.pdf", page: 1 } },
             },
             { id: "r2q2", text: "为什么时间重要？", ideaIds: ["i1"], level: 2, hints: [], gaveUp: false },
@@ -234,13 +234,21 @@ describe("the translate step", () => {
       sessionFolder: "C:\\s",
     });
 
-    expect(requestsOf(runner)[0]?.prompt).toContain(
-      "Step: translation of round 2's questions, hints and feedback into English.",
+    const prompt = requestsOf(runner)[0]?.prompt;
+    expect(prompt).toContain("Step: translation of round 2's questions, hints and feedback into English.");
+    // A Han character counts as a word: four or more in quotation marks are a quote, two are a term.
+    expect(prompt).toContain(
+      "Keep these quotes from the documents exactly as they are, in their own language: “利息会再生利息”.",
     );
     const [round] = translated.grill?.rounds ?? [];
     expect(round?.translations?.en).toEqual({
       questions: [
-        { id: "r2q1", text: "[EN] 复利是什么？", hints: ["[EN] 想想利息。"], feedback: "[EN] 对。" },
+        {
+          id: "r2q1",
+          text: "[EN] 复利是什么？",
+          hints: ["[EN] 想想利息。"],
+          feedback: "[EN] 对。文件说“利息会再生利息”，也就是“复利”。",
+        },
         { id: "r2q2", text: "[EN] 为什么时间重要？", hints: [] },
       ],
     });

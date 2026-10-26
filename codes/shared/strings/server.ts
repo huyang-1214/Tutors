@@ -1,5 +1,5 @@
-// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, and the saved Lesson pages' and
-// reference sheets' fixed headings and footer.
+// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, and the saved
+// Lesson pages' and reference sheets' fixed headings and footer.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation } from "../schemas";
 import { labelStrings } from "./labels";
@@ -19,6 +19,12 @@ const summaryLocation = {
 // Items joined with `separator`, the last two with `last`.
 function listed(items: string[], separator: string, last: string): string {
   return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(separator)}${last}${items.at(-1)}`;
+}
+
+// The text as a sentence: ended with `stop` unless it ends with a full stop, question or exclamation mark already.
+function sentence(text: string, stop: string): string {
+  const trimmed = text.trim();
+  return /[.!?。！？]$/.test(trimmed) ? trimmed : `${trimmed}${stop}`;
 }
 
 const en = {
@@ -55,6 +61,9 @@ const en = {
     // `pieces` named as a list: "the Briefing, Lesson 2 and Round 1".
     failed: (pieces: string[]): string =>
       `Couldn't translate ${listed(pieces, ", ", " and ")}. Retry translates what is still missing.`,
+    // Some `pieces` failed, then the run ended on another error, whose message is `reason`.
+    stopped: (pieces: string[], reason: string): string =>
+      `Couldn't translate ${listed(pieces, ", ", " and ")}, and then translating stopped: ${sentence(reason, ".")} Retry translates what is still missing.`,
     nothingMissing: "Nothing in this Session is left to translate.",
   },
   // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
@@ -120,6 +129,8 @@ const zh: ServerStrings = {
       summary: "总结",
     },
     failed: (pieces) => `没能翻译${listed(pieces, "、", "和")}。点重试会翻译还没翻译的部分。`,
+    stopped: (pieces, reason) =>
+      `没能翻译${listed(pieces, "、", "和")}，之后翻译中断了：${sentence(reason, "。")}点重试会翻译还没翻译的部分。`,
     nothingMissing: "这个会话没有要翻译的内容了。",
   },
   summary: {

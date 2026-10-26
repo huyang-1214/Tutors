@@ -110,6 +110,26 @@ describe("text Claude adds later", () => {
     expect(english.hints).toEqual(["[中文] 想想太阳。"]);
   });
 
+  it("goes on the version in the Language the call was made in, though the Language is switched while it runs", async () => {
+    harness = await createTestApp();
+    await roundWritten(harness, { translated: true });
+    await setLanguage(harness, "zh");
+    const app = harness;
+    // Claude is still writing the Hint, in Chinese, when the learner switches to English.
+    harness.setReply("hint", async () => {
+      await setLanguage(app, "en");
+      return { hint: "[中文] 想想太阳。" };
+    });
+
+    await send(harness, { type: "hint", questionId: "r1q1" });
+
+    expect(harness.runner.requestsFor("hint")[0]?.language).toBe("zh");
+    const round = records(harness, "grill/grill.json").rounds[0];
+    expect(round.writtenIn).toBe("zh");
+    expect(round.questions[0]).toMatchObject({ text: "[中文] 第 r1q1 题？", hints: ["[中文] 想想太阳。"] });
+    expect(round.translations.en.questions[0].hints).toEqual([]);
+  });
+
   it("goes on the original when the piece has no version in the current Language, which still counts it missing", async () => {
     harness = await createTestApp();
     await roundWritten(harness, { translated: false });

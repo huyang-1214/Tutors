@@ -74,12 +74,12 @@ describe("the structure check", () => {
 });
 
 describe("the quotes check", () => {
-  it("finds passages of four words or more in quotation marks, and counts two Han characters as a word", () => {
+  it("finds passages of four words or more in quotation marks, a Han character counting as a word", () => {
     expect(
       quotesIn(
-        'It says “the sun heats the water” and "vapour rises as it cools", not “The right answer”. 文件说“太阳加热海洋和湖泊里的水”，而“复利效应”只是术语。',
+        'It says “the sun heats the water” and "vapour rises as it cools", not “The right answer”. 文件说“太阳加热海洋和湖泊里的水”和「水汽上升」，而“复利”只是术语，“利滚利。”也是。',
       ),
-    ).toEqual(["the sun heats the water", "vapour rises as it cools", "太阳加热海洋和湖泊里的水"]);
+    ).toEqual(["the sun heats the water", "vapour rises as it cools", "太阳加热海洋和湖泊里的水", "水汽上升"]);
   });
 
   it("accepts every quote kept word for word, in any quotation marks", () => {

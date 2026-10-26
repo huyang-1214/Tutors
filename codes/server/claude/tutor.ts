@@ -41,6 +41,8 @@ export type Graded = {
   // One per tested idea.
   verdicts: GradedVerdict[];
   feedback: string;
+  // The Language the feedback was written in.
+  writtenIn: Language;
   // Present whenever a Verdict is short of correct.
   quote?: Question["quote"];
   // Terms Claude used that the glossary may not have yet, for the command to merge in.
@@ -50,6 +52,8 @@ export type Graded = {
 
 export type Hinted = {
   hint: string;
+  // The Language the Hint was written in.
+  writtenIn: Language;
   // Terms Claude used that the glossary may not have yet, for the command to merge in.
   newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
@@ -57,6 +61,8 @@ export type Hinted = {
 
 export type Explained = {
   explanation: string;
+  // The Language the explanation was written in.
+  writtenIn: Language;
   quote: NonNullable<Question["quote"]>;
   // Terms Claude used that the glossary may not have yet, for the command to merge in.
   newGlossaryTerms: GlossaryTerm[];
@@ -194,6 +200,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       return {
         verdicts: reply.verdicts,
         feedback: reply.feedback,
+        writtenIn,
         ...(reply.quote === undefined ? {} : { quote: reply.quote }),
         newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
@@ -222,6 +229,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       });
       return {
         hint: reply.hint,
+        writtenIn,
         newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
@@ -253,6 +261,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       });
       return {
         explanation: reply.explanation,
+        writtenIn,
         quote: reply.quote,
         newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,

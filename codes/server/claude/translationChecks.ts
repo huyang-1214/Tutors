@@ -2,6 +2,8 @@
 // Documents word for word, and keep every maths expression as it was. Each takes the JSON sent to Claude and the JSON
 // it returned, and gives the first problem, or null.
 
+import { countWords } from "../../shared/words";
+
 // Fields that name a part rather than say anything: they must come back as they were.
 const identityKeys = ["id", "ideaId"];
 
@@ -9,7 +11,7 @@ const identityKeys = ["id", "ideaId"];
 const quotation = /"([^"\n]+)"|“([^”\n]+)”|「([^」\n]+)」|『([^』\n]+)』/g;
 
 // A quoted passage this long is taken for a quote from the Documents; a shorter one ("The right answer", “复利”) is
-// a term or a phrase, translated with the rest. A Han character counts as half a word.
+// a term or a phrase, translated with the rest. A Han character counts as a word (`countWords`).
 const quoteWords = 4;
 
 // As the safe renderer reads maths: display `$$…$$` first, then inline `$…$` whose `$`s don't touch a space, so
@@ -127,8 +129,7 @@ function textPairs(
   return [];
 }
 
+// Punctuation is no word.
 function wordsOf(passage: string): number {
-  const han = passage.match(/\p{Script=Han}/gu)?.length ?? 0;
-  const other = passage.match(/[^\s\p{Script=Han}\p{P}]+/gu)?.length ?? 0;
-  return other + han / 2;
+  return countWords(passage.replace(/\p{P}+/gu, " "));
 }

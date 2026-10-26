@@ -213,6 +213,35 @@ describe("translateSession", () => {
     expect(view.grill.rounds[0].questions[0].text).toBe("[EN] Question 1 of round 1?");
   });
 
+  it("still names the pieces that failed when another error ends the run, with that error, and Retry carries on", async () => {
+    harness = await createTestApp();
+    await setLanguage(harness, "zh");
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "en");
+    // Round 1 fails its checks twice; then Claude itself fails on the Summary.
+    harness.setReply("translate", (request) => {
+      if (request.context.piece.kind === "round") return { questions: [] };
+      if (request.context.piece.kind === "summary") throw new Error("Claude stopped responding.");
+      return fakeClaudeScript(request);
+    });
+
+    const view = await (await sendCommand(harness, id, { type: "translateSession" })).json();
+
+    expect(view.error).toEqual({
+      command: { type: "translateSession" },
+      message:
+        "Couldn't translate Round 1, and then translating stopped: Claude stopped responding. Retry translates what is still missing.",
+    });
+    expect(view.grill.sideQuestions[0].answer).toMatch(/^\[EN\] /);
+
+    harness.setReply("translate", fakeClaudeScript);
+    const retried = await (await sendCommand(harness, id, view.error.command)).json();
+
+    expect(translatedPieces(harness).slice(-2)).toEqual([{ kind: "round", roundNumber: 1 }, { kind: "summary" }]);
+    expect(retried.error).toBeNull();
+    expect(retried.translation).toBeNull();
+  });
+
   it("stops after the piece in progress when the Language is switched, keeping what is done", async () => {
     harness = await createTestApp();
     await studiedInEnglish(harness);

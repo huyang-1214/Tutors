@@ -44,6 +44,8 @@ export type FoundSources = {
 
 export type Simplified = {
   simpler: string;
+  // The Language the simpler version was written in.
+  writtenIn: Language;
   sdkSessionId: string;
 };
 
@@ -143,7 +145,11 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
     // Mode's own command for a new conversation.
     async simplify({ text, ...call }) {
       const { session } = call;
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "simplify",
         context: { text },
         prompt: `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n${text}`,
@@ -152,7 +158,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
         ...request(call),
         freshContext: freshContext(session),
       });
-      return { simpler: reply.simpler, sdkSessionId: conversation };
+      return { simpler: reply.simpler, writtenIn, sdkSessionId: conversation };
     },
 
     // Not a step: no prompt of its own, no reply schema and no retry.

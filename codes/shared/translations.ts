@@ -26,6 +26,7 @@ import {
   type SideQuestion,
   type TranslationOffer,
 } from "./schemas";
+import { hasHan } from "./words";
 
 export type SessionRecords = { session: Session; grill: GrillProgress | null; learn: LearnProgress | null };
 
@@ -72,11 +73,9 @@ const secondsPerPiece = 25;
 // Fields that name a part rather than say anything: kept from the original, and how array items are matched.
 const identityKeys = ["id", "ideaId"];
 
-const han = /\p{Script=Han}/u;
-
 // Chinese if the text has a Han character, else English: how a record from before Translations is judged.
 export function languageOfText(text: string): Language {
-  return han.test(text) ? "zh" : "en";
+  return hasHan(text) ? "zh" : "en";
 }
 
 // The unit's translatable text, as the original has it.

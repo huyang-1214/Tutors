@@ -33,11 +33,12 @@ export function createLearnCommands(
   language: () => Language,
 ): CommandHandler<LearnCommand> {
   const busy = () => stringsFor(language()).server.busy;
-  // The records as the learner sees them in the current Language, which Claude is asked to write in: Claude's prompts
-  // are built from these, while every save goes to the originals (text Claude adds goes on the version in `language`).
+  // The records as the learner sees them in the current Language: Claude's prompts are built from these, while every
+  // save goes to the originals. Text Claude adds goes on the version in the Language its call was made in (the
+  // Tutor's `writtenIn`).
   const shown = (session: Session, learn: LearnProgress) => {
     const shownIn = language();
-    return { session: overlaySession(session, shownIn), learn: overlayLearn(learn, shownIn), language: shownIn };
+    return { session: overlaySession(session, shownIn), learn: overlayLearn(learn, shownIn) };
   };
 
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
@@ -330,14 +331,22 @@ export function createLearnCommands(
         switch (target.kind) {
           // The Briefing is shared with Grill.
           case "briefing":
-            await store.write({ ...session, briefing: withSimplerSummary(session, simplified.simpler, seen.language) });
+            await store.write({
+              ...session,
+              briefing: withSimplerSummary(session, simplified.simpler, simplified.writtenIn),
+            });
             break;
           case "sideAnswer":
             progress = {
               ...progress,
               sideQuestions: progress.sideQuestions.map((asked, index) =>
                 index === target.sideQuestionIndex
-                  ? withAddedText("sideQuestion", asked, { ...asked, simpler: simplified.simpler }, seen.language)
+                  ? withAddedText(
+                      "sideQuestion",
+                      asked,
+                      { ...asked, simpler: simplified.simpler },
+                      simplified.writtenIn,
+                    )
                   : asked,
               ),
             };
