@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCrawler, type CrawlItem, type CrawlOptions, type CrawlProgress } from "./crawler";
+import { createCrawler, type CrawlItem, type CrawlOptions, type CrawlProgress, type FetchedOriginal } from "./crawler";
 import { createFakeSiteFetcher, type FakePage, type FakeSite, type WebFetchLimits } from "./webFetcher";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
@@ -8,16 +8,20 @@ const robots = (rules: string): FakePage => ({ contentType: "text/plain", body: 
 function crawlOf(site: FakeSite, limits?: WebFetchLimits, pauseMs = 0) {
   const fetcher = createFakeSiteFetcher(site, limits);
   const crawler = createCrawler({ fetcher, pauseMs });
+  // What the crawl kept, by content hash, and how many requests had been made when each was kept.
+  const kept = new Map<string, { original: FetchedOriginal; bytes: Uint8Array; requestsSoFar: number }>();
+  const keep = async (original: FetchedOriginal, bytes: Uint8Array): Promise<void> => {
+    kept.set(original.sha256, { original, bytes, requestsSoFar: fetcher.requests.length });
+  };
   return {
     fetcher,
-    crawl: (link: string, options?: CrawlOptions) => crawler.crawl(link, options),
+    kept,
+    crawl: (link: string, options?: CrawlOptions) => crawler.crawl(link, { keep, ...options }),
     requested: () => fetcher.requests.map((request) => request.url),
   };
 }
 
 const addresses = (items: CrawlItem[]): string[] => items.map((item) => item.address);
-const text = (item: CrawlItem | undefined): string =>
-  item?.kind === "fetched" ? new TextDecoder().decode(item.bytes) : `(${item?.kind})`;
 
 describe("Crawler", () => {
   describe("scope", () => {
@@ -38,7 +42,7 @@ describe("Crawler", () => {
     };
 
     it("walks breadth-first from the link through the pages under its path on the same site", async () => {
-      const { crawl, requested } = crawlOf(site);
+      const { crawl, requested, kept } = crawlOf(site);
       const result = await crawl("https://x.com/guide/intro.html#start");
       expect(result.end).toBe("done");
       expect(addresses(result.items)).toEqual([
@@ -55,7 +59,10 @@ describe("Crawler", () => {
         type: "html",
         contentType: "text/html; charset=utf-8",
       });
-      expect(text(result.items.at(-1))).toBe("<html>deep</html>");
+      const last = result.items.at(-1);
+      expect(last?.kind === "fetched" && new TextDecoder().decode(kept.get(last.sha256)?.bytes)).toBe(
+        "<html>deep</html>",
+      );
     });
 
     it("covers the whole site for a link to its root", async () => {
@@ -351,6 +358,37 @@ describe("Crawler", () => {
       setTimeout(() => controller.abort(), 10);
       const result = await crawl("https://x.com/guide/", { signal: controller.signal });
       expect(result).toEqual({ end: "cancelled", items: [] });
+    });
+  });
+
+  describe("keeping what was fetched", () => {
+    it("hands each fetched original over as it arrives, before the next request, holding no bytes itself", async () => {
+      const { crawl, kept } = crawlOf({
+        pages: {
+          "https://x.com/guide/": html(`<a href="a.html">A</a> <a href="copy.html">Copy</a> <a href="b.pdf">B</a>`),
+          "https://x.com/guide/a.html": html(`A`),
+          "https://x.com/guide/copy.html": html(`A`),
+          "https://x.com/guide/b.pdf": { contentType: "application/pdf", body: "%PDF-1.4 b" },
+        },
+      });
+      const { items } = await crawl("https://x.com/guide/");
+      expect(items.map((item) => item.kind)).toEqual(["fetched", "fetched", "duplicate", "fetched"]);
+      // robots.txt is the first request; each original is kept before the next page is asked for.
+      expect([...kept.values()].map(({ original, requestsSoFar }) => [original.address, requestsSoFar])).toEqual([
+        ["https://x.com/guide/", 2],
+        ["https://x.com/guide/a.html", 3],
+        ["https://x.com/guide/b.pdf", 5],
+      ]);
+      expect(kept.get(items[3]!.kind === "fetched" ? items[3]!.sha256 : "")).toMatchObject({
+        original: {
+          address: "https://x.com/guide/b.pdf",
+          finalAddress: "https://x.com/guide/b.pdf",
+          type: "pdf",
+          contentType: "application/pdf",
+        },
+        bytes: new TextEncoder().encode("%PDF-1.4 b"),
+      });
+      for (const item of items) expect(item).not.toHaveProperty("bytes");
     });
   });
 

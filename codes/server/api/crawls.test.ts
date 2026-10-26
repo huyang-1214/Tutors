@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFetchedPagesStore } from "../web/fetchedPages";
 import type { FakePage } from "../web/webFetcher";
@@ -130,6 +131,21 @@ describe("Crawl API", () => {
     });
     const pdf = crawl.items.find((item: { type: string }) => item.type === "pdf");
     expect((await store.read(pdf.id))?.page).toMatchObject({ title: null, contentType: "application/pdf" });
+  });
+
+  it("keeps each fetched original in the store as it arrives, while the crawl goes on", async () => {
+    app.web.site.pages["https://x.com/guide/b.html"] = { hang: true };
+    const { id } = await (await startCrawl({ url: "https://x.com/guide/" })).json();
+    await vi.waitFor(async () => expect((await readCrawl(id)).fetching).toBe("https://x.com/guide/b.html"));
+
+    const store = createFetchedPagesStore(app.folders.cacheDir);
+    const sha256Of = (address: string) =>
+      createHash("sha256")
+        .update(app.web.site.pages[address]!.body as string)
+        .digest("hex");
+    expect((await store.read(sha256Of("https://x.com/guide/")))?.page.title).toBe("The water cycle");
+    expect((await store.read(sha256Of("https://x.com/guide/a.html")))?.page.title).toBe("Evaporation");
+    await app.request(`/api/crawls/${id}/cancel`, { method: "POST" });
   });
 
   it("names a page by its final address when it was redirected", async () => {

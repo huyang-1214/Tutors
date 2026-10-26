@@ -1,6 +1,6 @@
 // Crawls: the jobs the new-Session form starts, follows and cancels, one per Web link it crawls. A crawl belongs to no
-// Session. It runs the Crawler, then keeps each fetched original in the fetched-pages store and lists what it found:
-// a name for each item's Document, its size and whether it is readable. Ended crawls stay in memory until the app
+// Session. It runs the Crawler, keeping each fetched original in the fetched-pages store as it arrives (a job holds
+// only what each one is called, its size and whether it is readable), then lists what it found. Ended crawls stay in memory until the app
 // restarts, so Start can name their items. Views are worded in the Language when they are read.
 import { randomUUID } from "node:crypto";
 import { documentTypeOf, extensionOf } from "../../shared/fileTypes";
@@ -11,7 +11,7 @@ import { countWords } from "../../shared/words";
 import { CrawlNotFoundError, WebLinkError } from "../errors";
 import { charsetOfContentType, convertToText, readHtmlPage } from "../ingest/converters";
 import { safeDocumentName, unusedName } from "../ingest/ingest";
-import type { CrawlItem, CrawlResult, Crawler } from "./crawler";
+import type { CrawlResult, Crawler, FetchedOriginal } from "./crawler";
 import type { FetchedPagesStore } from "./fetchedPages";
 
 export type Crawls = {
@@ -83,6 +83,8 @@ export function createCrawls({
   };
 
   const run = async (job: Job): Promise<void> => {
+    // What each fetched original holds, read as it arrived: only this is kept, the bytes go to the store.
+    const readings = new Map<string, Reading>();
     try {
       const result = await crawler.crawl(job.url, {
         maxPages: job.maxPages,
@@ -91,8 +93,14 @@ export function createCrawls({
           job.progress = progress;
           changed(job);
         },
+        keep: async (original, bytes) => {
+          const alreadyFetched = await fetchedPages.has(original.sha256);
+          const reading = await readingOf(original, bytes);
+          if (!alreadyFetched) await fetchedPages.store({ ...original, title: reading.title }, bytes);
+          readings.set(original.sha256, { ...reading, alreadyFetched });
+        },
       });
-      job.ended = await endedOf(result, fetchedPages);
+      job.ended = endedOf(result, readings);
     } catch (error) {
       console.error(error);
       job.ended = { state: "refused", refusal: null };
@@ -150,9 +158,12 @@ function linkProblem(link: string): WebProblem | null {
   return url.protocol === "http:" || url.protocol === "https:" ? null : { kind: "notHttp" };
 }
 
-// Keeps each fetched original in the store, then lists the items, leaving out duplicates (their content is listed
-// once, at the item that has it). Each fetched item's name is unique within the crawl.
-async function endedOf(result: CrawlResult, fetchedPages: FetchedPagesStore): Promise<Ended> {
+// A fetched original's title, size and readability, and whether the store held it before this crawl.
+type Reading = { title: string | null; words: number | null; readable: boolean; alreadyFetched: boolean };
+
+// Lists the items, leaving out duplicates (their content is listed once, at the item that has it). Each fetched item's
+// name is unique within the crawl.
+function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
   if (result.end === "refused") return { state: "refused", refusal: result.refusal };
   const usedNames = new Set<string>();
   const items: Found[] = [];
@@ -171,12 +182,9 @@ async function endedOf(result: CrawlResult, fetchedPages: FetchedPagesStore): Pr
       });
       continue;
     }
-    const alreadyFetched = await fetchedPages.has(item.sha256);
-    const { title, words, readable } = await readingOf(item);
-    if (!alreadyFetched) {
-      const { sha256, address, finalAddress, type, contentType, bytes } = item;
-      await fetchedPages.store({ sha256, address, finalAddress, title, type, contentType }, bytes);
-    }
+    const reading = readings.get(item.sha256);
+    if (reading === undefined) throw new Error(`${item.address} was fetched but never kept.`);
+    const { title, words, readable, alreadyFetched } = reading;
     const name = unusedName(documentNameOf(title, item.finalAddress, item.type), usedNames);
     usedNames.add(name.toLowerCase());
     items.push({ id: item.sha256, name, address: item.finalAddress, type: item.type, words, readable, alreadyFetched });
@@ -188,13 +196,13 @@ async function endedOf(result: CrawlResult, fetchedPages: FetchedPagesStore): Pr
 // whether it has anything to read: a page needs 30 words of main text, any other file a word (a PDF only bytes); a
 // file that can't be converted has nothing.
 async function readingOf(
-  item: Extract<CrawlItem, { kind: "fetched" }>,
-): Promise<{ title: string | null; words: number | null; readable: boolean }> {
-  const { type, bytes } = item;
+  { type, contentType }: FetchedOriginal,
+  bytes: Uint8Array,
+): Promise<Omit<Reading, "alreadyFetched">> {
   const hasWords = (words: number) => ({ title: null, words, readable: words > 0 });
   switch (type) {
     case "html": {
-      const { title, words } = readHtmlPage(bytes, charsetOfContentType(item.contentType));
+      const { title, words } = readHtmlPage(bytes, charsetOfContentType(contentType));
       return { title, words, readable: words >= minReadableWords };
     }
     case "pdf":

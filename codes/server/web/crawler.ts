@@ -2,8 +2,8 @@
 // through the pages in its scope (see scope.ts), following links in HTML pages only, and fetches the supported files
 // they link to there under the same rule. One request at a time, with a pause before each after the first; it stops
 // at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
-// duplicates), and a page that fails is listed with its problem while the crawl carries on. Pure apart from the
-// WebFetcher and the pause.
+// duplicates), and a page that fails is listed with its problem while the crawl carries on. Each fetched original's
+// bytes are handed to the caller's `keep` as they arrive, never held. Pure apart from the WebFetcher and the pause.
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { DocumentType, WebProblem } from "../../shared/schemas";
@@ -15,19 +15,21 @@ import type { WebFetcher, WebFetchResult } from "./webFetcher";
 
 export const defaultCrawlPauseMs = 1000;
 
-// One address the crawl fetched, in the order fetched. `address` is as linked (normalised, no fragment);
-// `finalAddress` is where redirects ended. A duplicate's content is the same as the item at `duplicateOf` (its
-// address), which is kept. A failed item's `type` is what its address suggests, if anything.
+// What the crawl tells about a fetched original as it hands its bytes over: `address` is as linked (normalised, no
+// fragment); `finalAddress` is where redirects ended.
+export type FetchedOriginal = {
+  sha256: string;
+  address: string;
+  finalAddress: string;
+  type: DocumentType;
+  contentType: string;
+};
+
+// One address the crawl fetched, in the order fetched. A fetched item's bytes went to `keep` as it arrived. A
+// duplicate's content is the same as the item at `duplicateOf` (its address), which is kept. A failed item's `type` is
+// what its address suggests, if anything.
 export type CrawlItem =
-  | {
-      kind: "fetched";
-      address: string;
-      finalAddress: string;
-      type: DocumentType;
-      contentType: string;
-      bytes: Uint8Array;
-      sha256: string;
-    }
+  | ({ kind: "fetched" } & FetchedOriginal)
   | {
       kind: "duplicate";
       address: string;
@@ -52,6 +54,9 @@ export type CrawlOptions = {
   maxPages?: number;
   signal?: AbortSignal;
   onProgress?: (progress: CrawlProgress) => void;
+  // Takes each fetched original (not a duplicate's) as it arrives, before the next request, so the crawl holds no
+  // page's bytes: the crawl API keeps it in the fetched-pages store.
+  keep?: (original: FetchedOriginal, bytes: Uint8Array) => Promise<void>;
 };
 
 export type Crawler = { crawl(link: string, options?: CrawlOptions): Promise<CrawlResult> };
@@ -65,7 +70,7 @@ export function createCrawler({
   pauseMs?: number;
 }): Crawler {
   return {
-    async crawl(link, { maxPages = defaultMaxPages, signal, onProgress } = {}) {
+    async crawl(link, { maxPages = defaultMaxPages, signal, onProgress, keep } = {}) {
       const limit = Math.min(maxMaxPages, Math.max(1, Math.floor(maxPages)));
       const refused = (refusal: WebProblem): CrawlResult => ({ end: "refused", refusal, items: [] });
       const items: CrawlItem[] = [];
@@ -117,8 +122,11 @@ export function createCrawler({
         items.push(item);
         if (item.kind === "failed") continue;
         reached.add(item.finalAddress);
-        if (item.kind !== "fetched" || item.type !== "html") continue;
-        for (const linked of extractLinks(new TextDecoder().decode(item.bytes), item.finalAddress)) {
+        if (item.kind !== "fetched" || "problem" in result) continue;
+        const { kind: _kind, ...original } = item;
+        await keep?.(original, result.bytes);
+        if (item.type !== "html") continue;
+        for (const linked of extractLinks(new TextDecoder().decode(result.bytes), item.finalAddress)) {
           if (seen.has(linked)) continue;
           seen.add(linked);
           const url = new URL(linked);
@@ -161,7 +169,7 @@ function itemOf(address: string, result: WebFetchResult, kept: Map<string, strin
   const original = kept.get(sha256);
   if (original !== undefined) return { kind: "duplicate", address, finalAddress, type, sha256, duplicateOf: original };
   kept.set(sha256, address);
-  return { kind: "fetched", address, finalAddress, type, contentType: result.contentType, bytes: result.bytes, sha256 };
+  return { kind: "fetched", sha256, address, finalAddress, type, contentType: result.contentType };
 }
 
 // The path with its query string, as robots.txt rules match it.
