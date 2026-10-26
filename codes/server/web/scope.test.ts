@@ -7,14 +7,13 @@ describe("a Web link's scope", () => {
   const scope = scopeOf(new URL("https://x.com/guide/intro.html"));
 
   it("is the link's path up to and including its last /", () => {
-    expect(scope.pathPrefix).toBe("/guide/");
-    expect(scopeOf(new URL("https://x.com/guide/")).pathPrefix).toBe("/guide/");
-    expect(scopeOf(new URL("https://x.com")).pathPrefix).toBe("/");
+    expect(scope.contains(new URL("https://x.com/guide/other.html"))).toBe(true);
+    expect(scopeOf(new URL("https://x.com/guide/")).contains(new URL("https://x.com/guide/a/b.html"))).toBe(true);
+    expect(scopeOf(new URL("https://x.com")).contains(new URL("https://x.com/anything/at/all"))).toBe(true);
   });
 
   it("takes a last segment with no extension as a folder, holding the folder and the link itself", () => {
     const docs = scopeOf(new URL("https://x.com/docs?lang=en"));
-    expect(docs.pathPrefix).toBe("/docs/");
     expect(docs.contains(new URL("https://x.com/docs"))).toBe(true);
     expect(docs.contains(new URL("https://x.com/docs?lang=en"))).toBe(true);
     expect(docs.contains(new URL("https://x.com/docs/start/a.html"))).toBe(true);

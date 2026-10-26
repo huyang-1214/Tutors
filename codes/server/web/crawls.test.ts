@@ -44,7 +44,9 @@ describe("Crawls", () => {
 
     clock.now = 30 * minute;
     expect(crawls.view(id)).toMatchObject({ state: "done" });
+    expect(crawls.has(id)).toBe(true);
     clock.now = 30 * minute + 1;
+    expect(crawls.has(id)).toBe(false);
     expect(() => crawls.view(id)).toThrow(CrawlNotFoundError);
     await expect(crawls.cancel(id)).rejects.toThrow(CrawlNotFoundError);
   });

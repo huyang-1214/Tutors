@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   createFakeSiteFetcher,
   createWebFetcher,
+  defaultWebFetchLimits,
   nodeNetwork,
   pinnedLookup,
   userAgent,
@@ -233,7 +234,7 @@ describe("WebFetcher", () => {
     const fetcher = createFakeSiteFetcher({
       pages: { "https://x.com/big": { body: new Uint8Array(10 * 1024 * 1024 + 1) } },
     });
-    expect(fetcher.limits).toEqual({ timeoutMs: 20_000, maxBytes: 10 * 1024 * 1024, maxRedirects: 5 });
+    expect(defaultWebFetchLimits).toEqual({ timeoutMs: 20_000, maxBytes: 10 * 1024 * 1024, maxRedirects: 5 });
     expect(await fetcher.get("https://x.com/big")).toEqual({ problem: { kind: "tooLarge", megabytes: 10 } });
   });
 

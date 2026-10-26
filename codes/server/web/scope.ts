@@ -4,18 +4,14 @@
 // Addresses are compared normalised: resolved, without their fragment, query kept.
 import { isWebAddress, scopeFolderOf } from "../../shared/webLinks";
 
-export type Scope = {
-  // The path every page in scope starts with, as in "/guide/" (bar a folder link itself, as "/docs").
-  pathPrefix: string;
-  contains(url: URL): boolean;
-};
+export type Scope = { contains(url: URL): boolean };
 
 export function scopeOf(link: URL): Scope {
+  // The path every page in scope starts with, as in "/guide/" (bar a folder link itself, as "/docs").
   const pathPrefix = scopeFolderOf(link).pathname;
   // A link to a folder without its trailing slash.
   const folderItself = pathPrefix === `${link.pathname}/` ? link.pathname : null;
   return {
-    pathPrefix,
     // `URL` lowercases the host and drops a default port, so `origin` compares as the site does.
     contains: (url) =>
       url.origin === link.origin && (url.pathname.startsWith(pathPrefix) || url.pathname === folderItself),

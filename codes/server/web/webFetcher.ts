@@ -47,7 +47,6 @@ export type WebGetOptions = {
 };
 
 export interface WebFetcher {
-  readonly limits: WebFetchLimits;
   get(address: string, options?: WebGetOptions): Promise<WebFetchResult>;
 }
 
@@ -117,7 +116,6 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
   };
 
   return {
-    limits,
     async get(address, options = {}) {
       let url: URL;
       try {
@@ -399,7 +397,6 @@ export function createFakeSiteFetcher(
     limits,
   );
   return {
-    limits,
     site: table,
     requests,
     get maxInFlight() {

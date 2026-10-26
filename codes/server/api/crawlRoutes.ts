@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { crawlRequestSchema, type CrawlView } from "../../shared/schemas";
+import { CrawlNotFoundError } from "../errors";
 import type { Crawls } from "../web/crawls";
 import { answerError } from "./routes";
 
@@ -19,7 +20,8 @@ export function createCrawlRoutes(crawls: Crawls): Hono {
   // The crawl's view now, then at each change; the stream ends with the view of how the crawl ended.
   api.get("/api/crawls/:id/events", (c) => {
     const crawlId = c.req.param("id");
-    crawls.view(crawlId);
+    // Answered before the stream starts, so an unknown crawl is a plain 404.
+    if (!crawls.has(crawlId)) throw new CrawlNotFoundError();
     return streamSSE(c, async (stream) => {
       let unsubscribe = (): void => {};
       await new Promise<void>((resolve) => {

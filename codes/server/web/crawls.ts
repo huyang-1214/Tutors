@@ -26,6 +26,8 @@ import type { FetchedPagesStore } from "./fetchedPages";
 export type Crawls = {
   // Starts crawling the link in the background, or refuses a link that isn't an http or https address.
   start(request: CrawlRequest): CrawlView;
+  // Whether the crawl is known: running, or ended and not yet forgotten.
+  has(crawlId: string): boolean;
   view(crawlId: string): CrawlView;
   // Calls `listener` with the crawl's view now, then at each change until it ends; returns the unsubscribe.
   subscribe(crawlId: string, listener: (view: CrawlView) => void): () => void;
@@ -161,6 +163,11 @@ export function createCrawls({
       jobs.set(job.id, job);
       job.finished = run(job);
       return viewOf(job);
+    },
+
+    has(crawlId) {
+      prune();
+      return jobs.has(crawlId);
     },
 
     view: (crawlId) => viewOf(jobOf(crawlId)),
