@@ -1,4 +1,5 @@
 // Web link facts the server's Crawler and crawl API and the new-Session form all go by.
+import type { WebProblem } from "./schemas";
 
 // How many items a crawl fetches at most, unless the learner changes it, and the most it may be raised to.
 export const defaultMaxPages = 50;
@@ -9,6 +10,24 @@ export const minReadableWords = 30;
 
 // Above this many words of ticked pages, the new-Session form warns that Claude may not read them all.
 export const largeCrawlWords = 150_000;
+
+// Whether an address is http or https: the only web addresses the app fetches, or keeps for a link.
+export function isWebAddress(url: URL): boolean {
+  return url.protocol === "http:" || url.protocol === "https:";
+}
+
+// A Web link as an address, or why it can't be crawled at all: it isn't an address, or isn't http or https.
+export function parseWebLink(
+  link: string,
+): URL | { problem: Extract<WebProblem, { kind: "invalidLink" | "notHttp" }> } {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return { problem: { kind: "invalidLink" } };
+  }
+  return isWebAddress(url) ? url : { problem: { kind: "notHttp" } };
+}
 
 // The extension of an address's last path segment, lowercased ("" when it has none).
 export function urlExtension(url: URL): string {

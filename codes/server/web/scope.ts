@@ -2,7 +2,7 @@
 // the folder `scopeFolderOf` gives (shared/webLinks.ts): `https://x.com/guide/intro.html` covers `https://x.com/guide/…`;
 // `https://x.com/docs`, whose last segment has no extension, covers `https://x.com/docs/…` and `/docs` itself.
 // Addresses are compared normalised: resolved, without their fragment, query kept.
-import { scopeFolderOf } from "../../shared/webLinks";
+import { isWebAddress, scopeFolderOf } from "../../shared/webLinks";
 
 export type Scope = {
   // The path every page in scope starts with, as in "/guide/" (bar a folder link itself, as "/docs").
@@ -31,7 +31,7 @@ export function normalisedAddress(href: string, base: string | URL): string | nu
   } catch {
     return null;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (!isWebAddress(url)) return null;
   url.hash = "";
   return url.href;
 }

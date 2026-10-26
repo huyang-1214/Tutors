@@ -7,7 +7,7 @@ import {
   type FoundItem,
   type WebProblem,
 } from "../../../shared/schemas";
-import { defaultMaxPages, largeCrawlWords, maxMaxPages, scopeFolderOf } from "../../../shared/webLinks";
+import { defaultMaxPages, largeCrawlWords, maxMaxPages, parseWebLink, scopeFolderOf } from "../../../shared/webLinks";
 import { cancelCrawl, crawlEventsPath, startCrawl } from "../api";
 import { useProblemOf, useStrings } from "../language";
 
@@ -128,8 +128,9 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
     setMaxPages,
     async find(url = address.trim()) {
       const limit = Number(maxPages);
-      const linkProblem = linkProblemOf(url);
-      if (linkProblem !== null) return setProblem({ kind: "link", problem: linkProblem });
+      // Checked as the crawl API would refuse it.
+      const link = parseWebLink(url);
+      if ("problem" in link) return setProblem({ kind: "link", problem: link.problem });
       if (!Number.isInteger(limit) || limit < 1 || limit > maxMaxPages) return setProblem({ kind: "maxPages" });
       setProblem(null);
       setAddress(url);
@@ -177,17 +178,6 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
       );
     },
   };
-}
-
-// Why a link can't be crawled, as the crawl API would refuse it, or null for an http or https address.
-function linkProblemOf(link: string): WebProblem | null {
-  let url: URL;
-  try {
-    url = new URL(link);
-  } catch {
-    return { kind: "invalidLink" };
-  }
-  return url.protocol === "http:" || url.protocol === "https:" ? null : { kind: "notHttp" };
 }
 
 // A link's items as the Documents list shows them: an item whose content a file or an earlier listed item has is left

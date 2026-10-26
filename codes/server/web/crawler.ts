@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
-import { defaultMaxPages, maxMaxPages, urlExtension } from "../../shared/webLinks";
+import { defaultMaxPages, maxMaxPages, parseWebLink, urlExtension } from "../../shared/webLinks";
 import { charsetOfContentType } from "../ingest/converters";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
@@ -122,13 +122,8 @@ export function createCrawler({
         return { result: reused, unchanged: true };
       };
 
-      let start: URL;
-      try {
-        start = new URL(link);
-      } catch {
-        return refused({ kind: "invalidLink" });
-      }
-      if (start.protocol !== "http:" && start.protocol !== "https:") return refused({ kind: "notHttp" });
+      const start = parseWebLink(link);
+      if ("problem" in start) return refused(start.problem);
       start.hash = "";
 
       const robotsResult = await get(new URL("/robots.txt", start).href);

@@ -13,6 +13,7 @@ import { isIP, isIPv4, type LookupFunction } from "node:net";
 import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
 import type { Validators, WebProblem } from "../../shared/schemas";
+import { isWebAddress } from "../../shared/webLinks";
 
 export const userAgent = "Learn & Grill (personal study tool)";
 
@@ -69,7 +70,7 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
 
   // The addresses this address's host resolves to, all of them allowed; or why it may not be fetched.
   const checkedAddresses = async (url: URL, signal: AbortSignal): Promise<string[] | { problem: WebProblem }> => {
-    if (url.protocol !== "http:" && url.protocol !== "https:") return { problem: { kind: "notHttp" } };
+    if (!isWebAddress(url)) return { problem: { kind: "notHttp" } };
     const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
     if (host === "localhost" || host.endsWith(".localhost")) return { problem: { kind: "thisComputer" } };
     let addresses: string[];

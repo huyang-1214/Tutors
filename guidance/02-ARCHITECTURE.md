@@ -49,7 +49,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
       lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
       words.ts               # countWords: a Han character is one word, any other run of non-spaces one; hasHan
-      webLinks.ts            # defaultMaxPages=50, maxMaxPages=200, minReadableWords=30
+      webLinks.ts            # defaultMaxPages=50, maxMaxPages=200, minReadableWords=30, largeCrawlWords;
+                             # the one http/https check (isWebAddress, parseWebLink), urlExtension, scopeFolderOf
       translations.ts        # Translations (ADR 0005): each unit's Language and versions, the overlay, otherLanguage
       translationPieces.ts   # the Pieces: one table by kind (units, Modes, record, name), order, missing, estimate
       translationAdditions.ts # where text Claude adds later is kept: withAdditionIn, grillWithAdditionsIn

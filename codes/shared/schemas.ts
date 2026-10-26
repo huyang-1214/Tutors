@@ -1,6 +1,6 @@
 // Every zod schema shared by server and web. Types are inferred from these, never written by hand.
 import { z } from "zod";
-import { defaultMaxPages, maxMaxPages } from "./webLinks";
+import { defaultMaxPages, maxMaxPages, parseWebLink } from "./webLinks";
 
 export const modelSchema = z.enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"]);
 export type Model = z.infer<typeof modelSchema>;
@@ -17,7 +17,7 @@ export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", 
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
 // An http or https address: a Web link the learner gave, or where a web Document was fetched from.
-export const webAddressSchema = z.url({ protocol: /^https?$/ });
+export const webAddressSchema = z.string().refine((link) => !("problem" in parseWebLink(link)));
 
 export const sessionDocumentSchema = z.object({
   name: z.string().min(1),

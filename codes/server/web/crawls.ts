@@ -15,7 +15,7 @@ import type {
   WebProblem,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { minReadableWords } from "../../shared/webLinks";
+import { minReadableWords, parseWebLink } from "../../shared/webLinks";
 import { countWords } from "../../shared/words";
 import { CrawlNotFoundError, WebLinkError } from "../errors";
 import { charsetOfContentType, convertToText, readHtmlPage } from "../ingest/converters";
@@ -145,8 +145,8 @@ export function createCrawls({
 
   return {
     start({ url, maxPages }) {
-      const problem = linkProblem(url);
-      if (problem !== null) throw new WebLinkError(stringsFor(language()).server.web.refusal(problem));
+      const link = parseWebLink(url);
+      if ("problem" in link) throw new WebLinkError(stringsFor(language()).server.web.refusal(link.problem));
       const job: Job = {
         id: randomUUID(),
         url,
@@ -180,17 +180,6 @@ export function createCrawls({
       return viewOf(job);
     },
   };
-}
-
-// Why a link can't be crawled at all, or null when it is an http or https address.
-function linkProblem(link: string): WebProblem | null {
-  let url: URL;
-  try {
-    url = new URL(link);
-  } catch {
-    return { kind: "invalidLink" };
-  }
-  return url.protocol === "http:" || url.protocol === "https:" ? null : { kind: "notHttp" };
 }
 
 // A fetched original's title, size and readability, and whether the store held it before this crawl.
