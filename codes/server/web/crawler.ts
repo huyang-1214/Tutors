@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import { defaultMaxPages, maxMaxPages, parseWebLink, urlExtension } from "../../shared/webLinks";
-import { charsetOfContentType } from "../ingest/converters";
+import { charsetOfContentType, mimeTypeOf } from "./contentType";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
 import { allowEverything, parseRobots, type Robots } from "./robots";
@@ -199,7 +199,7 @@ function itemOf(address: string, result: WebFetchResult, kept: Map<string, strin
   if ("problem" in result) return failed(result.problem);
   if (result.status < 200 || result.status >= 300) return failed({ kind: "status", status: result.status });
   const type = typeOf(result.finalUrl, result.contentType);
-  if (type === null) return failed({ kind: "unsupportedType", contentType: mimeOf(result.contentType) });
+  if (type === null) return failed({ kind: "unsupportedType", contentType: mimeTypeOf(result.contentType) });
   const sha256 = createHash("sha256").update(result.bytes).digest("hex");
   const finalAddress = result.finalUrl;
   const original = kept.get(sha256);
@@ -230,14 +230,10 @@ const typesByMime: Record<string, DocumentType> = {
 // Extensions of pages a server builds, fetched like pages without an extension.
 const pageExtensions = new Set([".php", ".asp", ".aspx", ".jsp", ".jspx", ".shtml", ".xhtml", ".cfm", ".cgi", ".do"]);
 
-function mimeOf(contentType: string): string {
-  return (contentType.split(";")[0] ?? "").trim().toLowerCase();
-}
-
 // The Document type of what was fetched: a specific content type first, else the address's extension, else plain
 // text; null when it is none of them (an image or a feed, say).
 function typeOf(finalAddress: string, contentType: string): DocumentType | null {
-  const mime = mimeOf(contentType);
+  const mime = mimeTypeOf(contentType);
   const byMime = typesByMime[mime];
   if (byMime !== undefined) return byMime;
   const byExtension = documentTypeOf(new URL(finalAddress).pathname);

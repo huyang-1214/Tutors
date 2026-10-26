@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charsetOfContentType, readHtmlPage } from "./converters";
+import { readHtmlPage } from "./converters";
 
 const text = (content: string): Uint8Array => new TextEncoder().encode(content);
 
@@ -147,10 +147,5 @@ describe("an HTML page's encoding", () => {
 
     expect(readHtmlPage(chinese).text).toBe("中文\n");
     expect(readHtmlPage(japanese, "shift_jis").text).toBe("日本\n");
-  });
-
-  it("reads the charset of a Content-Type header", () => {
-    expect(charsetOfContentType('text/html; charset="GBK"')).toBe("GBK");
-    expect(charsetOfContentType("text/html")).toBeUndefined();
   });
 });

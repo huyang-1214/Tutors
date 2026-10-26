@@ -18,8 +18,9 @@ import { stringsFor } from "../../shared/strings";
 import { minReadableWords, parseWebLink } from "../../shared/webLinks";
 import { countWords } from "../../shared/words";
 import { CrawlNotFoundError, WebLinkError } from "../errors";
-import { charsetOfContentType, convertToText, readHtmlPage } from "../ingest/converters";
+import { convertToText, readHtmlPage } from "../ingest/converters";
 import { safeDocumentName, unusedName } from "../ingest/ingest";
+import { charsetOfContentType } from "./contentType";
 import type { CrawlResult, Crawler, FetchedOriginal } from "./crawler";
 import type { FetchedPagesStore } from "./fetchedPages";
 

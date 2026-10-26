@@ -46,9 +46,9 @@ import {
   writeJsonAtomically,
   writeTextAtomically,
 } from "../files";
-import { charsetOfContentType } from "../ingest/converters";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
 import { renderLearnFiles } from "../learn/lessonDocuments";
+import { charsetOfContentType } from "../web/contentType";
 import type { FetchedPagesStore } from "../web/fetchedPages";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 

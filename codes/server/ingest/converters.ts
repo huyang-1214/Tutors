@@ -335,11 +335,6 @@ function collapsed(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-// The charset a Content-Type header declares, such as "gbk" in "text/html; charset=gbk".
-export function charsetOfContentType(contentType: string): string | undefined {
-  return /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(contentType)?.[1];
-}
-
 // atx headings and - bullets, with turndown's escaping off: "2 * 3" and snake_case stay as typed.
 function markdownOf(html: string): string {
   const turndown = new TurndownService({ headingStyle: "atx", bulletListMarker: "-" });
