@@ -2,29 +2,34 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Language, Settings, SettingsChange } from "../../../shared/schemas";
+import type { Language, QuestionFormat, Settings, SettingsChange } from "../../../shared/schemas";
 import { ApiError } from "../api";
 import { LanguageProvider } from "../language";
 import { renderInChinese } from "../renderInChinese";
 import { SettingsPage } from "./SettingsPage";
 
-// The Settings API as the Quiz length row uses it: GET answers the Settings, with `quizLength` saved; PUT answers
-// `putReply` for the change, by default the change saved. `puts` lists each PUT's body.
+// The Settings API as the Quiz length and Grill question formats rows use it: GET answers the Settings, with
+// `quizLength` and `grillFormats` saved; PUT answers `putReply` for the change, by default the change saved. `puts`
+// lists each PUT's body.
 let quizLength = 4;
+let grillFormats: QuestionFormat[] = ["open"];
 let putReply: (change: SettingsChange) => Promise<Response>;
 let puts: unknown[] = [];
+const savedSettings = (): Settings => ({ language: "en", quizLength, grillFormats });
 beforeEach(() => {
   quizLength = 4;
+  grillFormats = ["open"];
   puts = [];
   putReply = async (change) => {
     quizLength = change.quizLength ?? quizLength;
-    return Response.json({ language: "en", quizLength });
+    grillFormats = change.grillFormats ?? grillFormats;
+    return Response.json(savedSettings());
   };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
       if (path !== "/api/settings") return Response.json({ error: "Not found." }, { status: 404 });
-      if (init?.method !== "PUT") return Response.json({ language: "en", quizLength });
+      if (init?.method !== "PUT") return Response.json(savedSettings());
       const change = JSON.parse(String(init.body)) as SettingsChange;
       puts.push(change);
       return putReply(change);
@@ -39,7 +44,12 @@ afterEach(() => {
 // `reply` answers each Language save: the saved Settings, or a refusal.
 function renderPage(
   initial: Language,
-  reply: (change: SettingsChange) => Settings = (change) => ({ language: initial, quizLength: 4, ...change }),
+  reply: (change: SettingsChange) => Settings = (change) => ({
+    language: initial,
+    quizLength: 4,
+    grillFormats: ["open"],
+    ...change,
+  }),
 ) {
   const saved: SettingsChange[] = [];
   const save = vi.fn(async (change: SettingsChange) => {
@@ -55,6 +65,7 @@ function renderPage(
 }
 
 const pressed = (name: string): string | null => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+const select = (name = "Questions per quiz") => screen.getByRole<HTMLSelectElement>("combobox", { name });
 
 describe("the Settings page", () => {
   it("shows the current Language pressed, in that Language, with each Language named in its own", () => {
@@ -109,8 +120,6 @@ describe("the Settings page", () => {
 });
 
 describe("the Quiz length row", () => {
-  const select = (name = "Questions per quiz") => screen.getByRole<HTMLSelectElement>("combobox", { name });
-
   it("shows the saved Quiz length, chosen from 1 to 8, with its help", async () => {
     quizLength = 6;
     renderPage("en");
@@ -130,7 +139,7 @@ describe("the Quiz length row", () => {
     putReply = async (change) => {
       await answered;
       quizLength = change.quizLength ?? quizLength;
-      return Response.json({ language: "en", quizLength });
+      return Response.json(savedSettings());
     };
 
     const choosing = user.selectOptions(select(), "3");
@@ -161,6 +170,7 @@ describe("the Quiz length row", () => {
 
     expect((await screen.findByText("The server didn't respond.")).className).toBe("problem");
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("is in Chinese with 中文 chosen", async () => {
@@ -169,5 +179,103 @@ describe("the Quiz length row", () => {
     await screen.findByRole("option", { name: "4", selected: true });
     select("每次测验的题数");
     screen.getByText("每个新测验的题数。已经写好的测验保持原样，直到你重新生成那节课。");
+  });
+});
+
+describe("the Grill question formats row", () => {
+  const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+  const ticks = () => ["Open answer", "Single choice", "Multiple choice"].map((name) => box(name).checked);
+  const help =
+    "Choice questions are checked instantly. At Apply and Grill level they're multiple choice or open answer, so guesses rarely count.";
+  const singleOnlyHelp = "With single choice only, a lucky guess can count.";
+
+  it("shows the saved formats ticked under the Quiz length, with its help", async () => {
+    grillFormats = ["open", "multiple"];
+    renderPage("en");
+
+    const group = await screen.findByRole("group", { name: "Grill question formats" });
+    expect(ticks()).toEqual([true, false, true]);
+    expect([box("Open answer"), box("Single choice"), box("Multiple choice")].some(({ disabled }) => disabled)).toBe(
+      false,
+    );
+    expect(select("Questions per quiz").compareDocumentPosition(group)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    screen.getByText(help);
+    expect(screen.queryByText(singleOnlyHelp)).toBeNull();
+  });
+
+  it("keeps the last ticked format ticked: its box is disabled", async () => {
+    renderPage("en");
+
+    await screen.findByRole("group", { name: "Grill question formats" });
+    expect(ticks()).toEqual([true, false, false]);
+    expect(box("Open answer").disabled).toBe(true);
+    expect(box("Single choice").disabled).toBe(false);
+    expect(box("Multiple choice").disabled).toBe(false);
+  });
+
+  it("saves a tick at once, every box disabled while it saves", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Grill question formats" });
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    putReply = async (change) => {
+      await answered;
+      grillFormats = change.grillFormats ?? grillFormats;
+      return Response.json(savedSettings());
+    };
+
+    const ticking = user.click(box("Multiple choice"));
+    await vi.waitFor(() => expect(box("Multiple choice").disabled).toBe(true));
+    expect(box("Single choice").disabled).toBe(true);
+    expect(select().disabled).toBe(true);
+    answer();
+    await ticking;
+
+    expect(puts).toEqual([{ grillFormats: ["open", "multiple"] }]);
+    await vi.waitFor(() => expect(box("Open answer").disabled).toBe(false));
+    expect(ticks()).toEqual([true, false, true]);
+  });
+
+  it("saves an untick, and warns about guesses once only Single choice is left", async () => {
+    grillFormats = ["open", "single"];
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Grill question formats" });
+
+    await user.click(box("Open answer"));
+
+    await vi.waitFor(() => expect(ticks()).toEqual([false, true, false]));
+    expect(puts).toEqual([{ grillFormats: ["single"] }]);
+    expect(box("Single choice").disabled).toBe(true);
+    screen.getByText(singleOnlyHelp);
+    expect(screen.queryByText(help)).toBeNull();
+  });
+
+  it("shows a failed save's problem and keeps the old formats", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Grill question formats" });
+    putReply = async () => Response.json({ error: "Invalid request." }, { status: 400 });
+
+    await user.click(box("Single choice"));
+
+    expect((await screen.findByText("Invalid request.")).className).toBe("problem");
+    expect(ticks()).toEqual([true, false, false]);
+    expect(box("Single choice").disabled).toBe(false);
+  });
+
+  it("is in Chinese with 中文 chosen, its warning too", async () => {
+    const user = userEvent.setup();
+    renderInChinese(<SettingsPage />);
+
+    await screen.findByRole("group", { name: "考问题型" });
+    expect(box("开放回答").checked).toBe(true);
+    box("单选");
+    box("多选");
+    screen.getByText("选择题会立即判分。在应用级和考问级，题目是多选题或开放回答，所以靠猜很难算对。");
+
+    await user.click(box("单选"));
+    await vi.waitFor(() => expect(box("开放回答").disabled).toBe(false));
+    await user.click(box("开放回答"));
+
+    await screen.findByText("只选单选题时，碰巧猜对也会算对。");
   });
 });

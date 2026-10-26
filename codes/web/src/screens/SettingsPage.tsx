@@ -1,5 +1,11 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { languageSchema, maxQuizLength, type Language } from "../../../shared/schemas";
+import {
+  languageSchema,
+  maxQuizLength,
+  questionFormatSchema,
+  type Language,
+  type QuestionFormat,
+} from "../../../shared/schemas";
 import { languageNames, languageTags } from "../../../shared/strings";
 import { fetchSettings, saveSettings } from "../api";
 import { useLanguage, useProblemOf, useStrings } from "../language";
@@ -7,13 +13,15 @@ import { useLanguage, useProblemOf, useStrings } from "../language";
 const quizLengths = Array.from({ length: maxQuizLength }, (_, index) => index + 1);
 
 // The app-wide Settings: the Language row, a toggle of the Languages, each named in its own, the current one pressed;
-// then the Quiz length row, a list of 1 to 8 showing the saved one, shown once loaded. A choice saves at once, every
-// control disabled while it does; a failed save shows its problem and keeps the old choice.
+// then, once loaded, the Quiz length row, a list of 1 to 8 showing the saved one, and the Grill question formats row, a
+// box for each format with the saved ones ticked, the last ticked one disabled so one always stays ticked. A choice
+// saves at once, every control disabled while it does; a failed save shows its problem and keeps the old choice.
 export function SettingsPage(): ReactElement {
-  const strings = useStrings().shell;
+  const { shell: strings, labels } = useStrings();
   const problemOf = useProblemOf();
   const [language, setLanguage] = useLanguage();
   const [quizLength, setQuizLength] = useState<number | null>(null);
+  const [grillFormats, setGrillFormats] = useState<QuestionFormat[] | null>(null);
   const [loadFailure, setLoadFailure] = useState<{ error: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -21,7 +29,11 @@ export function SettingsPage(): ReactElement {
   useEffect(() => {
     let current = true;
     fetchSettings().then(
-      (settings) => current && setQuizLength(settings.quizLength),
+      (settings) => {
+        if (!current) return;
+        setQuizLength(settings.quizLength);
+        setGrillFormats(settings.grillFormats);
+      },
       (error: unknown) => current && setLoadFailure({ error }),
     );
     return () => {
@@ -50,6 +62,12 @@ export function SettingsPage(): ReactElement {
   const chooseQuizLength = async (next: number): Promise<void> => {
     if (next === quizLength) return;
     await saveWith(async () => setQuizLength((await saveSettings({ quizLength: next })).quizLength));
+  };
+
+  // Ticks or unticks one format, keeping the Setting's order.
+  const toggleGrillFormat = async (ticked: QuestionFormat[], toggled: QuestionFormat): Promise<void> => {
+    const next = questionFormatSchema.options.filter((format) => ticked.includes(format) !== (format === toggled));
+    await saveWith(async () => setGrillFormats((await saveSettings({ grillFormats: next })).grillFormats));
   };
 
   const shownProblem = problem ?? (loadFailure === null ? null : problemOf(loadFailure.error));
@@ -97,6 +115,36 @@ export function SettingsPage(): ReactElement {
             </select>
           </div>
           <p className="muted">{strings.quizLengthHelp}</p>
+        </>
+      )}
+      {grillFormats !== null && (
+        <>
+          <div className="settings-row">
+            <span id="settings-grill-formats" className="settings-label">
+              {strings.grillFormatsRow}
+            </span>
+            <div className="settings-checks" role="group" aria-labelledby="settings-grill-formats">
+              {questionFormatSchema.options.map((format) => {
+                const ticked = grillFormats.includes(format);
+                return (
+                  <label key={format}>
+                    <input
+                      type="checkbox"
+                      checked={ticked}
+                      disabled={saving || (ticked && grillFormats.length === 1)}
+                      onChange={() => void toggleGrillFormat(grillFormats, format)}
+                    />{" "}
+                    {labels.questionFormatNames[format]}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          <p className="muted">
+            {grillFormats.length === 1 && grillFormats[0] === "single"
+              ? strings.grillFormatsSingleOnlyHelp
+              : strings.grillFormatsHelp}
+          </p>
         </>
       )}
       {shownProblem !== null && <p className="problem">{shownProblem}</p>}

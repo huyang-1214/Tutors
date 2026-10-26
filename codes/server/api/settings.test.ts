@@ -38,7 +38,7 @@ describe("the Language Setting", () => {
     const response = await harness.request("/api/settings");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ language: "en", quizLength: 4 });
+    expect(await response.json()).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
   });
 
   it("changes and answers with the change, without writing the settings file", async () => {
@@ -47,8 +47,8 @@ describe("the Language Setting", () => {
     const response = await putSettings(harness, { language: "zh" });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ language: "zh", quizLength: 4 });
-    expect(await readSettings(harness)).toEqual({ language: "zh", quizLength: 4 });
+    expect(await response.json()).toEqual({ language: "zh", quizLength: 4, grillFormats: ["open"] });
+    expect(await readSettings(harness)).toEqual({ language: "zh", quizLength: 4, grillFormats: ["open"] });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
 
@@ -58,7 +58,7 @@ describe("the Language Setting", () => {
 
     harness.restart();
 
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
   });
 
   it.each([
@@ -72,7 +72,7 @@ describe("the Language Setting", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid request." });
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
 
@@ -84,7 +84,7 @@ describe("the Language Setting", () => {
     writeFileSync(harness.folders.settingsFile, JSON.stringify({ language: saved, theme: "dark" }));
     harness.restart();
 
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
     await putSettings(harness, { language: "zh" });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ language: saved, theme: "dark" });
   });
@@ -94,7 +94,7 @@ describe("the Quiz length Setting", () => {
   it("is 4 when nothing is saved", async () => {
     harness = await createTestApp();
 
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
   });
 
   it("changes, answers with every Setting and saves only the Quiz length", async () => {
@@ -104,7 +104,7 @@ describe("the Quiz length Setting", () => {
     const response = await putSettings(harness, { quizLength: 6 });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ language: "zh", quizLength: 6 });
+    expect(await response.json()).toEqual({ language: "zh", quizLength: 6, grillFormats: ["open"] });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ quizLength: 6 });
   });
 
@@ -114,7 +114,7 @@ describe("the Quiz length Setting", () => {
 
     harness.restart();
 
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 2 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 2, grillFormats: ["open"] });
   });
 
   it.each([
@@ -130,7 +130,7 @@ describe("the Quiz length Setting", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid request." });
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
 
@@ -143,9 +143,92 @@ describe("the Quiz length Setting", () => {
     writeFileSync(harness.folders.settingsFile, JSON.stringify({ quizLength: saved, theme: "dark" }));
     harness.restart();
 
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
     await putSettings(harness, { quizLength: 5 });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ quizLength: 5, theme: "dark" });
+  });
+});
+
+describe("the Grill question formats Setting", () => {
+  it("is Open answer only when nothing is saved", async () => {
+    harness = await createTestApp();
+
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
+  });
+
+  it("changes, answers with every Setting and saves only the formats", async () => {
+    harness = await createTestApp();
+    await putSettings(harness, { language: "zh" });
+
+    const response = await putSettings(harness, { grillFormats: ["single", "multiple"] });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ language: "zh", quizLength: 4, grillFormats: ["single", "multiple"] });
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
+      grillFormats: ["single", "multiple"],
+    });
+  });
+
+  it("is saved with the Quiz length in one change", async () => {
+    harness = await createTestApp();
+
+    await putSettings(harness, { quizLength: 6, grillFormats: ["open", "multiple"] });
+    await putSettings(harness, { quizLength: 3 });
+
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
+      quizLength: 3,
+      grillFormats: ["open", "multiple"],
+    });
+  });
+
+  it("is kept when the app is closed and reopened, while the Language is English again", async () => {
+    harness = await createTestApp();
+    await putSettings(harness, { language: "zh", grillFormats: ["open", "single", "multiple"] });
+
+    harness.restart();
+
+    expect(await readSettings(harness)).toEqual({
+      language: "en",
+      quizLength: 4,
+      grillFormats: ["open", "single", "multiple"],
+    });
+  });
+
+  it.each([
+    ["no format at all", { grillFormats: [] }],
+    ["a format it doesn't know", { grillFormats: ["open", "true-false"] }],
+    ["a format twice", { grillFormats: ["single", "single"] }],
+    ["one format not in a list", { grillFormats: "open" }],
+    ["good formats with a Language it doesn't know", { language: "fr", grillFormats: ["single"] }],
+    ["good formats with a Quiz length that doesn't fit", { quizLength: 9, grillFormats: ["single"] }],
+  ])("refuses %s and changes nothing", async (_, body) => {
+    harness = await createTestApp();
+
+    const response = await putSettings(harness, body);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid request." });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
+    expect(existsSync(harness.folders.settingsFile)).toBe(false);
+  });
+
+  it.each([
+    ["no format", []],
+    ["a format it doesn't know", ["open", "essay"]],
+    ["a format twice", ["open", "open"]],
+    ["text", "multiple"],
+  ])("is Open answer only at launch when the settings file holds %s, keeping every other key", async (_, saved) => {
+    harness = await createTestApp();
+    writeFileSync(harness.folders.settingsFile, JSON.stringify({ grillFormats: saved, quizLength: 6, theme: "dark" }));
+    harness.restart();
+
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 6, grillFormats: ["open"] });
+    await putSettings(harness, { grillFormats: ["multiple"] });
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
+      grillFormats: ["multiple"],
+      quizLength: 6,
+      theme: "dark",
+    });
   });
 });
 
@@ -157,13 +240,13 @@ describe("the Language and the Sessions folders", () => {
 
     expect((await changeFolders(harness, { type: "add", folder: study })).status).toBe(200);
 
-    expect(await readSettings(harness)).toEqual({ language: "zh", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "zh", quizLength: 4, grillFormats: ["open"] });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
       sessionsFolders: [harness.folders.sessionsFolder, study],
       currentSessionsFolder: study,
     });
     harness.restart();
-    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4 });
+    expect(await readSettings(harness)).toEqual({ language: "en", quizLength: 4, grillFormats: ["open"] });
   });
 
   it("keeps the Sessions folders and every other key when the Language changes", async () => {

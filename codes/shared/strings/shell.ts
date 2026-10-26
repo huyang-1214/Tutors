@@ -17,6 +17,11 @@ const en = {
   quizLengthRow: "Questions per quiz",
   quizLengthHelp:
     "How many questions each new quiz has. Quizzes already written keep theirs until you regenerate the lesson.",
+  grillFormatsRow: "Grill question formats",
+  grillFormatsHelp:
+    "Choice questions are checked instantly. At Apply and Grill level they're multiple choice or open answer, so guesses rarely count.",
+  // Shown instead of the help when Single choice is the only format ticked.
+  grillFormatsSingleOnlyHelp: "With single choice only, a lucky guess can count.",
 
   // What a failed request shows when no answer came.
   serverNoAnswer: "The server didn't respond.",
@@ -124,6 +129,9 @@ const zh: ShellStrings = {
   languageHelp: "关闭应用之前，应用和 Claude 都使用这种语言；每次启动时为英语。已经写好的内容保持原来的语言。",
   quizLengthRow: "每次测验的题数",
   quizLengthHelp: "每个新测验的题数。已经写好的测验保持原样，直到你重新生成那节课。",
+  grillFormatsRow: "考问题型",
+  grillFormatsHelp: "选择题会立即判分。在应用级和考问级，题目是多选题或开放回答，所以靠猜很难算对。",
+  grillFormatsSingleOnlyHelp: "只选单选题时，碰巧猜对也会算对。",
 
   serverNoAnswer: "服务器没有响应。",
   cancel: "取消",

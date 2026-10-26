@@ -17,10 +17,6 @@ export const maxQuizLength = 8;
 export const defaultQuizLength = 4;
 export const quizLengthSchema = z.number().int().min(1).max(maxQuizLength);
 
-// A Grill Question's format: an Open answer, Single choice or Multiple choice.
-export const questionFormatSchema = z.enum(["open", "single", "multiple"]);
-export type QuestionFormat = z.infer<typeof questionFormatSchema>;
-
 // The Document types a Session accepts, in the order the drop box lists them.
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
@@ -148,6 +144,18 @@ export type IdeaStatus = z.infer<typeof ideaStatusSchema>;
 
 export const verdictSchema = z.enum(["correct", "partial", "wrong", "gave-up"]);
 export type Verdict = z.infer<typeof verdictSchema>;
+
+// How a Question is answered: Open answer (the learner writes it), Single choice or Multiple choice.
+export const questionFormatSchema = z.enum(["open", "single", "multiple"]);
+export type QuestionFormat = z.infer<typeof questionFormatSchema>;
+
+// The Grill question formats Setting: which Question formats Grill may use, at least one and each once; Open answer
+// only until the learner ticks others.
+export const defaultGrillFormats: readonly QuestionFormat[] = ["open"];
+export const grillFormatsSchema = z
+  .array(questionFormatSchema)
+  .min(1)
+  .refine((formats) => new Set(formats).size === formats.length);
 
 // A Question is closed once it has Verdicts or a Give up. `format` is absent on an Open answer, as on every Question
 // saved before choice Questions, whose Answer is the learner's text (`answer`). A Single or Multiple choice Question is
@@ -629,7 +637,11 @@ export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
 
 // The Settings the Settings page shows and changes: what GET /api/settings answers. PUT /api/settings takes one of them
 // or more (`settingsChangeSchema`) and answers them all.
-export const settingsSchema = z.object({ language: languageSchema, quizLength: quizLengthSchema });
+export const settingsSchema = z.object({
+  language: languageSchema,
+  quizLength: quizLengthSchema,
+  grillFormats: grillFormatsSchema,
+});
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsChangeSchema = settingsSchema.partial().refine((change) => Object.keys(change).length > 0);
 export type SettingsChange = z.infer<typeof settingsChangeSchema>;
@@ -641,6 +653,7 @@ export const settingsFileSchema = z.looseObject({
   sessionsFolders: z.array(z.string()).optional(),
   currentSessionsFolder: z.string().optional(),
   quizLength: quizLengthSchema.optional(),
+  grillFormats: grillFormatsSchema.optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
 
