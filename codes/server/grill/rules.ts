@@ -7,7 +7,16 @@ import {
   maxHints,
   type ChoiceQuestion,
 } from "../../shared/grillLimits";
-import type { GrillProgress, IdeaStatus, Language, Level, Question, Round, Verdict } from "../../shared/schemas";
+import {
+  isChoiceFormat,
+  type GrillProgress,
+  type IdeaStatus,
+  type Language,
+  type Level,
+  type Question,
+  type Round,
+  type Verdict,
+} from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
 import { seedOf, shuffleChoices } from "../shuffle";
 
@@ -119,13 +128,12 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
       }
       const questions = plan.slots.map((slot, index): Question => {
         const { text = "", format, choices, correctIndexes, explanation, quote } = event.questions[index] ?? {};
-        const isChoice = format === "single" || format === "multiple";
         return {
           id: `r${plan.number}q${index + 1}`,
           text,
           ideaIds: slot.ideaIds,
           level: slot.level,
-          ...(isChoice ? { format, choices, correctIndexes, explanation, quote } : {}),
+          ...(isChoiceFormat(format) ? { format, choices, correctIndexes, explanation, quote } : {}),
           hints: [],
           gaveUp: false,
         };

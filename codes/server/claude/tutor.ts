@@ -3,15 +3,16 @@
 import { countedVerdict, ideaStandingOf, isChoiceQuestion, maxHints, optionsAt } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
 import { allowedFormatsAt } from "../../shared/questionFormats";
-import type {
-  GlossaryTerm,
-  GrillProgress,
-  GrillSummary,
-  Language,
-  Level,
-  Question,
-  QuestionFormat,
-  Round,
+import {
+  isChoiceFormat,
+  type GlossaryTerm,
+  type GrillProgress,
+  type GrillSummary,
+  type Language,
+  type Level,
+  type Question,
+  type QuestionFormat,
+  type Round,
 } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan, WrittenQuestion } from "../grill/rules";
 import { grillInstructions } from "./instructions";
@@ -139,7 +140,7 @@ export function createGrillTutor(
         formats: allowedFormatsAt(ticked, slot.level),
         ideas: slot.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
       }));
-      const withChoices = slots.some(({ formats }) => formats.some((format) => format !== "open"));
+      const withChoices = slots.some(({ formats }) => formats.some(isChoiceFormat));
       const base = stepBase(call);
       const {
         reply,
@@ -430,7 +431,7 @@ function writtenQuestion({
   explanation,
   quote,
 }: BuildRoundReply["questions"][number]): WrittenQuestion {
-  if (format !== "single" && format !== "multiple") return { text };
+  if (!isChoiceFormat(format)) return { text };
   return { text, format, choices, correctIndexes, explanation, quote };
 }
 

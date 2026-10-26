@@ -1,5 +1,12 @@
 // Grill facts both the server's rules and the web's Question cards go by.
-import type { GrillProgress, IdeaStatus, Level, Question, Verdict } from "./schemas";
+import {
+  isChoiceFormat,
+  type GrillProgress,
+  type IdeaStatus,
+  type Level,
+  type Question,
+  type Verdict,
+} from "./schemas";
 
 export const maxHints = 3;
 
@@ -15,7 +22,7 @@ export type ChoiceQuestion = Question & {
 };
 
 export function isChoiceQuestion(question: Question): question is ChoiceQuestion {
-  return question.format === "single" || question.format === "multiple";
+  return isChoiceFormat(question.format);
 }
 
 // A choice Question's options at the indexes, in the options' order: the ones picked, or the right ones, as text.

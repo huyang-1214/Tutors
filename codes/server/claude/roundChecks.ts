@@ -2,7 +2,7 @@
 // and a choice Question has every part, valid right options in the counts its format needs and a quote from a Session
 // Document. Soft: a choice Question's options have equal word counts, and a Round of 3 or more slots uses at least two
 // formats when its slots allow two. Every problem is named, so the one fix request covers them all.
-import { questionFormatSchema, type QuestionFormat } from "../../shared/schemas";
+import { isChoiceFormat, questionFormatSchema, type QuestionFormat } from "../../shared/schemas";
 import { countWords } from "../../shared/words";
 import type { BuildRoundReply } from "./replySchemas";
 
@@ -28,7 +28,7 @@ export function roundHardProblems(
 
 export function roundSoftProblems(reply: BuildRoundReply, slots: readonly SlotFormats[]): string[] {
   const words = reply.questions.flatMap(({ number, format, choices }) => {
-    if (!isChoice(format) || choices === undefined) return [];
+    if (!isChoiceFormat(format) || choices === undefined) return [];
     const counts = choices.map(countWords);
     if (new Set(counts).size <= 1) return [];
     return [
@@ -68,7 +68,7 @@ function questionProblems(
   if (!slot.formats.includes(format)) {
     return [`${which} is ${format}, which its slot doesn't allow: write it as ${orList(slot.formats)}.`];
   }
-  if (!isChoice(format)) return [];
+  if (!isChoiceFormat(format)) return [];
 
   const missing = Object.entries({ choices, correctIndexes, explanation, quote })
     .filter(([, part]) => part === undefined)
@@ -105,10 +105,6 @@ function slotNumbersProblem(reply: BuildRoundReply, slotCount: number): string |
   if (numbers.length === slotCount && numbers.every((number, index) => number === index + 1)) return null;
   const expected = slotCount === 1 ? "number the question 1" : `number the questions 1 to ${slotCount}, once each`;
   return `${expected} (got ${numbers.join(", ")}).`;
-}
-
-function isChoice(format: QuestionFormat | undefined): format is "single" | "multiple" {
-  return format === "single" || format === "multiple";
 }
 
 // "open", "open or multiple", "open, single or multiple".

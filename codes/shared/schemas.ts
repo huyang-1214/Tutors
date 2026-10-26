@@ -148,6 +148,13 @@ export type Verdict = z.infer<typeof verdictSchema>;
 // How a Question is answered: Open answer (the learner writes it), Single choice or Multiple choice.
 export const questionFormatSchema = z.enum(["open", "single", "multiple"]);
 export type QuestionFormat = z.infer<typeof questionFormatSchema>;
+export const choiceFormatSchema = questionFormatSchema.exclude(["open"]);
+export type ChoiceFormat = z.infer<typeof choiceFormatSchema>;
+
+// Whether a Question in this format is a choice Question: Single or Multiple choice. Absent is an Open answer.
+export function isChoiceFormat(format: QuestionFormat | undefined): format is ChoiceFormat {
+  return format === "single" || format === "multiple";
+}
 
 // The Grill question formats Setting: which Question formats Grill may use, at least one and each once; Open answer
 // only until the learner ticks others.
