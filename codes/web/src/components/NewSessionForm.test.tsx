@@ -556,6 +556,33 @@ describe("a Web link on the new-Session form", () => {
     expect(posted().getAll("webLinks")).toEqual([guide]);
   });
 
+  it("suggests the name from the first page Start would send", async () => {
+    const { user, find, stream } = renderLinkForm();
+    const nameField = () => (screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value;
+
+    await find(guide);
+    stream().emit(
+      ended("done", [
+        page(1, {
+          id: null,
+          name: "gone.html",
+          readable: false,
+          words: null,
+          problem: "The site answered with HTTP status 404.",
+        }),
+        page(2, { name: "Sign in.html", readable: false, words: 3 }),
+        page(3, { name: "The water cycle.html" }),
+      ]),
+    );
+    expect(nameField()).toBe("2026-10-24 The water cycle");
+
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Sign in.html" }));
+    expect(nameField()).toBe("2026-10-24 Sign in");
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Sign in.html" }));
+    await user.click(screen.getByRole("checkbox", { name: "🌐 The water cycle.html" }));
+    expect(nameField()).toBe("");
+  });
+
   it("counts a Copy's kept Documents whose words are known in the total, and warns when it is large", async () => {
     const { user, drop, find, stream } = renderLinkForm({
       copiedFrom: "Water cycle",

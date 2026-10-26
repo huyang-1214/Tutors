@@ -222,11 +222,6 @@ export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedIte
   };
 }
 
-// The first page a crawl fetched: its starting page, unless that one failed.
-export function firstFetchedPage(links: WebLink[]): FoundItem | undefined {
-  return links.flatMap((link) => link.ended?.items ?? []).find((item) => item.id !== null);
-}
-
 // The row under the drop box: the address, the page limit and Find pages; then the crawl's progress with Cancel, or
 // why the link wasn't crawled; then a Copy's links that weren't found again.
 export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean }): ReactElement {

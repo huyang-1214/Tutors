@@ -8,15 +8,7 @@ import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
-import {
-  FoundItemRows,
-  firstFetchedPage,
-  listedLinks,
-  totalWords,
-  useWebLinks,
-  WebLinkRow,
-  webLinksToSend,
-} from "./WebLinks";
+import { FoundItemRows, listedLinks, totalWords, useWebLinks, WebLinkRow, webLinksToSend } from "./WebLinks";
 
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
 // (`file` null, its hash known; a web Document's `address` too). sha256 is null while the browser is still hashing a
@@ -72,8 +64,9 @@ export function NewSessionForm({
     listed,
     files.map((dropped) => dropped.words),
   );
-  // The name comes from the first file, else from the first crawl's starting page.
-  const nameFrom = files[0]?.name ?? firstFetchedPage(web.links)?.name;
+  // The name comes from the first file, else from the first page Start would send (the first crawl's starting page,
+  // unless it failed, is unticked or left out).
+  const nameFrom = files[0]?.name ?? toSend.fetchedItems[0]?.name;
   const name = typedName ?? (nameFrom === undefined ? "" : suggestSessionName(today, nameFrom, home.takenNames));
   const nameProblem = sessionNameProblem(name, home.takenNames, homeStrings.nameRules);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
