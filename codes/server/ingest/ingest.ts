@@ -12,7 +12,8 @@ import { createConversionCache, type CachedConversion } from "./conversionCache"
 import { convertToText } from "./converters";
 import type { OfficePdfExporter } from "./officePdfExporter";
 
-export type DroppedDocument = { fileName: string; bytes: Uint8Array };
+// `charset` is a fetched HTML page's encoding as its web server declared it.
+export type DroppedDocument = { fileName: string; bytes: Uint8Array; charset?: string };
 
 // A checked and converted batch, not yet in any Session folder.
 export type IngestedBatch = {
@@ -31,20 +32,22 @@ export type Ingest = {
 export type IngestOptions = {
   cacheDir: string;
   exporter: OfficePdfExporter;
-  // Bumped whenever converter output changes, so every Document is converted again.
-  converterVersion?: number;
+  // Versions over `converterVersions`, as after a bump.
+  converterVersions?: ConverterVersions;
 };
 
-export const converterVersion = 2;
+export type ConverterVersions = Partial<Record<DocumentType, number>>;
 
-type PreparedDocument = { document: SessionDocument; bytes: Uint8Array; conversion: CachedConversion | null };
+// Each converter's version, bumped whenever its output changes so its type's Documents, and only those, are converted
+// again. HTML is at 3: a page's main text only, under its title. Types read as they are aren't cached.
+export const converterVersions = { docx: 2, pptx: 2, xlsx: 2, csv: 2, html: 3 } satisfies ConverterVersions;
 
-export function createIngest({
-  cacheDir,
-  exporter,
-  converterVersion: version = converterVersion,
-}: IngestOptions): Ingest {
-  const cache = createConversionCache(cacheDir, version);
+type PlannedDocument = { document: SessionDocument; bytes: Uint8Array; charset?: string };
+type PreparedDocument = PlannedDocument & { conversion: CachedConversion | null };
+
+export function createIngest({ cacheDir, exporter, converterVersions: bumped = {} }: IngestOptions): Ingest {
+  const versions: ConverterVersions = { ...converterVersions, ...bumped };
+  const cache = createConversionCache(cacheDir, (type) => versions[type] ?? 0);
 
   // Why a Word or PowerPoint file can't be ingested on this machine, or null when its Office application is there.
   const missingOfficeProblem = async (type: DocumentType): Promise<string | null> => {
@@ -56,11 +59,11 @@ export function createIngest({
   };
 
   // Converts the Document to text, and a Word or PowerPoint one to PDF too, then caches both.
-  const convert = async (document: SessionDocument, bytes: Uint8Array): Promise<CachedConversion> => {
+  const convert = async ({ document, bytes, charset }: PlannedDocument): Promise<CachedConversion> => {
     const { name, type, sha256 } = document;
     let text: string;
     try {
-      text = await convertToText(name, type, bytes);
+      text = await convertToText(name, type, bytes, charset);
     } catch (error) {
       // A damaged or mislabelled file, such as a renamed ZIP: the batch is rejected like any unusable file.
       throw new DocumentError(`${name} couldn't be converted to text.`, { cause: error });
@@ -98,9 +101,9 @@ export function createIngest({
 
     async prepare(dropped) {
       const planned: PreparedDocument[] = [];
-      for (const { document, bytes } of planDocuments(dropped)) {
-        const conversion = isConverted(document.type) ? await cache.read(document.sha256, document.type) : null;
-        planned.push({ document, bytes, conversion });
+      for (const plan of planDocuments(dropped)) {
+        const { sha256, type } = plan.document;
+        planned.push({ ...plan, conversion: isConverted(type) ? await cache.read(sha256, type) : null });
       }
       // A file Office can't export rejects the whole batch, before anything is converted.
       for (const { document, conversion } of planned) {
@@ -109,9 +112,10 @@ export function createIngest({
         if (problem !== null) throw new DocumentError(`${document.name} can't be used: ${problem}.`);
       }
       const prepared: PreparedDocument[] = [];
-      for (const { document, bytes, conversion: cached } of planned) {
-        const conversion = isConverted(document.type) ? (cached ?? (await convert(document, bytes))) : null;
-        prepared.push({ document: withConvertedPaths(document, conversion), bytes, conversion });
+      for (const plan of planned) {
+        const { document, conversion: cached } = plan;
+        const conversion = isConverted(document.type) ? (cached ?? (await convert(plan))) : null;
+        prepared.push({ ...plan, document: withConvertedPaths(document, conversion), conversion });
       }
       return {
         documents: prepared.map(({ document }) => document),
@@ -141,11 +145,11 @@ function withConvertedPaths(document: SessionDocument, conversion: CachedConvers
 }
 
 // Names and checks the copies of a dropped batch. One unsupported, empty or duplicate file rejects the whole batch.
-function planDocuments(dropped: DroppedDocument[]): { document: SessionDocument; bytes: Uint8Array }[] {
+function planDocuments(dropped: DroppedDocument[]): PlannedDocument[] {
   if (dropped.length === 0) throw new DocumentError("Add at least one document.");
   const usedNames = new Set<string>();
   const nameByHash = new Map<string, string>();
-  return dropped.map(({ fileName, bytes }) => {
+  return dropped.map(({ fileName, bytes, charset }) => {
     const safeName = safeDocumentName(fileName);
     const type = documentTypeOf(safeName);
     if (type === null) throw new DocumentError(`${safeName} can't be used: ${unsupportedTypeProblem}.`);
@@ -156,7 +160,8 @@ function planDocuments(dropped: DroppedDocument[]): { document: SessionDocument;
     nameByHash.set(sha256, safeName);
     const name = unusedName(safeName, usedNames);
     usedNames.add(name.toLowerCase());
-    return { document: { name, type, path: `docs/${name}`, sha256 }, bytes };
+    const document: SessionDocument = { name, type, path: `docs/${name}`, sha256 };
+    return charset === undefined ? { document, bytes } : { document, bytes, charset };
   });
 }
 

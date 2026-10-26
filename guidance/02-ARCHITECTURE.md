@@ -9,7 +9,7 @@
 | Web | React 19 + Vite 8, plain CSS (one `styles.css`), KaTeX for maths |
 | Claude | `@anthropic-ai/claude-agent-sdk` **0.3.307** (pin it: options below were verified on it) |
 | Validation | zod 4 everywhere a value crosses a boundary (disk, API, Claude replies) |
-| Converters | `mammoth` + `turndown` (DOCX, HTML), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
+| Converters | `mammoth` + `turndown` (DOCX, HTML), `parse5` (HTML main text), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
 | Office export | PowerShell script driving Word/PowerPoint through COM |
 | Tests | Vitest 5 (+ jsdom, Testing Library for a few components) |
 | Lint/format | ESLint 10 + typescript-eslint + react-hooks, Prettier (`printWidth: 120`) |
@@ -190,14 +190,14 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 `{ id, title, createdAt, updatedAt, stage: "reading"|GrillStatus, roundCount, understoodCount, ideaCount, learnStatus?, lessonsDoneCount, modes: Mode[], removedAt? }`. `stage` = Grill status, else `briefing` if a Briefing exists, else `reading`. `modes` = Modes started; before any, `[startedWith]` (both if unknown).
 
 ### Conversion cache `codes/cache/<sha256>-v<converterVersion>/`
-`text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). Bump `converterVersion` (currently 2) when converter output changes. `CACHE_DIR` env moves it.
+`text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). The version is the type's converter's (`converterVersions` in `server/ingest/ingest.ts`: HTML 3, the others 2); bump a type's when its converter's output changes, so only that type is converted again. `CACHE_DIR` env moves it.
 
 ### Converters (each labels locations so Claude can cite)
 | Type | How |
 |---|---|
 | PDF, TXT, MD | none; Claude reads the copy directly (PDF page numbers come for free) |
 | DOCX | mammoth → HTML → turndown (atx headings, `-` bullets, **turndown escaping disabled**: `escape = t => t`), plus Office PDF |
-| HTML | turndown as above, `script/style/head` removed |
+| HTML | `readHtmlPage(bytes, charset?)`: decoded by BOM, else the caller's (HTTP) charset, else `<meta charset>`/`http-equiv`, else UTF-8 (the platform's `TextDecoder`: GBK, Big5, Shift_JIS…); parsed with parse5; main text = `<main>`/role main, else the `<article>`s, else `<body>`; drops `nav aside form script style noscript iframe svg template` and form controls, roles navigation/banner/contentinfo, and `header`/`footer` not inside a sectioning element (a form holding most of the text, as ASP.NET pages wrap everything, keeps its content); images → alt text; the `<title>` (else first heading) as a `#` heading unless the text opens with it; then turndown as above. Also gives the title and the main text's `countWords` |
 | PPTX | jszip; read `ppt/presentation.xml` slide order via rels; `## Slide N` per slide; all `a:t` runs per `a:p` paragraph (**`trimValues: false`**, or words glue together); speaker notes as `**Notes:**` (drop the lone slide-number paragraph); plus Office PDF |
 | XLSX | exceljs; `## Sheet: <name>` Markdown table per non-empty sheet; dates ISO, formulas → result, rich text joined |
 | CSV | RFC 4180 parser (quotes, doubled quotes, newlines in quotes, BOM) → `## Sheet: <file stem>` table |
