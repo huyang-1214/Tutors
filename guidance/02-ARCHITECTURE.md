@@ -250,7 +250,7 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `POST /api/sessions/:id/commands` | `SessionCommand` JSON | `SessionView` after the command |
 | `GET /api/sessions/:id/events` | | SSE: first `{type:"view"}` immediately, then every `view`, or `{type:"removed"}` (stream ends) |
 | `DELETE /api/sessions/:id?deleteFolder=true\|false` | | 204 |
-| `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256,address?}], webLinks }` |
+| `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256,address?,words?}], webLinks }` (`words`: `countWords` of the Document's extracted text, or of its copy when read as it is; none for a PDF) |
 | `GET /api/sessions/:id/documents/:fileName?as=original\|text\|pdf` | | the file for the source viewer |
 | `GET /api/sessions/:id/docs/<path>` | | a Document copy or PDF export (links from saved Lessons) |
 | `GET /api/sessions/:id/learn/<path>` | | saved Lesson/reference HTML or CSS, with CSP `default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:` |

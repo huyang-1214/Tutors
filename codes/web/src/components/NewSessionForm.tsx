@@ -12,7 +12,7 @@ import {
   FoundItemRows,
   firstFetchedPage,
   listedLinks,
-  tickedWords,
+  totalWords,
   useWebLinks,
   WebLinkRow,
   webLinksToSend,
@@ -21,12 +21,14 @@ import {
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
 // (`file` null, its hash known; a web Document's `address` too). sha256 is null while the browser is still hashing a
 // dropped file (or couldn't, which is its problem), and conversion is null until known: while hashing, then while the
-// server checks a file that needs converting.
+// server checks a file that needs converting. `words` is a kept Document's when the server knows them, else null (a
+// dropped file's are never known).
 type DroppedFile = {
   key: number;
   name: string;
   file: File | null;
   address?: string;
+  words: number | null;
   sha256: string | null;
   conversion: DocumentCheck["conversion"] | null;
   problem: string | null;
@@ -66,7 +68,10 @@ export function NewSessionForm({
     files.flatMap(({ sha256 }) => (sha256 === null ? [] : [sha256])),
   );
   const toSend = webLinksToSend(listed);
-  const words = tickedWords(listed);
+  const words = totalWords(
+    listed,
+    files.map((dropped) => dropped.words),
+  );
   // The name comes from the first file, else from the first crawl's starting page.
   const nameFrom = files[0]?.name ?? firstFetchedPage(web.links)?.name;
   const name = typedName ?? (nameFrom === undefined ? "" : suggestSessionName(today, nameFrom, home.takenNames));
@@ -95,6 +100,7 @@ export function NewSessionForm({
       key: nextKey.current++,
       name: file.name,
       file,
+      words: null,
       sha256: null,
       conversion: null,
       problem: file.size === 0 ? strings.emptyFile : null,
@@ -245,11 +251,12 @@ async function checkFiles(toCheck: (DocumentRef & { key: number })[]): Promise<(
 
 // A Copy's original Documents as the form opens with them, keyed 0, 1, 2…
 function keptFiles(prefill: CopyPrefill | undefined): DroppedFile[] {
-  return (prefill?.files ?? []).map(({ name, sha256, address }, key) => ({
+  return (prefill?.files ?? []).map(({ name, sha256, address, words }, key) => ({
     key,
     name,
     file: null,
     ...(address === undefined ? {} : { address }),
+    words: words ?? null,
     sha256,
     conversion: needsConverting(name) ? null : "none",
     problem: null,

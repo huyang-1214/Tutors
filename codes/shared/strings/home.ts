@@ -105,9 +105,9 @@ const en = {
     newlyFetched: "newly fetched",
     words: (count: number): string => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
     nothingReadable: "Nothing readable here; it may need a login or JavaScript.",
-    // The ticked pages' words; a PDF's aren't counted.
+    // The words of the Documents and ticked pages Start would send; a dropped file's and a PDF's aren't counted.
     total: (words: number, uncounted: number): string =>
-      `Ticked pages: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
+      `In all: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
       (uncounted === 0 ? "" : `, plus ${uncounted} ${uncounted === 1 ? "file" : "files"} not counted`),
     tooMuch: "⚠ Claude may not read all of this; untick some pages.",
   },
@@ -261,7 +261,7 @@ const zh: HomeStrings = {
     words: (count) => `${count.toLocaleString("en-US")} 字`,
     nothingReadable: "这里没有可读的内容；可能需要登录或 JavaScript。",
     total: (words, uncounted) =>
-      `勾选的网页共 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
+      `合计 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
     tooMuch: "⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。",
   },
 

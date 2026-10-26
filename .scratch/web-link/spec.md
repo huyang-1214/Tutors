@@ -66,7 +66,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 - Main text only (`<main>`/`<article>` when present; menus, headers, footers, sidebars, forms dropped), the title as the first heading; also for dropped HTML files. *(Q12)*
 - Declared encodings honoured (HTTP header, then `<meta charset>`), UTF-8 otherwise. *(Q13)*
 - Each web Document records its address; the source viewer shows "🌐 open the original page". *(Q14)*
-- Total size shown; above about 150,000 words Start warns but allows. *(Q15)*
+- Total size shown; above about 150,000 words Start warns but allows. *(Q15)* The total counts the ticked pages and a Copy's kept Documents whose words the server knows (from their text); dropped files and PDFs aren't counted, and the total says how many were left out (review fix, 2026-10-26).
 - Copy keeps web Documents and prefills the links. *(Q17)*
 - Images dropped, alt text kept. *(Q18)*
 - Only http/https; this computer's addresses refused; private network addresses allowed. *(Q19)* Link-local addresses (169.254.0.0/16, fe80::/10, where cloud servers answer with their metadata) are refused too (review fix, 2026-10-26).

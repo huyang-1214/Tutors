@@ -374,11 +374,19 @@ export function FoundItemRows({
   );
 }
 
-// The ticked items' words, and how many have none counted (a PDF's); null when no link has been crawled.
-export function tickedWords(listed: ListedLink[]): { words: number; uncounted: number; tooMany: boolean } | null {
-  if (listed.every(({ link }) => link.ended === null)) return null;
-  const ticked = listed.flatMap(({ items }) => items.filter((item) => item.ticked));
-  const words = ticked.reduce((total, item) => total + (item.words ?? 0), 0);
-  const uncounted = ticked.filter((item) => item.words === null).length;
+// The words of everything Start would send: the form's files (`fileWords`: a kept Document's words when the server
+// knows them, else null, as for every dropped file) and the ticked items; and how many have none counted (a dropped
+// file, a PDF). Null when no link has been crawled and no file's words are known.
+export function totalWords(
+  listed: ListedLink[],
+  fileWords: (number | null)[],
+): { words: number; uncounted: number; tooMany: boolean } | null {
+  if (listed.every(({ link }) => link.ended === null) && fileWords.every((words) => words === null)) return null;
+  const counts = [
+    ...fileWords,
+    ...listed.flatMap(({ items }) => items.filter((item) => item.ticked).map((item) => item.words)),
+  ];
+  const words = counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+  const uncounted = counts.filter((count) => count === null).length;
   return { words, uncounted, tooMany: words > largeCrawlWords };
 }

@@ -417,7 +417,7 @@ describe("a Web link on the new-Session form", () => {
     expect(screen.getByText(`${guide}page-1.html`)).toBeTruthy();
     expect(screen.getByText("Nothing readable here; it may need a login or JavaScript.")).toBeTruthy();
     expect(screen.getByText("The site answered with HTTP status 404.")).toBeTruthy();
-    expect(screen.getByText("Ticked pages: 1,200 words, plus 1 file not counted")).toBeTruthy();
+    expect(screen.getByText("In all: 1,200 words, plus 1 file not counted")).toBeTruthy();
     expect((screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value).toBe(
       "2026-10-24 The water cycle",
     );
@@ -520,7 +520,7 @@ describe("a Web link on the new-Session form", () => {
 
     await find(guide);
     stream().emit(ended("done", [page(1, { words: 100_000 }), page(2, { words: 50_001 })]));
-    expect(screen.getByText("Ticked pages: 150,001 words")).toBeTruthy();
+    expect(screen.getByText("In all: 150,001 words")).toBeTruthy();
     expect(screen.getByText(warning)).toBeTruthy();
 
     await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
@@ -554,6 +554,35 @@ describe("a Web link on the new-Session form", () => {
     expect(posted().getAll("keptFileNames")).toEqual(["Page 4.html"]);
     expect(posted().getAll("fetchedItems")).toHaveLength(1);
     expect(posted().getAll("webLinks")).toEqual([guide]);
+  });
+
+  it("counts a Copy's kept Documents whose words are known in the total, and warns when it is large", async () => {
+    const { user, drop, find, stream } = renderLinkForm({
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "",
+      model: "claude-opus-5-5",
+      files: [
+        { name: "Page 4.html", sha256: "4".repeat(64), address: `${guide}page-4.html`, words: 100_000 },
+        { name: "notes.txt", sha256: abc, words: 40_000 },
+        { name: "rain.pdf", sha256: "6".repeat(64) },
+      ],
+      webLinks: [],
+    });
+    const warning = "⚠ Claude may not read all of this; untick some pages.";
+    expect(await screen.findByText("In all: 140,000 words, plus 1 file not counted")).toBeTruthy();
+    expect(screen.queryByText(warning)).toBeNull();
+
+    // A dropped file's words aren't known, so it isn't counted.
+    await drop(new File(["more"], "more.txt"));
+    expect(await screen.findByText("In all: 140,000 words, plus 2 files not counted")).toBeTruthy();
+    await find(guide);
+    stream().emit(ended("done", [page(1, { words: 10_001 })]));
+    expect(screen.getByText("In all: 150,001 words, plus 2 files not counted")).toBeTruthy();
+    expect(screen.getByText(warning)).toBeTruthy();
+
+    await user.click(screen.getAllByRole("button", { name: "remove" })[0]!);
+    expect(screen.getByText("In all: 50,001 words, plus 2 files not counted")).toBeTruthy();
   });
 
   it("keeps a Copy's links at Start without finding them again", async () => {
@@ -602,7 +631,7 @@ describe("a Web link on the new-Session form", () => {
     expect(screen.getByText("✓ 已抓取过")).toBeTruthy();
     expect(screen.getByText("新抓取")).toBeTruthy();
     expect(screen.getByText("这里没有可读的内容；可能需要登录或 JavaScript。")).toBeTruthy();
-    expect(screen.getByText("勾选的网页共 160,000 字")).toBeTruthy();
+    expect(screen.getByText("合计 160,000 字")).toBeTruthy();
     expect(screen.getByText("⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "移除" })).toHaveLength(1);
   });

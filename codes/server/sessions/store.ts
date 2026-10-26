@@ -29,6 +29,7 @@ import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from ".
 import { stringsFor } from "../../shared/strings";
 import type { NameRuleStrings } from "../../shared/strings/home";
 import { overlayGrill, overlayLearn, overlaySession, type SessionRecords } from "../../shared/translations";
+import { countWords } from "../../shared/words";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -467,13 +468,32 @@ export function createSessionStore(
 
     async copyPrefill(sessionId) {
       const session = await readLive(sessionId);
+      const folder = sessionFolder(sessionId);
+      // A Document's text's words, when it has a text: its extracted text, or the copy of one read as it is.
+      const wordsOf = async (document: SessionDocument): Promise<number | null> => {
+        const textPath = document.extractedPath ?? (readAsItIs(document.type) === "text" ? document.path : null);
+        if (textPath === null) return null;
+        const path = resolve(folder, textPath);
+        if (!isInside(folder, path)) return null;
+        const text = await orNullIfMissing(readFile(path, "utf8"));
+        return text === null ? null : countWords(text);
+      };
       return {
         copiedFrom: session.id,
         suggestedName: suggestCopyName(session.title, await existingFolderNames()),
         directions: session.directions,
         model: session.model,
-        files: session.files.map(({ name, sha256, address }) =>
-          address === undefined ? { name, sha256 } : { name, sha256, address },
+        files: await Promise.all(
+          session.files.map(async (document) => {
+            const { name, sha256, address } = document;
+            const words = await wordsOf(document);
+            return {
+              name,
+              sha256,
+              ...(address === undefined ? {} : { address }),
+              ...(words === null ? {} : { words }),
+            };
+          }),
         ),
         webLinks: session.webLinks ?? [],
       };

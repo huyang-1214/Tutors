@@ -679,14 +679,19 @@ export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min
 export type FetchedItem = z.infer<typeof fetchedItemSchema>;
 
 // What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by
-// name and content hash, so the form can check them like dropped files; a web Document with its address) and Web
-// links, and a free name for the copy.
+// name and content hash, so the form can check them like dropped files; a web Document with its address; `words`, its
+// text's word count, when the server has its text: not for a PDF) and Web links, and a free name for the copy.
 export const copyPrefillSchema = z.object({
   copiedFrom: z.string(),
   suggestedName: z.string(),
   directions: z.string(),
   model: modelSchema,
-  files: z.array(documentRefSchema.extend({ address: webAddressSchema.optional() })),
+  files: z.array(
+    documentRefSchema.extend({
+      address: webAddressSchema.optional(),
+      words: z.number().int().nonnegative().optional(),
+    }),
+  ),
   webLinks: z.array(webAddressSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

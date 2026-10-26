@@ -247,9 +247,10 @@ describe("a Session from a Web link", () => {
 
     expect(prefill.webLinks).toEqual([link]);
     expect(prefill.files).toEqual([
-      { name: "mine.txt", sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
-      { name: "The water cycle.html", sha256: home.id, address: link },
-      { name: "Evaporation.html", sha256: evaporation.id, address: "https://x.com/guide/a.html" },
+      { name: "mine.txt", sha256: expect.stringMatching(/^[0-9a-f]{64}$/), words: 3 },
+      // "# The water cycle" and 40 words; "# Evaporation" and 35 words.
+      { name: "The water cycle.html", sha256: home.id, address: link, words: 44 },
+      { name: "Evaporation.html", sha256: evaporation.id, address: "https://x.com/guide/a.html", words: 37 },
     ]);
 
     await postSession(app, {
