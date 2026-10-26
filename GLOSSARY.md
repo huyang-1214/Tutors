@@ -145,5 +145,9 @@ A choice that applies to the whole app rather than to one Session, made on the S
 _Avoid_: Preference, option, config
 
 **Language**:
-The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Changing it affects what is written from then on; what was already written keeps its language.
-_Avoid_: Locale, translation
+The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Changing it affects what is written from then on; what was already written keeps its language until it is translated.
+_Avoid_: Locale
+
+**Translation**:
+A version of Claude's writing in a Session in the other Language, written by Claude on request and kept beside the original, so either Language can be shown. Quotes from the Documents and the learner's own words are never translated.
+_Avoid_: Localisation, conversion
