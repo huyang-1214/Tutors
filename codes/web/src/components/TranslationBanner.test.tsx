@@ -76,10 +76,15 @@ describe("the translation banner", () => {
     expect(sent).toEqual([{ type: "translateSession" }]);
   });
 
-  it("is hidden while the translation runs, and can't be pressed while Claude does other work", () => {
+  it("shows the progress while the translation runs, and can't be pressed while Claude does other work", () => {
     const translating: SessionView["busy"] = { command: { type: "translateSession" }, message: "Translating 3 of 14…" };
     const { rerender } = render(<TranslationBanner view={{ ...offered, busy: translating }} send={sender().send} />);
-    expect(banner()).toBeNull();
+    expect(banner()?.textContent).toBe("⏳ Translating 3 of 14…");
+    expect(screen.queryAllByRole("button")).toEqual([]);
+
+    // Its last piece done, nothing is offered any more, but the run is still finishing.
+    rerender(<TranslationBanner view={{ ...offered, translation: null, busy: translating }} send={sender().send} />);
+    expect(banner()?.textContent).toBe("⏳ Translating 3 of 14…");
 
     rerender(
       <TranslationBanner

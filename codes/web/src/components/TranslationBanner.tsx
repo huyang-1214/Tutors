@@ -16,8 +16,9 @@ export function TranslationVisit({ children }: { children: ReactNode }): ReactEl
   return <VisitContext value={visit}>{children}</VisitContext>;
 }
 
-// The offer to translate the Session's pieces not in the current Language, while there are some and no translation
-// is running. The pieces are in the other Language, as there are two.
+// The offer to translate the Session's pieces not in the current Language, while there are some; while a translation
+// runs, its progress instead, as most screens show only their own commands' busy messages. The pieces are in the
+// other Language, as there are two.
 export function TranslationBanner({
   view,
   send,
@@ -31,7 +32,14 @@ export function TranslationBanner({
   const [dismissedHere, setDismissedHere] = useState(false);
   const dismissed = visit?.dismissed ?? dismissedHere;
   const { translation, busy } = view;
-  if (translation === null || dismissed || busy?.command.type === "translateSession") return null;
+  if (busy?.command.type === "translateSession") {
+    return (
+      <section className="translation-banner" aria-label={strings.label}>
+        <span className="muted">⏳ {busy.message}</span>
+      </section>
+    );
+  }
+  if (translation === null || dismissed) return null;
   const from = strings.languages[otherLanguage(language)];
   const to = strings.languages[language];
   return (
