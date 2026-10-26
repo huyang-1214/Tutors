@@ -344,6 +344,58 @@ describe("fake Claude's Lesson", () => {
   });
 });
 
+describe("Ask Claude about a Lesson whose Visuals were dropped", () => {
+  const invented = { ...table, summary: "An invented table.", rows: [["Compound", "£1,700"]] };
+
+  async function askAbout(app: TestApp, lesson: unknown): Promise<string | undefined> {
+    await learning(app);
+    app.setReply("lesson", () => lesson);
+    await send(app, { type: "learnAcceptBriefing" });
+    app.setReply("sideQuestion", () => ({ answer: "Interest is added each year.", isHint: false }));
+    await send(app, { type: "learnSideQuestion", question: "What does the table show?", lessonNumber: 1 });
+    return app.runner.requestsFor("sideQuestion").at(-1)?.prompt;
+  }
+
+  it("tells Claude which Visuals the learner sees, by their summaries, and that the others weren't shown", async () => {
+    harness = await createTestApp();
+    const prompt = await askAbout(harness, {
+      ...withSectionVisual(table),
+      example: { ...lessonReply.example, visual: invented },
+    });
+
+    expect(prompt).toContain(
+      "Of the visuals you wrote for lesson 1, the learner sees only these, by their summaries: \"Compound interest ends ten years well ahead of simple interest.\" The others failed the app's checks and weren't shown.\nThe learner asks: ",
+    );
+  });
+
+  it("tells Claude the learner sees none when every Visual was dropped", async () => {
+    harness = await createTestApp();
+    const prompt = await askAbout(harness, withSectionVisual(invented));
+
+    expect(prompt).toContain(
+      "None of the visuals you wrote for lesson 1 passed the app's checks: the learner sees none of them.\nThe learner asks: ",
+    );
+  });
+
+  it("says nothing of them once the Lesson is rewritten with every Visual kept", async () => {
+    harness = await createTestApp();
+    await askAbout(harness, withSectionVisual(invented));
+    harness.setReply("lesson", () => markedAt(withSectionVisual(table), 0));
+    await send(harness, { type: "addAnswerToLesson", lessonNumber: 1, sideQuestionIndex: 0 });
+
+    await send(harness, { type: "learnSideQuestion", question: "And now?", lessonNumber: 1 });
+
+    expect(harness.runner.requestsFor("sideQuestion").at(-1)?.prompt).not.toMatch(/visuals you wrote/);
+  });
+
+  it("says nothing of Visuals when none was dropped", async () => {
+    harness = await createTestApp();
+    const prompt = await askAbout(harness, withSectionVisual(table));
+
+    expect(prompt).not.toMatch(/visuals you wrote/);
+  });
+});
+
 describe("Add to this lesson, with a Visual", () => {
   async function asked(app: TestApp): Promise<void> {
     await learning(app);

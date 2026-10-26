@@ -30,6 +30,8 @@ export type LearnEvent =
       content: LessonContent;
       quiz: readonly QuizQuestion[];
       writtenIn: Language;
+      // The Visual checks dropped Visuals Claude wrote for it.
+      visualsDropped?: boolean;
     }
   // The learner checked a Quiz question: the latest answer replaces any earlier one.
   | { type: "quizAnswered"; lessonNumber: number; questionIndex: number; chosenIndexes: number[] };
@@ -45,13 +47,18 @@ export function applyLearnEvent(learn: LearnProgress, ideas: readonly KeyIdea[],
       return { ...learn, lessons: [...learn.lessons, event.lesson] };
     case "lessonRewritten": {
       if (learn.stage !== "active") throw new LearnRuleError("Lessons can be written again only while Learn is going.");
-      const { translations: _outOfDate, ...old } = lessonToRewrite(learn, event.lessonNumber);
+      const {
+        translations: _outOfDate,
+        visualsDropped: _oldDrops,
+        ...old
+      } = lessonToRewrite(learn, event.lessonNumber);
       // Same number and page, so links to it and its Quiz's shuffle stay the same.
       const lesson: Lesson = {
         ...old,
         content: event.content,
         quiz: shuffleQuiz(event.quiz, old.number),
         writtenIn: event.writtenIn,
+        ...(event.visualsDropped === true ? { visualsDropped: true } : {}),
       };
       return { ...learn, lessons: learn.lessons.map((each) => (each.number === old.number ? lesson : each)) };
     }
@@ -132,7 +139,7 @@ export function newLesson(
   learn: LearnProgress,
   kind: Lesson["kind"],
   ideaIds: string[],
-  written: { content: LessonContent; quiz: readonly QuizQuestion[]; writtenIn: Language },
+  written: { content: LessonContent; quiz: readonly QuizQuestion[]; writtenIn: Language; visualsDropped?: boolean },
   createdAt: string,
 ): Lesson {
   const number = nextLessonNumber(learn);
@@ -145,6 +152,7 @@ export function newLesson(
     content: written.content,
     quiz: shuffleQuiz(written.quiz, number),
     writtenIn: written.writtenIn,
+    ...(written.visualsDropped === true ? { visualsDropped: true } : {}),
   };
 }
 

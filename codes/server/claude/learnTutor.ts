@@ -21,6 +21,7 @@ import {
   visualWordLimits,
   withoutBadVisuals,
   type DocumentTexts,
+  type LessonWithVisuals,
 } from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
 import { learnInstructions } from "./instructions";
@@ -62,6 +63,8 @@ export type LessonWritten = {
   // Terms Claude used that the glossary may not have yet, for the command to merge in.
   newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
+  // The Visual checks dropped Visuals Claude wrote, which its conversation has seen.
+  visualsDropped: boolean;
 };
 
 // A Lesson step's call carries each Document's text, which the Visual checks hold its Visuals' numbers to.
@@ -95,11 +98,9 @@ export type LearnTutor = ModeSteps & {
   rewriteLesson(
     call: LessonCall & { lesson: Lesson; asked: SideQuestion; reviewPlace?: { number: number; of: number } },
   ): Promise<LessonWritten>;
-  // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
-  // `ideaIds` are the open Lesson's: the Notes pinned to them apply, with the unpinned ones.
-  answerSideQuestion(
-    call: ConversationCall & { question: string; ideaIds: readonly string[] },
-  ): Promise<LearnSideAnswer>;
+  // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back. `lesson` is
+  // the open one, as the learner sees it: the Notes pinned to its ideas apply, with the unpinned ones.
+  answerSideQuestion(call: ConversationCall & { question: string; lesson?: Lesson }): Promise<LearnSideAnswer>;
 };
 
 const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
@@ -253,7 +254,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           });
     },
 
-    async answerSideQuestion({ question, ideaIds, ...call }) {
+    async answerSideQuestion({ question, lesson, ...call }) {
       const { session } = call;
       const {
         reply,
@@ -264,9 +265,10 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         context: { question, openQuestions: [] },
         prompt: [
           "Step: side question.",
+          ...visualsShownLines(lesson),
           `The learner asks: ${question}`,
           "Answer from the documents in plain words, with the location you took it from, and set isHint to false.",
-          ...notesLines(session, ideaIds),
+          ...notesLines(session, lesson?.ideaIds ?? []),
           glossaryLine(session),
         ].join("\n"),
         replySchema: sideQuestionReplySchema,
@@ -291,12 +293,15 @@ function lessonWritten(
   documentTexts: DocumentTexts,
 ): LessonWritten {
   const { quiz, newGlossaryTerms, ...content } = withoutBadVisuals(reply, documentTexts);
+  const visualCount = ({ sections, example }: LessonWithVisuals) =>
+    [...sections, example].filter(({ visual }) => visual !== undefined).length;
   return {
     content,
     quiz,
     writtenIn,
     newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
     sdkSessionId,
+    visualsDropped: visualCount(content) < visualCount(reply),
   };
 }
 
@@ -311,6 +316,22 @@ function visualLines(): string[] {
     `- diagram: steps in order (2 to ${maxDiagramSteps}, each a label of at most ${words.stepLabel} words and an optional note of at most ${words.stepNote}); loops: true when the last step leads back to the first. No branches.`,
     'Every number in a visual must be in a document it cites; for numbers you worked out from them, say how in workedOutFrom (e.g. "A = P(1 + r)^t, P = £1,000, r = 5%").',
     `Give each visual a summary (one sentence of at most ${words.summary} words on what it shows) and its sources.`,
+  ];
+}
+
+// Learn's conversation saw every Visual Claude wrote for the open Lesson, the dropped ones too: which the learner sees,
+// by their summaries, so Ask Claude never speaks of one that wasn't shown.
+function visualsShownLines(lesson: Lesson | undefined): string[] {
+  if (lesson?.visualsDropped !== true) return [];
+  const { sections, example } = lesson.content;
+  const summaries = [...sections, example].flatMap(({ visual }) => (visual === undefined ? [] : [visual.summary]));
+  if (summaries.length === 0) {
+    return [
+      `None of the visuals you wrote for lesson ${lesson.number} passed the app's checks: the learner sees none of them.`,
+    ];
+  }
+  return [
+    `Of the visuals you wrote for lesson ${lesson.number}, the learner sees only these, by their summaries: ${summaries.map((summary) => `"${oneLine(summary)}"`).join("; ")} The others failed the app's checks and weren't shown.`,
   ];
 }
 

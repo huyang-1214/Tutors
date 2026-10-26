@@ -180,6 +180,7 @@ export function createLearnCommands(
           content: written.content,
           quiz: written.quiz,
           writtenIn: written.writtenIn,
+          visualsDropped: written.visualsDropped,
         });
         await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
@@ -225,6 +226,7 @@ export function createLearnCommands(
           content: written.content,
           quiz: written.quiz,
           writtenIn: written.writtenIn,
+          visualsDropped: written.visualsDropped,
         });
         await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
@@ -257,13 +259,14 @@ export function createLearnCommands(
         }
         const session = await store.read(sessionId);
         context.setBusy(busy().askingClaude);
+        const seen = shown(session, learn);
         const answered = await tutor.answerSideQuestion({
-          session: shown(session, learn).session,
+          session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
           question,
-          ideaIds: open?.ideaIds ?? [],
+          lesson: seen.learn.lessons.find(({ number }) => number === command.lessonNumber),
         });
         await store.write({ ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) });
         await store.writeLearn(sessionId, {

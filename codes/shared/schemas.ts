@@ -377,6 +377,9 @@ export const lessonSchema = z.object({
   quiz: z.array(quizQuestionSchema).min(2).max(4),
   writtenIn: languageSchema.optional(),
   translations: translationsOf(lessonTextSchema),
+  // Claude wrote Visuals for this version that the Visual checks dropped. Learn's conversation has seen them, so Ask
+  // Claude on this Lesson is told which ones the learner sees.
+  visualsDropped: z.literal(true).optional(),
 });
 export type Lesson = z.infer<typeof lessonSchema>;
 
