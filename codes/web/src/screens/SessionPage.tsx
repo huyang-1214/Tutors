@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { Mode, SessionView } from "../../../shared/schemas";
-import { isErrorOf } from "../components/ErrorBanner";
+import { isOwnErrorOf } from "../components/ErrorBanner";
 import { TranslationVisit } from "../components/TranslationBanner";
 import { useStrings } from "../language";
 import { homePath, navigate } from "../router";
@@ -23,7 +23,7 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
   // begun in Learn, which Grill opens at the Briefing Learn wrote.
   const startSent = useRef(false);
   useEffect(() => {
-    if (view === null || view.grill !== null || view.busy !== null || isErrorOf("grill", view.error)) return;
+    if (view === null || view.grill !== null || view.busy !== null || isOwnErrorOf("grill", view.error)) return;
     if (startSent.current) return;
     startSent.current = true;
     void send({ type: "start" });
@@ -73,7 +73,7 @@ export function StartingState({
       </CentredState>
     );
   }
-  const failed = isErrorOf(mode, view.error) ? view.error : null;
+  const failed = isOwnErrorOf(mode, view.error) ? view.error : null;
   return (
     <CentredState mode={mode}>
       {failed !== null ? (

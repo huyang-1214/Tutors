@@ -15,6 +15,7 @@ import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import { createSettingsRoutes } from "./api/settingsRoutes";
 import { createLearnTutor } from "./claude/learnTutor";
 import type { ClaudeRunner } from "./claude/runner";
+import { createTranslator } from "./claude/translator";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
 import { createIngest, type Ingest } from "./ingest/ingest";
@@ -23,6 +24,7 @@ import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
 import { createSharedCommands } from "./sessions/sharedCommands";
 import { createSessionStore, type SessionStore } from "./sessions/store";
+import { createTranslateSession } from "./sessions/translateSession";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
 import { createSettingsStore } from "./settings/settingsStore";
 
@@ -104,12 +106,17 @@ function openSessionsFolder(
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
+  const translate = createTranslateSession(store, createTranslator(deps.runner), language);
   const service = createSessionService(
     store,
     (sessionId, command, context) => {
       switch (modeOfCommand(command)) {
-        case "shared":
-          return shared(sessionId, sharedCommandSchema.parse(command), context);
+        case "shared": {
+          const sharedCommand = sharedCommandSchema.parse(command);
+          return sharedCommand.type === "translateSession"
+            ? translate(sessionId, sharedCommand, context)
+            : shared(sessionId, sharedCommand, context);
+        }
         case "grill":
           return grill(sessionId, grillCommandSchema.parse(command), context);
         case "learn":

@@ -313,16 +313,3 @@ describe("saved files", () => {
     expect(summary).toContain("[中文] 第 r1q1 题？");
   });
 });
-
-describe("translateSession", () => {
-  it("is refused until translating is built", async () => {
-    harness = await createTestApp();
-    await studiedInEnglish(harness);
-    await setLanguage(harness, "zh");
-
-    const response = await sendCommand(harness, id, { type: "translateSession" });
-
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: "Translating isn't available yet." });
-  });
-});

@@ -16,8 +16,12 @@ import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
 
-// `language` is read when a rename is refused: the title shares the Session name rules' messages.
-export function createSharedCommands(store: SessionStore, language: () => Language): CommandHandler<SharedCommand> {
+// `language` is read when a rename is refused: the title shares the Session name rules' messages. translateSession has
+// its own handler (`translateSession.ts`).
+export function createSharedCommands(
+  store: SessionStore,
+  language: () => Language,
+): CommandHandler<Exclude<SharedCommand, { type: "translateSession" }>> {
   return async (sessionId, command) => {
     switch (command.type) {
       case "updateBriefing": {
@@ -123,10 +127,6 @@ export function createSharedCommands(store: SessionStore, language: () => Langua
         await store.write({ ...session, title });
         return;
       }
-
-      // Its handler comes with the translate step.
-      case "translateSession":
-        throw new SessionRuleError("Translating isn't available yet.");
     }
   };
 }

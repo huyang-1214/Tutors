@@ -1,8 +1,8 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and its Mode's last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
-import { commandsCancelledBy, modeOfCommand } from "../../shared/modes";
-import type { Language, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
+import { modeOfCommand, modesWorkedFor, modeStartedOverBy } from "../../shared/modes";
+import type { Language, Mode, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
 import { overlayRecords, translationOffer } from "../../shared/translations";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
@@ -12,6 +12,9 @@ export type CommandContext = {
   setBusy(message: string): void;
   // Aborted when the command is cancelled: every Claude call the command makes is given it.
   signal: AbortSignal;
+  // Says which Modes the command works for from now on, whose Start over cancels it (`modesWorkedFor` until then):
+  // translateSession, piece by piece. A Start over of one of them queued meanwhile cancels it at once.
+  workingFor(modes: readonly Mode[]): void;
 };
 
 export type CommandHandler<C extends SessionCommand = SessionCommand> = (
@@ -39,8 +42,8 @@ export type SessionService = {
   remove(sessionId: string, options: { deleteFolder: boolean }): Promise<void>;
 };
 
-// A command queued or running, with what cancels it.
-type PendingCommand = { command: SessionCommand; controller: AbortController };
+// A command queued or running, with what cancels it and the Modes whose Start over does.
+type PendingCommand = { command: SessionCommand; controller: AbortController; workingFor: readonly Mode[] };
 
 type SessionState = {
   queue: Promise<void>;
@@ -56,8 +59,10 @@ type SessionState = {
 
 // A shared command (Briefing edits, model, title, glossary) calls no Claude, so the error shown stays with its Retry:
 // switching the model, say, before retrying. Its own failure is answered to the request instead, never shown in its
-// place. A Mode's command replaces the shown error, as does its own failure.
-const keepsShownError = (command: SessionCommand): boolean => modeOfCommand(command) === "shared";
+// place. A Mode's command replaces the shown error, as does its own failure; so does translateSession, the shared
+// command that calls Claude, whose failure both Modes' pages show.
+const keepsShownError = (command: SessionCommand): boolean =>
+  modeOfCommand(command) === "shared" && command.type !== "translateSession";
 
 // `language` is read whenever a view is built, and whenever a Session is opened, to bring its saved files into it.
 export function createSessionService(
@@ -149,6 +154,15 @@ export function createSessionService(
           publish(sessionId);
         },
         signal,
+        workingFor(modes) {
+          pending.workingFor = modes;
+          // Every other pending command was queued after this one.
+          const startedOver = [...state.pending].some((other) => {
+            const mode = modeStartedOverBy(other.command);
+            return other !== pending && !other.controller.signal.aborted && mode !== null && modes.includes(mode);
+          });
+          if (startedOver) pending.controller.abort();
+        },
       });
     } catch (error) {
       // A cancelled command's failure is the cancellation itself, not an error: what it had left to do is dropped.
@@ -176,9 +190,17 @@ export function createSessionService(
 
     async run(sessionId, command) {
       const state = stateOf(sessionId);
-      const cancels = commandsCancelledBy(command);
-      if (cancels !== null) cancel(sessionId, cancels);
-      const pending: PendingCommand = { command, controller: new AbortController() };
+      const startedOver = modeStartedOverBy(command);
+      if (startedOver !== null) {
+        for (const other of state.pending) {
+          if (other.workingFor.includes(startedOver)) other.controller.abort();
+        }
+      }
+      const pending: PendingCommand = {
+        command,
+        controller: new AbortController(),
+        workingFor: modesWorkedFor(command),
+      };
       if (state.removal !== null) pending.controller.abort();
       state.pending.add(pending);
       const done = state.queue.then(() => execute(sessionId, pending));

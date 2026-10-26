@@ -1,0 +1,441 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeClaudeScript } from "../claude/fakeClaudeScript";
+import type { StepRequest } from "../claude/runner";
+import { createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
+
+let harness: TestApp | undefined;
+afterEach(async () => {
+  await harness?.cleanup();
+  harness = undefined;
+});
+
+const id = "Water cycle";
+const water = { name: "water.pdf", content: "%PDF-1.4 water" };
+const quote = { text: "Rain runs down to the sea in rivers.", location: { file: "water.pdf", page: 4 } };
+
+async function send(app: TestApp, command: unknown): Promise<void> {
+  expect((await sendCommand(app, id, command)).status).toBe(200);
+  await app.whenIdle(id);
+}
+
+const lessonReply = {
+  title: "Why water rises",
+  whyItMatters: "Your class needs to see how water moves.",
+  sections: [
+    {
+      heading: "The sun warms the sea",
+      text: "Warm water turns into vapour.",
+      sources: [{ file: "water.pdf", page: 1 }],
+    },
+  ],
+  example: { text: "A sunny day at the sea.", source: { file: "water.pdf", page: 1 } },
+  recap: ["The sun warms water.", "Vapour rises."],
+  buildsOnIdeaIds: [],
+  referenceEntries: [{ label: "Evaporation", text: "Sun warms water, vapour rises." }],
+  quiz: [0, 1].map((n) => ({
+    question: `Question ${n + 1}?`,
+    kind: "single",
+    choices: ["Heat from the sun", "Wind across the waves", "Cold air from above"],
+    correctIndexes: [0],
+    explanation: "The sun's heat does it.",
+  })),
+};
+
+// A Session studied in English with every kind of piece: the Briefing, Learn's Lesson 1 (a Quiz answer given) and an
+// Ask Claude answer, Grill's Round 1 (r1q1 answered, with a quote) and an Ask Claude answer, the Summary, and a Note.
+async function studiedInEnglish(app: TestApp): Promise<void> {
+  app.setReply("brief", () => ({
+    summary: "Water moves between sea, sky and land.",
+    ideas: ["Evaporation", "Rain", "Rivers", "Ice", "Clouds"].map((title, index) => ({
+      title,
+      description: `What ${title} is.`,
+      sources: [{ file: "water.pdf", page: index + 1 }],
+    })),
+    glossary: [{ term: "Vapour", definition: "Water as a gas.", source: { file: "water.pdf", page: 1 } }],
+  }));
+  app.setReply("buildRound", (request) => ({
+    questions: request.context.slots.map(({ number }) => ({ number, text: `Question ${number} of round 1?` })),
+  }));
+  app.setReply("grade", (request) => ({
+    verdicts: request.context.ideas.map(({ id: ideaId }) => ({ ideaId, verdict: "partial" })),
+    feedback: "Half right.",
+    quote,
+  }));
+  app.setReply("summarize", (request) => ({
+    overview: "You know the sun's part.",
+    takeaways: request.context.ideas.map(({ id: ideaId, title }) => ({ ideaId, takeaway: `Remember ${title}.` })),
+  }));
+  app.setReply("lesson", () => lessonReply);
+  await postSession(app, { name: id, directions: "For a geography exam.", files: [water] });
+  await app.whenIdle(id);
+  await send(app, { type: "acceptBriefing" });
+  await send(app, { type: "answer", questionId: "r1q1", answer: "The sun heats the sea." });
+  await send(app, { type: "sideQuestion", question: "What is rain?" });
+  await send(app, { type: "writeSummary" });
+  await send(app, { type: "learnStart" });
+  await send(app, { type: "learnAcceptBriefing" });
+  await send(app, { type: "answerQuiz", lessonNumber: 1, questionIndex: 0, chosenIndexes: [1] });
+  await send(app, { type: "learnSideQuestion", question: "Why salt?" });
+  await send(app, { type: "addNote", text: "Keep it short." });
+}
+
+// The piece each translate call was for, in order.
+function translatedPieces(app: TestApp): unknown[] {
+  return app.runner.requestsFor("translate").map(({ context }) => context.piece);
+}
+
+const everyPiece = [
+  { kind: "briefing" },
+  { kind: "lesson", lessonNumber: 1 },
+  { kind: "sideQuestions", mode: "learn" },
+  { kind: "round", roundNumber: 1 },
+  { kind: "sideQuestions", mode: "grill" },
+  { kind: "summary" },
+];
+
+function folderFile(app: TestApp, path: string): string {
+  return readFileSync(join(app.folders.sessionsFolder, id, path), "utf8");
+}
+
+describe("translateSession", () => {
+  it("translates every piece in order, the Briefing first, saving each as it passes, with progress", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const app = harness;
+    // What the page shows as each piece is sent: the busy message, and whether the piece before it is saved.
+    const seen: { busy: string | undefined; briefing: string; lessonTitle: string }[] = [];
+    app.setReply("translate", async (request: StepRequest<"translate">) => {
+      const view = await readView(app, id);
+      seen.push({
+        busy: view.busy?.message,
+        briefing: view.session.briefing.summary,
+        lessonTitle: view.learn.lessons[0].content.title,
+      });
+      return fakeClaudeScript(request);
+    });
+
+    const response = await sendCommand(harness, id, { type: "translateSession" });
+
+    expect(response.status).toBe(200);
+    expect(translatedPieces(harness)).toEqual(everyPiece);
+    expect(seen.map(({ busy }) => busy)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `正在翻译第 ${n} 项，共 6 项…`));
+    expect(seen[0]?.briefing).toBe("Water moves between sea, sky and land.");
+    expect(seen[1]?.briefing).toBe("[中文] Water moves between sea, sky and land.");
+    expect(seen[1]?.lessonTitle).toBe("Why water rises");
+    expect(seen[2]?.lessonTitle).toBe("[中文] Why water rises");
+    // The Briefing's translated glossary is given to every later piece.
+    const [, lessonRequest] = harness.runner.requestsFor("translate");
+    expect(lessonRequest?.prompt).toContain("Glossary so far, translated: Vapour → [中文] Vapour.");
+
+    const view = await response.json();
+    expect(view.error).toBeNull();
+    expect(view.busy).toBeNull();
+    expect(view.translation).toBeNull();
+    expect(view.session.ideas[0].title).toBe("[中文] Evaporation");
+    expect(view.session.glossary[0]).toMatchObject({ term: "[中文] Vapour", definition: "[中文] Water as a gas." });
+    const [lesson] = view.learn.lessons;
+    expect(lesson.content.title).toBe("[中文] Why water rises");
+    expect(lesson.quiz[0]).toMatchObject({ question: "[中文] Question 1?", correctIndexes: [0], chosenIndexes: [1] });
+    expect(view.learn.sideQuestions[0].question).toBe("Why salt?");
+    expect(view.learn.sideQuestions[0].answer).toMatch(/^\[中文\] /);
+    const [question] = view.grill.rounds[0].questions;
+    expect(question).toMatchObject({
+      text: "[中文] Question 1 of round 1?",
+      answer: "The sun heats the sea.",
+      feedback: "[中文] Half right.",
+      quote,
+    });
+    expect(view.grill.sideQuestions[0].question).toBe("What is rain?");
+    expect(view.grill.sideQuestions[0].answer).toMatch(/^\[中文\] /);
+    expect(view.grill.summary.overview).toBe("[中文] You know the sun's part.");
+    expect(view.session.directions).toBe("For a geography exam.");
+    expect(view.session.notes[0].text).toBe("Keep it short.");
+
+    // Saved to the records beside the originals, and the saved files follow.
+    const savedLesson = JSON.parse(folderFile(harness, "learn/learn.json")).lessons[0];
+    expect(savedLesson.content.title).toBe("Why water rises");
+    expect(savedLesson.translations.zh.content.title).toBe("[中文] Why water rises");
+    expect(folderFile(harness, "learn/lessons/0001-why-water-rises.html")).toContain("[中文] Why water rises");
+    expect(folderFile(harness, "grill/summary.md")).toContain("[中文] You know the sun's part.");
+  });
+
+  it("leaves a piece that fails twice untranslated, carries on, and Retry translates only what's missing", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    // Round 1 comes back with its Questions lost, every time.
+    harness.setReply("translate", (request) =>
+      request.context.piece.kind === "round" ? { questions: [] } : fakeClaudeScript(request),
+    );
+
+    const response = await sendCommand(harness, id, { type: "translateSession" });
+
+    expect(response.status).toBe(200);
+    const view = await response.json();
+    expect(view.error).toEqual({
+      command: { type: "translateSession" },
+      message: "没能翻译第 1 轮。点重试会翻译还没翻译的部分。",
+    });
+    expect(view.translation).toEqual({ missingPieces: 1, minutes: 1 });
+    expect(view.grill.rounds[0].questions[0].text).toBe("Question 1 of round 1?");
+    // The pieces after it carried on.
+    expect(view.grill.summary.overview).toBe("[中文] You know the sun's part.");
+    expect(harness.runner.requestsFor("translate")).toHaveLength(7);
+
+    harness.setReply("translate", fakeClaudeScript);
+    const retried = await (await sendCommand(harness, id, view.error.command)).json();
+
+    expect(translatedPieces(harness).slice(7)).toEqual([{ kind: "round", roundNumber: 1 }]);
+    expect(retried.error).toBeNull();
+    expect(retried.translation).toBeNull();
+    expect(retried.grill.rounds[0].questions[0].text).toBe("[中文] Question 1 of round 1?");
+  });
+
+  it("names every failed piece, in English when that is the Language", async () => {
+    harness = await createTestApp();
+    await setLanguage(harness, "zh");
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "en");
+    harness.setReply("translate", (request) =>
+      request.context.piece.kind === "briefing" || request.context.piece.kind === "lesson"
+        ? {}
+        : fakeClaudeScript(request),
+    );
+
+    const view = await (await sendCommand(harness, id, { type: "translateSession" })).json();
+
+    expect(view.error.message).toBe(
+      "Couldn't translate the Briefing and Lesson 1. Retry translates what is still missing.",
+    );
+    expect(view.grill.rounds[0].questions[0].text).toBe("[EN] Question 1 of round 1?");
+  });
+
+  it("stops after the piece in progress when the Language is switched, keeping what is done", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const app = harness;
+    harness.setReply("translate", async (request) => {
+      if (request.context.piece.kind === "lesson") await setLanguage(app, "en");
+      return fakeClaudeScript(request);
+    });
+
+    const response = await sendCommand(harness, id, { type: "translateSession" });
+
+    expect(response.status).toBe(200);
+    expect(translatedPieces(harness)).toEqual(everyPiece.slice(0, 2));
+    const english = await response.json();
+    expect(english.error).toBeNull();
+    expect(english.translation).toBeNull();
+    await setLanguage(harness, "zh");
+    const view = await readView(harness, id);
+    expect(view.learn.lessons[0].content.title).toBe("[中文] Why water rises");
+    expect(view.grill.rounds[0].questions[0].text).toBe("Question 1 of round 1?");
+    // Learn's and Grill's Ask Claude, Round 1 and the Summary.
+    expect(view.translation).toEqual({ missingPieces: 4, minutes: 2 });
+  });
+
+  it("translates only the new pieces after more study in the other Language", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    await send(harness, { type: "translateSession" });
+    await setLanguage(harness, "en");
+    await send(harness, { type: "answerQuiz", lessonNumber: 1, questionIndex: 1, chosenIndexes: [0] });
+    await send(harness, { type: "openLesson" });
+    await setLanguage(harness, "zh");
+    expect((await readView(harness, id)).translation).toEqual({ missingPieces: 1, minutes: 1 });
+
+    await send(harness, { type: "translateSession" });
+
+    expect(translatedPieces(harness).slice(6)).toEqual([{ kind: "lesson", lessonNumber: 2 }]);
+    const view = await readView(harness, id);
+    expect(view.learn.lessons.map(({ content }: { content: { title: string } }) => content.title)).toEqual([
+      "[中文] Why water rises",
+      "[中文] Why water rises",
+    ]);
+    expect(view.translation).toBeNull();
+  });
+
+  it("is refused when nothing is missing in the current Language", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+
+    const response = await sendCommand(harness, id, { type: "translateSession" });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Nothing in this Session is left to translate." });
+    expect(harness.runner.requestsFor("translate")).toHaveLength(0);
+  });
+});
+
+// Holds the translation of the first piece of `kind` until the test releases it. `reached` resolves once it is sent.
+function holdPiece(app: TestApp, kind: string): { reached: Promise<void>; release: () => void } {
+  let release = (): void => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let reach = (): void => {};
+  const reached = new Promise<void>((resolve) => (reach = resolve));
+  let held = false;
+  app.setReply("translate", async (request) => {
+    if (request.context.piece.kind === kind && !held) {
+      held = true;
+      reach();
+      await released;
+    }
+    return fakeClaudeScript(request);
+  });
+  return { reached, release: () => release() };
+}
+
+describe("Start over", () => {
+  it("drops that Mode's Translations with its progress and keeps the Briefing's and the other Mode's", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    await send(harness, { type: "translateSession" });
+
+    await send(harness, { type: "startOver" });
+
+    expect(JSON.parse(folderFile(harness, "grill/grill.json"))).toEqual({
+      stage: "briefing",
+      ideaProgress: [],
+      rounds: [],
+      sideQuestions: [],
+    });
+    const view = await readView(harness, id);
+    expect(view.session.briefing.summary).toBe("[中文] Water moves between sea, sky and land.");
+    expect(view.session.ideas[0].title).toBe("[中文] Evaporation");
+    expect(view.learn.lessons[0].content.title).toBe("[中文] Why water rises");
+    expect(view.translation).toBeNull();
+  });
+
+  it("cancels a translation working on its Mode's piece, without an error, keeping the pieces done", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const hold = holdPiece(harness, "round");
+
+    const translating = sendCommand(harness, id, { type: "translateSession" });
+    await hold.reached;
+    const startingOver = sendCommand(harness, id, { type: "startOver" });
+    hold.release();
+    const responses = await Promise.all([translating, startingOver]);
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(translatedPieces(harness)).toEqual(everyPiece.slice(0, 4));
+    const view = await readView(harness, id);
+    expect(view.error).toBeNull();
+    expect(view.busy).toBeNull();
+    expect(view.grill.rounds).toEqual([]);
+    expect(view.learn.lessons[0].content.title).toBe("[中文] Why water rises");
+    expect(view.learn.sideQuestions[0].answer).toMatch(/^\[中文\] /);
+  });
+
+  it("lets a translation on the other Mode's piece go on, and runs after it", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const hold = holdPiece(harness, "round");
+
+    const translating = sendCommand(harness, id, { type: "translateSession" });
+    await hold.reached;
+    const startingOver = sendCommand(harness, id, { type: "learnStartOver" });
+    hold.release();
+    await Promise.all([translating, startingOver]);
+
+    expect(translatedPieces(harness)).toEqual(everyPiece);
+    const view = await readView(harness, id);
+    expect(view.learn.stage).toBe("briefing");
+    expect(view.learn.lessons).toEqual([]);
+    expect(view.grill.summary.overview).toBe("[中文] You know the sun's part.");
+  });
+
+  it("stops a translation as it reaches the pieces of the Mode starting over", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const hold = holdPiece(harness, "lesson");
+
+    const translating = sendCommand(harness, id, { type: "translateSession" });
+    await hold.reached;
+    const startingOver = sendCommand(harness, id, { type: "startOver" });
+    hold.release();
+    await Promise.all([translating, startingOver]);
+
+    // Learn's pieces are done; Grill's are never sent.
+    expect(translatedPieces(harness)).toEqual(everyPiece.slice(0, 3));
+    const view = await readView(harness, id);
+    expect(view.error).toBeNull();
+    expect(view.learn.sideQuestions[0].answer).toMatch(/^\[中文\] /);
+  });
+
+  it("of either Mode cancels a translation working on the Briefing", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    const hold = holdPiece(harness, "briefing");
+
+    const translating = sendCommand(harness, id, { type: "translateSession" });
+    await hold.reached;
+    const startingOver = sendCommand(harness, id, { type: "learnStartOver" });
+    hold.release();
+    await Promise.all([translating, startingOver]);
+
+    expect(translatedPieces(harness)).toEqual(everyPiece.slice(0, 1));
+    const view = await readView(harness, id);
+    expect(view.error).toBeNull();
+    expect(view.session.briefing.summary).toBe("Water moves between sea, sky and land.");
+    // The Briefing and Grill's four pieces.
+    expect(view.translation).toEqual({ missingPieces: 4, minutes: 2 });
+  });
+});
+
+describe("Copy, Delete and Restore", () => {
+  it("Copy starts without Translations", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    await send(harness, { type: "translateSession" });
+
+    const copied = await postSession(harness, {
+      name: "Water cycle copy",
+      copiedFrom: id,
+      keptFileNames: ["water.pdf"],
+      files: [],
+    });
+    expect(copied.status).toBe(201);
+    await harness.whenIdle("Water cycle copy");
+
+    const record = readFileSync(join(harness.folders.sessionsFolder, "Water cycle copy", "session.json"), "utf8");
+    expect(JSON.parse(record).briefing).toEqual({ summary: "Water moves between sea, sky and land.", writtenIn: "zh" });
+    expect(record).not.toContain("translations");
+  });
+
+  it("Delete and Restore keep them", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness);
+    await setLanguage(harness, "zh");
+    await send(harness, { type: "translateSession" });
+    const before = await readView(harness, id);
+
+    const deleted = await harness.request(`/api/sessions/${encodeURIComponent(id)}?deleteFolder=false`, {
+      method: "DELETE",
+    });
+    expect(deleted.status).toBe(204);
+    const restored = await harness.request("/api/restore", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId: id }),
+    });
+
+    expect(restored.status).toBe(200);
+    const view = await restored.json();
+    expect(view.translation).toBeNull();
+    expect({ ...view.session, updatedAt: null }).toEqual({ ...before.session, updatedAt: null });
+    expect(view.grill).toEqual(before.grill);
+    expect(view.learn).toEqual(before.learn);
+  });
+});

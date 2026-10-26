@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactElement } from "react";
-import { isErrorOf } from "../components/ErrorBanner";
+import { isOwnErrorOf } from "../components/ErrorBanner";
 import { TranslationVisit } from "../components/TranslationBanner";
 import { useSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
@@ -16,7 +16,7 @@ export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: s
   // begun in Grill.
   const startSent = useRef(false);
   useEffect(() => {
-    if (view === null || view.learn !== null || view.busy !== null || isErrorOf("learn", view.error)) return;
+    if (view === null || view.learn !== null || view.busy !== null || isOwnErrorOf("learn", view.error)) return;
     if (startSent.current) return;
     startSent.current = true;
     void send({ type: "learnStart" });

@@ -35,9 +35,17 @@ export function isBriefingEditable(grill: GrillProgress | null, learn: LearnProg
   return modeLockingIdeas(grill, learn) === null;
 }
 
-// The commands a command cancels as it is queued: a Start over cancels its own Mode's, so no old result lands after it.
-export function commandsCancelledBy(command: SessionCommand): ((queued: SessionCommand) => boolean) | null {
-  if (command.type === "startOver") return (queued) => modeOfCommand(queued) === "grill";
-  if (command.type === "learnStartOver") return (queued) => modeOfCommand(queued) === "learn";
+// The Mode a command starts over. Queued, it cancels every command working for that Mode (see `modesWorkedFor`), so
+// no old result lands after it.
+export function modeStartedOverBy(command: SessionCommand): Mode | null {
+  if (command.type === "startOver") return "grill";
+  if (command.type === "learnStartOver") return "learn";
   return null;
+}
+
+// The Modes a command works for, whose Start over cancels it: its own Mode, none for a shared command. translateSession
+// works for neither until it says, piece by piece, whose piece it is translating (both Modes' for the Briefing).
+export function modesWorkedFor(command: SessionCommand): Mode[] {
+  const mode = modeOfCommand(command);
+  return mode === "shared" ? [] : [mode];
 }

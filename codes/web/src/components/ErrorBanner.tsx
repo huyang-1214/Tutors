@@ -34,3 +34,9 @@ export function isErrorOf(mode: Mode, error: SessionView["error"]): error is Non
   const owner = modeOfCommand(error.command);
   return owner === mode || owner === "shared";
 }
+
+// Whether the error is the Mode's own: before the Mode has started, its start failing. A shared command's failure (a
+// translation's) doesn't keep the Mode from starting.
+export function isOwnErrorOf(mode: Mode, error: SessionView["error"]): error is NonNullable<SessionView["error"]> {
+  return error !== null && modeOfCommand(error.command) === mode;
+}

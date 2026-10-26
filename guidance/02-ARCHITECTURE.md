@@ -102,8 +102,8 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 
 ### Command flow (every Claude-backed action)
 1. `POST /api/sessions/:id/commands` with a `SessionCommand` (discriminated union on `type`).
-2. `SessionService.run` enqueues it behind the Session's earlier commands (two clicks never race; shared glossary never overwritten). Start over first cancels its own Mode's queued/running commands (AbortSignal); Delete cancels all.
-3. The command is routed by schema: shared → `sharedCommands`, Grill → `grillCommands`, Learn → `learnCommands`.
+2. `SessionService.run` enqueues it behind the Session's earlier commands (two clicks never race; shared glossary never overwritten). Start over first cancels its own Mode's queued/running commands (AbortSignal); Delete cancels all. `translateSession` works for the Mode of the piece it is translating (both Modes for the Briefing; `context.workingFor`), so a Start over cancels it while it is on that Mode's piece, or as it reaches one.
+3. The command is routed by schema: shared → `sharedCommands` (`translateSession` → `translateSession.ts`, one translate call per missing piece, each saved as it passes), Grill → `grillCommands`, Learn → `learnCommands`.
 4. The handler: read record → check with the pure rules (a "dry run" event before spending a Claude call) → `context.setBusy("Grading…", questionId?)` (published to SSE) → call Tutor → apply event → `store.write`.
 5. Errors are **never thrown to the client**: they are stored as `view.error = {command, message}` and the page shows Retry. A handler can throw `RetryWithCommandError` to make Retry send a different command (e.g. the grade was saved but the Summary failed → Retry = `writeSummary`; first Lesson failed after accepting → Retry = `openLesson`). A cancelled call isn't an error.
 6. After every command, the new view is published to subscribers and returned.

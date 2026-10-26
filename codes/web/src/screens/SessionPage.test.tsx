@@ -71,4 +71,23 @@ describe("the Grill Session page in Chinese", () => {
     expect(await screen.findByText("Claude 没能读取文档：Claude is down.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
   });
+
+  // A Session begun in Learn, whose translation failed there: Grill still opens at its Briefing.
+  it("starts Grill even while a failed translation is shown", async () => {
+    const fetch = vi.fn((path: string) =>
+      path.endsWith("/commands")
+        ? new Promise(() => {})
+        : Response.json({
+            ...unstarted,
+            error: { command: { type: "translateSession" }, message: "没能翻译导读。" },
+          }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    renderPageInChinese();
+
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/commands$/), expect.anything()));
+    const [, init] = fetch.mock.calls.find(([path]) => path.endsWith("/commands")) as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ type: "start" });
+    expect(screen.queryByText(/没能读取文档/)).toBeNull();
+  });
 });

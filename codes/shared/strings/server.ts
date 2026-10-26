@@ -1,4 +1,4 @@
-// The text the server writes for the learner: busy messages, the Summary file, and the saved Lesson pages' and
+// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, and the saved Lesson pages' and
 // reference sheets' fixed headings and footer.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation } from "../schemas";
@@ -15,6 +15,11 @@ const summaryLocation = {
   }),
   zh: locationLabelIn({ ...labelStrings.zh.locationWords, file: (file) => file, heading: (heading) => heading }),
 } satisfies Record<Language, unknown>;
+
+// Items joined with `separator`, the last two with `last`.
+function listed(items: string[], separator: string, last: string): string {
+  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(separator)}${last}${items.at(-1)}`;
+}
 
 const en = {
   // What Claude is doing, shown while a command runs.
@@ -36,6 +41,21 @@ const en = {
     rewritingLessonWithAnswer: "Rewriting your lesson with that answer…",
     writingLessonAgain: "Writing your lesson again…",
     compactingLearn: "Compacting Claude's memory of this Learn…",
+    translating: (number: number, count: number): string => `Translating ${number} of ${count}…`,
+  },
+  // Translate: the pieces of a Session it names, and what it answers.
+  translation: {
+    pieces: {
+      briefing: "the Briefing",
+      lesson: (number: number): string => `Lesson ${number}`,
+      round: (number: number): string => `Round ${number}`,
+      sideQuestions: { learn: "Learn's Ask Claude answers", grill: "Grill's Ask Claude answers" },
+      summary: "the Summary",
+    },
+    // `pieces` named as a list: "the Briefing, Lesson 2 and Round 1".
+    failed: (pieces: string[]): string =>
+      `Couldn't translate ${listed(pieces, ", ", " and ")}. Retry translates what is still missing.`,
+    nothingMissing: "Nothing in this Session is left to translate.",
   },
   // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
   // "Round 1, Q2", "— I don't know —"…) are the Summary screen's own, and the Status, Level and Verdict names are
@@ -89,6 +109,18 @@ const zh: ServerStrings = {
     rewritingLessonWithAnswer: "正在把这个回答写进你的课…",
     writingLessonAgain: "正在重新写你的课…",
     compactingLearn: "正在压缩 Claude 对这次学习的记忆…",
+    translating: (number, count) => `正在翻译第 ${number} 项，共 ${count} 项…`,
+  },
+  translation: {
+    pieces: {
+      briefing: "导读",
+      lesson: (number) => `第 ${number} 课`,
+      round: (number) => `第 ${number} 轮`,
+      sideQuestions: { learn: "学习中“问 Claude”的回答", grill: "考问中“问 Claude”的回答" },
+      summary: "总结",
+    },
+    failed: (pieces) => `没能翻译${listed(pieces, "、", "和")}。点重试会翻译还没翻译的部分。`,
+    nothingMissing: "这个会话没有要翻译的内容了。",
   },
   summary: {
     ideaStanding: (title, status, level) => `**${title}**（${status} · ${level}）`,
