@@ -489,7 +489,7 @@ describe("a Web link on the new-Session form", () => {
     const form = posted();
     expect(form.getAll("files").map((file) => (file as File).name)).toEqual(["notes.txt"]);
     expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
-      { id: page(1).id, name: "Page 1.html", address: `${guide}page-1.html` },
+      { id: page(1).id, name: "Page 1.html" },
     ]);
     expect(form.getAll("webLinks")).toEqual([guide]);
   });

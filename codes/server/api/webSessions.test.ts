@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FetchedItem } from "../../shared/schemas";
 import type { FakePage } from "../web/webFetcher";
 import { crawlToEnd, createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
 
@@ -30,9 +31,9 @@ afterEach(async () => {
   await app.cleanup();
 });
 
-// What the form sends at Start for a crawl's items: each by its id, with the name and address it showed.
+// What the form sends at Start for a crawl's items: each by its id, with the name it showed.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- items are checked field by field
-const ticked = (items: any[]) => items.map(({ id, name, address }) => ({ id, name, address }));
+const ticked = (items: any[]) => items.map(({ id, name }) => ({ id, name }));
 
 const sessionFolder = (sessionId: string) => join(app.folders.sessionsFolder, sessionId);
 
@@ -147,22 +148,33 @@ describe("a Session from a Web link", () => {
     expect(session.briefing).toBeDefined();
   });
 
+  it("takes each Document's address from the fetched-pages store, never from the request", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const [home] = crawl.items;
+
+    const response = await postSession(app, {
+      name: "Water cycle",
+      files: [],
+      fetchedItems: [{ id: home.id, name: home.name, address: "javascript:alert(1)" } as FetchedItem],
+    });
+
+    expect(response.status).toBe(201);
+    const { session } = await readView(app, "Water cycle");
+    expect(session.files[0].address).toBe(link);
+  });
+
   it.each([
     [
       "an item the fetched-pages store doesn't hold",
-      { id: "0".repeat(64), name: "Gone.html", address: link },
+      { id: "0".repeat(64), name: "Gone.html" },
       "Gone.html isn't among the fetched pages any more. Find the pages again.",
     ],
     [
       "an id that isn't a content hash",
-      { id: "../../settings", name: "Odd.html", address: link },
+      { id: "../../settings", name: "Odd.html" },
       "Odd.html isn't among the fetched pages any more. Find the pages again.",
     ],
-    [
-      "an address that isn't http or https",
-      { id: "0".repeat(64), name: "Evil.html", address: "javascript:alert(1)" },
-      "Invalid request.",
-    ],
+    ["an item with no name", { id: "0".repeat(64), name: "" }, "Invalid request."],
   ])("refuses %s, writing nothing", async (_, refused, error) => {
     const crawl = await crawlToEnd(app, link);
 
@@ -277,7 +289,7 @@ describe("a Session from a Web link", () => {
     const response = await postSession(app, {
       name: "Water cycle",
       files: [],
-      fetchedItems: [{ id: "0".repeat(64), name: "Gone.html", address: link }],
+      fetchedItems: [{ id: "0".repeat(64), name: "Gone.html" }],
     });
 
     expect(await response.json()).toEqual({ error: "Gone.html 已不在抓取过的网页里了。请重新查找网页。" });

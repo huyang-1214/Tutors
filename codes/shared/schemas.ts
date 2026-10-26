@@ -659,8 +659,8 @@ export const newSessionFieldsSchema = z.object({
 });
 
 // A found item the form sends at Start to become a Document: its id (content hash) in the fetched-pages store, and
-// the name and address the form showed for it.
-export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1), address: webAddressSchema });
+// the name the form showed for it. Its address is the store's, never the request's.
+export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1) });
 export type FetchedItem = z.infer<typeof fetchedItemSchema>;
 
 // What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by

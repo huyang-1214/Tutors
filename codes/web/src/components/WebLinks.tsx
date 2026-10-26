@@ -211,7 +211,7 @@ export function listedLinks(links: WebLink[], fileHashes: readonly string[]): Li
 export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: string[] } {
   return {
     fetchedItems: listed.flatMap(({ items }) =>
-      items.flatMap(({ id, name, address, ticked }) => (ticked && id !== null ? [{ id, name, address }] : [])),
+      items.flatMap(({ id, name, ticked }) => (ticked && id !== null ? [{ id, name }] : [])),
     ),
     webLinks: listed.map(({ link }) => link.url),
   };

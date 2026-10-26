@@ -116,7 +116,7 @@ export type NewSessionForm = {
   // A Copy: the original Session, and the names of its Documents the copy keeps.
   copiedFrom?: string;
   keptFileNames?: string[];
-  // Items a crawl found, by their id, with the name and address the form showed; and the Web links given.
+  // Items a crawl found, by their id, with the name the form showed; and the Web links given.
   fetchedItems?: FetchedItem[];
   webLinks?: string[];
   // The Mode the form is on: it writes the Briefing. Grill by default.

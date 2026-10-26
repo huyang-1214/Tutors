@@ -95,7 +95,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 - **HTML conversion** (existing converter): main-text extraction, title heading, image alt text, declared encoding; needs a real HTML parser as a direct dependency; the converter version is bumped so cached HTML text is rebuilt.
 - **Fetched-pages store** (new, in the cache folder): keeps fetched originals by content hash with address and title; answers "already fetched" for a hash.
 - **Crawl API**: start a crawl (`{ url, maxPages }`), follow its progress (events), cancel it; the result lists each found item: id (content hash), name, address, type, words, readable, problem, already fetched.
-- **Session creation**: the create request also takes fetched items by id (with the name and address shown) beside dropped files and kept files; the Session records its Web links; each web Document gets its address; Ingest treats fetched items like files (same batch rules, same cache).
+- **Session creation**: the create request also takes fetched items by id (with the name shown) beside dropped files and kept files; the Session records its Web links; each web Document gets its address from the fetched-pages store, never from the request; Ingest treats fetched items like files (same batch rules, same cache).
 - **Copy prefill** also returns the Web links; kept web Documents keep their addresses.
 - **Source viewer**: "🌐 open the original page" (new tab, no referrer) for a Document with an address.
 - **Saved Lesson pages**: citations of web Documents show the address beside the offline-text link.
