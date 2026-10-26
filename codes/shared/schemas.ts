@@ -162,36 +162,58 @@ export const grillFormatsSchema = z
 // written with its options (`choices`, in the order the app shuffled them into, so `correctIndexes` and `picked` count
 // in that order), an explanation and its quote; its Answer is the options `picked`, and once it is closed the
 // explanation is its feedback.
-export const questionSchema = z
-  .object({
-    // `r<round>q<n>`
-    id: z.string().regex(/^r\d+q\d+$/),
-    text: z.string().min(1),
-    ideaIds: z.array(z.string()).min(1),
-    level: levelSchema,
-    format: questionFormatSchema.optional(),
-    choices: z.array(z.string().min(1)).min(3).max(5).optional(),
-    correctIndexes: z.array(z.number().int().nonnegative()).min(1).optional(),
-    explanation: z.string().min(1).optional(),
-    answer: z.string().optional(),
-    picked: z.array(z.number().int().nonnegative()).min(1).optional(),
-    hints: z.array(z.string()).default([]),
-    gaveUp: z.boolean().default(false),
-    verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
-    feedback: z.string().optional(),
-    simplerFeedback: z.string().optional(),
-    quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
-  })
-  .refine(({ format = "open", choices, correctIndexes, explanation, picked, quote }) => {
-    if (format === "open") {
-      return [choices, correctIndexes, explanation, picked].every((part) => part === undefined);
-    }
-    if (choices === undefined || correctIndexes === undefined || explanation === undefined || quote === undefined) {
-      return false;
-    }
-    return [...correctIndexes, ...(picked ?? [])].every((index) => index < choices.length);
-  }, "An Open answer has no options; a choice Question has its options, the right ones, an explanation and a quote.");
+const questionFieldsSchema = z.object({
+  // `r<round>q<n>`
+  id: z.string().regex(/^r\d+q\d+$/),
+  text: z.string().min(1),
+  ideaIds: z.array(z.string()).min(1),
+  level: levelSchema,
+  format: questionFormatSchema.optional(),
+  choices: z.array(z.string().min(1)).min(3).max(5).optional(),
+  correctIndexes: z.array(z.number().int().nonnegative()).min(1).optional(),
+  explanation: z.string().min(1).optional(),
+  answer: z.string().optional(),
+  picked: z.array(z.number().int().nonnegative()).min(1).optional(),
+  hints: z.array(z.string()).default([]),
+  gaveUp: z.boolean().default(false),
+  verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
+  feedback: z.string().optional(),
+  simplerFeedback: z.string().optional(),
+  quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
+});
+
+// Whether a Question has the parts its format needs, every index naming one of its options. `answerHidden` also
+// takes an open choice Question without its right options, explanation and quote, as a Session view sends it.
+function hasFormatParts(question: z.infer<typeof questionFieldsSchema>, answerHidden: boolean): boolean {
+  const { format = "open", choices, correctIndexes, explanation, picked, quote } = question;
+  if (format === "open") {
+    return [choices, correctIndexes, explanation, picked].every((part) => part === undefined);
+  }
+  if (choices === undefined) return false;
+  const hidden =
+    answerHidden &&
+    question.verdicts === undefined &&
+    !question.gaveUp &&
+    [correctIndexes, explanation, quote].every((part) => part === undefined);
+  if (!hidden && (correctIndexes === undefined || explanation === undefined || quote === undefined)) return false;
+  return [...(correctIndexes ?? []), ...(picked ?? [])].every((index) => index < choices.length);
+}
+
+const formatPartsMessage =
+  "An Open answer has no options; a choice Question has its options, the right ones, an explanation and a quote.";
+
+export const questionSchema = questionFieldsSchema.refine(
+  (question) => hasFormatParts(question, false),
+  formatPartsMessage,
+);
 export type Question = z.infer<typeof questionSchema>;
+
+// A Question as a Session view sends it: an open choice Question comes without its right options, explanation and
+// quote, so its answer can't be read before it is answered (`grillAsShown`).
+const shownQuestionSchema = questionFieldsSchema.refine(
+  (question) => hasFormatParts(question, true),
+  formatPartsMessage,
+);
 
 export const roundKindSchema = z.enum(["normal", "final"]);
 
@@ -263,6 +285,11 @@ export const grillProgressSchema = z.object({
   summary: grillSummarySchema.optional(),
 });
 export type GrillProgress = z.infer<typeof grillProgressSchema>;
+
+// Grill progress as a Session view sends it, its Questions as shown.
+const shownGrillProgressSchema = grillProgressSchema.extend({
+  rounds: z.array(roundSchema.extend({ questions: z.array(shownQuestionSchema).min(1).max(5) })).default([]),
+});
 
 export const learnStageSchema = z.enum(["briefing", "active", "finished"]);
 export type LearnStage = z.infer<typeof learnStageSchema>;
@@ -569,12 +596,12 @@ export const translationOfferSchema = z.object({
 export type TranslationOffer = z.infer<typeof translationOfferSchema>;
 
 // What a Session page renders: the Session and each Mode's progress (null before that Mode starts) as shown in the
-// current Language (each piece's version in it, else its original, with no `writtenIn` or `translations`), the
-// offer to translate the rest, and the command Claude is working on or the last one that failed (its Retry re-sends
+// current Language (each piece's version in it, else its original, with no `writtenIn` or `translations`; an open
+// choice Question without its answer), the offer to translate the rest, and the command Claude is working on or the last one that failed (its Retry re-sends
 // that command).
 export const sessionViewSchema = z.object({
   session: sessionSchema,
-  grill: grillProgressSchema.nullable(),
+  grill: shownGrillProgressSchema.nullable(),
   learn: learnProgressSchema.nullable(),
   translation: translationOfferSchema.nullable(),
   // `progress`, for work done in counted steps (translateSession): the steps done before the current one, of all.

@@ -3,7 +3,9 @@ import type { GrillProgress, IdeaStatus, Level, Question, Verdict } from "./sche
 
 export const maxHints = 3;
 
-// A Single or Multiple choice Question, with the parts `questionSchema` holds every one of them to.
+// A Single or Multiple choice Question as stored, with the parts `questionSchema` holds every one of them to. A
+// Session view's open one has no `correctIndexes`, `explanation` or `quote` (`grillAsShown`), so the web reads those
+// parts as optional.
 export type ChoiceQuestion = Question & {
   format: "single" | "multiple";
   choices: string[];
@@ -14,6 +16,22 @@ export type ChoiceQuestion = Question & {
 
 export function isChoiceQuestion(question: Question): question is ChoiceQuestion {
   return question.format === "single" || question.format === "multiple";
+}
+
+// Grill progress as a Session view sends it: an open choice Question without its right options, explanation and
+// quote, so its answer can't be read in the browser before it is answered or given up.
+export function grillAsShown(grill: GrillProgress): GrillProgress {
+  return {
+    ...grill,
+    rounds: grill.rounds.map((round) => ({
+      ...round,
+      questions: round.questions.map((question) => {
+        if (!isChoiceQuestion(question) || isQuestionClosed(question)) return question;
+        const { correctIndexes: _correctIndexes, explanation: _explanation, quote: _quote, ...shown } = question;
+        return shown;
+      }),
+    })),
+  };
 }
 
 // A Question is closed once it has Verdicts or a Give up.

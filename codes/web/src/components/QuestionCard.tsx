@@ -8,8 +8,8 @@ import { Feedback } from "./Feedback";
 import { LevelTag } from "./levels";
 import { MathText } from "./MathText";
 
-// One Question of a Round: open with the answer box, running while Claude grades it or explains it after an
-// "I don't know", closed with its feedback.
+// One Question of a Round: open with the answer box, or a choice Question's options, running while Claude grades it
+// or explains it after an "I don't know", closed with its feedback. A choice Answer is checked at once, never running.
 export function QuestionCard({
   question,
   number,
@@ -25,6 +25,9 @@ export function QuestionCard({
 }): ReactElement {
   const { grill: grillText, labels } = useStrings();
   const [answer, setAnswer] = useState("");
+  const [picked, setPicked] = useState<number[]>([]);
+  // Only a choice Question has options.
+  const { choices } = question;
   const ideas = question.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId);
   const hintsLeft = maxHints - question.hints.length;
   const closed = isQuestionClosed(question);
@@ -56,7 +59,18 @@ export function QuestionCard({
       ))}
       {closed ? (
         <>
-          <AnswerEcho answer={question.answer} session={session} />
+          {/* A choice Answer shows as the options picked. */}
+          {question.picked === undefined && <AnswerEcho answer={question.answer} session={session} />}
+          {choices !== undefined && (
+            <ChoiceOptions
+              question={question}
+              choices={choices}
+              picked={question.picked ?? []}
+              locked
+              session={session}
+              onPick={() => undefined}
+            />
+          )}
           <Feedback question={question} session={session} busy={busy} send={send} />
           <LearnThis question={question} session={session} />
         </>
@@ -67,14 +81,25 @@ export function QuestionCard({
         </>
       ) : (
         <>
-          <textarea
-            className="text-input"
-            rows={4}
-            placeholder={grillText.answerPlaceholder}
-            aria-label={grillText.answerLabel(number)}
-            value={answer}
-            onChange={(event) => setAnswer(event.target.value)}
-          />
+          {choices === undefined ? (
+            <textarea
+              className="text-input"
+              rows={4}
+              placeholder={grillText.answerPlaceholder}
+              aria-label={grillText.answerLabel(number)}
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+            />
+          ) : (
+            <ChoiceOptions
+              question={question}
+              choices={choices}
+              picked={picked}
+              locked={busy !== null}
+              session={session}
+              onPick={setPicked}
+            />
+          )}
           <div className="question-actions">
             <button
               type="button"
@@ -94,8 +119,14 @@ export function QuestionCard({
             <button
               type="button"
               className="primary-button"
-              disabled={busy !== null || answer.trim() === ""}
-              onClick={() => send({ type: "answer", questionId: question.id, answer })}
+              disabled={busy !== null || (choices === undefined ? answer.trim() === "" : picked.length === 0)}
+              onClick={() =>
+                send(
+                  choices === undefined
+                    ? { type: "answer", questionId: question.id, answer }
+                    : { type: "answer", questionId: question.id, picked: [...picked].sort((a, b) => a - b) },
+                )
+              }
             >
               {grillText.submitButton}
             </button>
@@ -104,6 +135,75 @@ export function QuestionCard({
         </>
       )}
     </article>
+  );
+}
+
+// A choice Question's options in a group named by its format: radios for Single choice, checkboxes for Multiple
+// choice. Once closed they are locked, each pick marked ✓ or ✗ and the right options tagged, coloured as Learn's Quiz
+// marks its choices. An open one's right options aren't in the view, so nothing is marked before then.
+function ChoiceOptions({
+  question,
+  choices,
+  picked,
+  locked,
+  session,
+  onPick,
+}: {
+  question: Question;
+  choices: string[];
+  picked: number[];
+  locked: boolean;
+  session: Session;
+  onPick: (picked: number[]) => void;
+}): ReactElement {
+  const { grill: grillText, labels } = useStrings();
+  const multiple = question.format === "multiple";
+  const right = question.correctIndexes ?? [];
+  const pick = (index: number, on: boolean) =>
+    onPick(multiple ? (on ? [...picked, index] : picked.filter((each) => each !== index)) : [index]);
+  return (
+    <fieldset className="question-choices">
+      <legend>
+        {labels.questionFormatNames[multiple ? "multiple" : "single"]}
+        {multiple && grillText.pickAllThatApply}
+      </legend>
+      <ul className="quiz-choices">
+        {choices.map((choice, index) => {
+          const isPicked = picked.includes(index);
+          const isRight = right.includes(index);
+          const marked = right.length > 0 && isPicked;
+          const marking = isRight ? " correct" : marked ? " wrong" : "";
+          return (
+            <li key={index} className={`quiz-choice${marking}`}>
+              <label>
+                <input
+                  type={multiple ? "checkbox" : "radio"}
+                  name={`${question.id}-options`}
+                  checked={isPicked}
+                  disabled={locked}
+                  onChange={(event) => pick(index, event.target.checked)}
+                />{" "}
+                <MathText text={choice} glossary={session.glossary} />
+              </label>
+              {marked && (
+                <>
+                  {" "}
+                  <span role="img" aria-label={isRight ? grillText.rightPick : grillText.wrongPick}>
+                    {isRight ? "✓" : "✗"}
+                  </span>
+                </>
+              )}
+              {isRight && (
+                <>
+                  {" "}
+                  <span className="tag">{grillText.rightOption}</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
   );
 }
 

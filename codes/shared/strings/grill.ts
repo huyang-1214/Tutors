@@ -28,6 +28,12 @@ const en = {
   noHintsTitle: "No hints left: answer, or say you don't know",
   giveUpButton: "I don't know",
   submitButton: "Submit",
+  // A Multiple choice Question's note after its format's name, which names its options' group.
+  pickAllThatApply: " · Pick all that apply",
+  // A choice Question once closed: each pick marked ✓ or ✗ (these name the marks), and the right options tagged.
+  rightPick: "Right pick",
+  wrongPick: "Wrong pick",
+  rightOption: "Right answer",
   // A Give up, where the Answer would be.
   gaveUpAnswer: "— I don't know —",
   // Under a missed Question; named after the idea when the Question tests several.
@@ -81,6 +87,10 @@ const zh: GrillStrings = {
   noHintsTitle: "提示已用完：请作答，或者说你不知道",
   giveUpButton: "我不知道",
   submitButton: "提交",
+  pickAllThatApply: " · 选出所有正确项",
+  rightPick: "选对了",
+  wrongPick: "选错了",
+  rightOption: "正确答案",
   gaveUpAnswer: "—— 我不知道 ——",
   learnThis: "📘 学习这个概念",
   learnThisIdea: "📘 学习这个概念：",
