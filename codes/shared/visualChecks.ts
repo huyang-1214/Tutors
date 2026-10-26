@@ -1,17 +1,28 @@
-// The Visual checks (ADR 0007), pure: what zod can't state of a Visual (each table row as long as the columns, each
-// series as long as the x values), its word limits, and the numbers rule: every number must be in the text of a
-// Document the Visual cites, unless it says how its numbers were worked out (`workedOutFrom`) or none of the Documents
-// it cites has text (a scanned PDF). A Lesson reply breaking them gets one fix request; the Visuals still breaking them
-// are then dropped and the Lesson kept.
-import type { Visual } from "./schemas";
+// The Visual checks (ADR 0007), pure: the Visual schema (a Lesson reply takes any value as a Visual, so a broken one
+// fails only itself), what zod can't state of a Visual (each table row as long as the columns, each series as long as
+// the x values), its word limits, and the numbers rule: every number must be in the text of a Document the Visual
+// cites, unless it says how its numbers were worked out (`workedOutFrom`) or none of the Documents it cites has text (a
+// scanned PDF). A Lesson reply breaking them gets one fix request; the Visuals still breaking them are then dropped and
+// the Lesson kept.
+import type { z } from "zod";
+import { visualSchema, type Visual } from "./schemas";
 import { countWords } from "./words";
 
 // Each Document's extracted text, by its name as the Session lists it (a location's `file`).
 export type DocumentTexts = ReadonlyMap<string, string>;
 
-// A Lesson reply, or a Lesson's content: the sections and the Example that may each hold a Visual after their text.
-type HoldsVisual = { text: string; visual?: Visual };
-export type VisualHolder = { sections: readonly HoldsVisual[]; example: HoldsVisual };
+// A Lesson section or the Example, which may hold a Visual after its text: as a reply has it, not yet held to the
+// Visual schema, or as a Lesson keeps it.
+type PartWithVisual = { text: string; visual?: unknown };
+// A Lesson reply, or a Lesson's content: its sections and its Example.
+export type LessonWithVisuals = { sections: readonly PartWithVisual[]; example: PartWithVisual };
+
+// The Lesson with each Visual it keeps held to the Visual schema.
+type Checked<P extends PartWithVisual> = Omit<P, "visual"> & { visual?: Visual };
+export type WithCheckedVisuals<L extends LessonWithVisuals> = Omit<L, "sections" | "example"> & {
+  sections: Checked<L["sections"][number]>[];
+  example: Checked<L["example"]>;
+};
 
 // The most words in each label (`countWords`: a Han character is a word).
 export const visualWordLimits = {
@@ -35,13 +46,14 @@ const numericCell = new RegExp(`^[+\\-−±]?\\s?[£$€¥]?\\s?(?:${number})\\s
 const sentenceEndBeforeMore = /[.!?]["'”’)\]]*\s+\S|[。！？]["'”’)」』）]*\s*\S|\n\s*\S/u;
 
 // The first problem with the Visual, or null when it is fine.
-export function visualProblem(visual: Visual, documentTexts: DocumentTexts): string | null {
-  return summaryProblem(visual.summary) ?? kindProblem(visual) ?? numbersProblem(visual, documentTexts);
+export function visualProblem(visual: unknown, documentTexts: DocumentTexts): string | null {
+  const checked = checkedVisual(visual, documentTexts);
+  return "problem" in checked ? checked.problem : null;
 }
 
 // Every Visual's problem in a Lesson reply, each saying where it is, or null when all are fine: the soft check that
 // earns one retry, which names every Visual that would otherwise be dropped.
-export function lessonVisualsProblem(reply: VisualHolder, documentTexts: DocumentTexts): string | null {
+export function lessonVisualsProblem(reply: LessonWithVisuals, documentTexts: DocumentTexts): string | null {
   const parts = [
     ...reply.sections.map((section, index) => [`section ${index + 1}'s visual`, section] as const),
     ["the example's visual", reply.example] as const,
@@ -54,13 +66,32 @@ export function lessonVisualsProblem(reply: VisualHolder, documentTexts: Documen
 }
 
 // The reply with every Visual that breaks a rule dropped, and the rest as it was: after the one retry.
-export function withoutBadVisuals<R extends VisualHolder>(reply: R, documentTexts: DocumentTexts): R {
-  const kept = <P extends HoldsVisual>(part: P): P => {
-    if (part.visual === undefined || visualProblem(part.visual, documentTexts) === null) return part;
-    const { visual: _dropped, ...rest } = part;
-    return rest as P;
+export function withoutBadVisuals<L extends LessonWithVisuals>(
+  reply: L,
+  documentTexts: DocumentTexts,
+): WithCheckedVisuals<L> {
+  const kept = <P extends PartWithVisual>({ visual, ...rest }: P): Checked<P> => {
+    if (visual === undefined) return rest;
+    const checked = checkedVisual(visual, documentTexts);
+    return "problem" in checked ? rest : { ...rest, visual: checked.visual };
   };
   return { ...reply, sections: reply.sections.map(kept), example: kept(reply.example) };
+}
+
+// The Visual as the Visual schema reads it, or its first problem: with the schema, then the summary, the shape and
+// labels, and the numbers.
+function checkedVisual(visual: unknown, documentTexts: DocumentTexts): { visual: Visual } | { problem: string } {
+  const parsed = visualSchema.safeParse(visual);
+  if (!parsed.success) return { problem: schemaProblem(parsed.error) };
+  const problem =
+    summaryProblem(parsed.data.summary) ?? kindProblem(parsed.data) ?? numbersProblem(parsed.data, documentTexts);
+  return problem === null ? { visual: parsed.data } : { problem };
+}
+
+// What breaks the schema, where in the Visual, as the step caller words a reply's (`rows: Too big: …`).
+function schemaProblem(error: z.ZodError): string {
+  const issues = error.issues.map(({ path, message }) => `${path.length === 0 ? "it" : path.join(".")}: ${message}`);
+  return `${issues.join("; ")}.`;
 }
 
 // Each number in the text, as its digits: without thousands separators, sign or trailing decimal zeros, so £1,500.00

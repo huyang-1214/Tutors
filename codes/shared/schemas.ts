@@ -292,6 +292,11 @@ export const visualSchema = z.discriminatedUnion("kind", [
 export type Visual = z.infer<typeof visualSchema>;
 export type VisualKind = Visual["kind"];
 
+// A Visual as a Lesson reply carries it: any value, so one breaking `visualSchema` (21 rows, a wrong kind) fails only
+// itself, never the whole reply. The Visual checks hold it to `visualSchema`, name it in the one retry, then drop it.
+// Claude is still sent `visualSchema`'s shape (`toClaudeJsonSchema`).
+export const visualReplySchema = z.unknown();
+
 // What a Lesson teaches, as Claude wrote it. Its text uses the safe renderer's block markup. A section and the Example
 // may each hold one Visual, shown after its text.
 export const lessonContentSchema = z.object({

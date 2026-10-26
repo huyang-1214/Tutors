@@ -10,7 +10,7 @@ import {
   roundTextSchema,
   sideQuestionTextSchema,
   sourceLocationSchema,
-  visualSchema,
+  visualReplySchema,
 } from "../../shared/schemas";
 
 // A glossary term as Claude writes it: what it was written in, its Translations and whether the learner edited it are
@@ -79,7 +79,8 @@ export const sideQuestionReplySchema = z.object({
 export const simplifyReplySchema = z.object({ simpler: z.string().min(1) });
 
 // A Lesson on one Key idea (guide §3.6): its content and Quiz side by side, the choices in Claude's order. A section
-// and the Example may each carry a Visual, held to the Visual checks after zod's.
+// and the Example may each carry a Visual, which only the Visual checks hold to its schema, so a broken one is dropped
+// rather than failing the Lesson.
 export const lessonReplySchema = z.object({
   title: z.string().min(1),
   whyItMatters: z.string().min(1),
@@ -89,7 +90,7 @@ export const lessonReplySchema = z.object({
         heading: z.string().min(1),
         text: z.string().min(1),
         sources: z.array(sourceLocationSchema).min(1),
-        visual: visualSchema.optional(),
+        visual: visualReplySchema.optional(),
       }),
     )
     .min(1)
@@ -97,7 +98,7 @@ export const lessonReplySchema = z.object({
   example: z.object({
     text: z.string().min(1),
     source: sourceLocationSchema.optional(),
-    visual: visualSchema.optional(),
+    visual: visualReplySchema.optional(),
   }),
   recap: z.array(z.string().min(1)).min(2).max(5),
   buildsOnIdeaIds: z.array(z.string()),
@@ -145,6 +146,7 @@ const markedSection = { addedFromQuestion: z.boolean().optional() };
 export const lessonRewriteReplySchema = lessonReplySchema.extend({
   sections: z.array(lessonReplySchema.shape.sections.element.extend(markedSection)).min(1).max(6),
 });
+export type LessonRewriteReply = z.infer<typeof lessonRewriteReplySchema>;
 export const reviewLessonRewriteReplySchema = reviewLessonReplySchema.extend({
   sections: z.array(reviewLessonReplySchema.shape.sections.element.extend(markedSection)).min(1).max(8),
 });

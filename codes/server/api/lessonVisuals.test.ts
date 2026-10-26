@@ -196,6 +196,22 @@ describe("a Lesson's Visuals", () => {
     expect(lesson.content.sections[0].visual).toEqual(table);
   });
 
+  it("drop a Visual breaking its schema after one fix request, and keep the Lesson", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    const long = { ...table, rows: Array.from({ length: 21 }, () => ["Simple", "£1,500"]) };
+    harness.setReply("lesson", () => withSectionVisual(long, 1));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toMatch(/Your previous reply was rejected: section 2's visual: rows: .*20/);
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.title).toBe("Interest that grows");
+    expect(lesson.content.sections).toEqual(lessonReply.sections);
+  });
+
   it("are held to the checks in a Review lesson too", async () => {
     harness = await createTestApp();
     await learning(harness, 2);

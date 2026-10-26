@@ -69,6 +69,14 @@ describe("the shape check", () => {
     expect(visualProblem(long, documents)).toBe("row 2 has 4 cells; the table has 3 columns.");
   });
 
+  it("rejects a Visual breaking its schema, saying where", () => {
+    expect(visualProblem({ ...diagram, steps: [{ label: "Rain" }] }, documents)).toBe(
+      "steps: Too small: expected array to have >=2 items.",
+    );
+    expect(visualProblem({ ...table, kind: "map" }, documents)).toMatch(/^kind: /);
+    expect(visualProblem("a table", documents)).toMatch(/^it: /);
+  });
+
   it("rejects a series with more or fewer values than there are x values", () => {
     const uneven = { ...chart, series: [chart.series[0]!, { name: "Compound", values: [1000, 1628.89] }] };
     expect(visualProblem(uneven, documents)).toBe('series "Compound" has 2 values; there are 3 x values.');
@@ -234,6 +242,7 @@ describe("a Lesson reply's Visuals", () => {
         text: "It goes round.",
         visual: { ...diagram, steps: [{ label: words(7) }, { label: "Rain" }] },
       },
+      { heading: "Too long", text: "Rows and rows.", visual: { ...table, rows: Array(21).fill(table.rows[1]) } },
     ],
     example: { text: "£1,000 at 5%.", visual: { ...chart, series: [{ name: "Simple", values: [1, 2, 3] }] } },
   };
@@ -241,6 +250,7 @@ describe("a Lesson reply's Visuals", () => {
   it("names every Visual's problem, saying which Visual has it", () => {
     expect(lessonVisualsProblem(reply, documents)).toBe(
       "section 3's visual: step 1's label has 7 words: keep it to 6. " +
+        "section 4's visual: rows: Too big: expected array to have <=20 items. " +
         "the example's visual: 1 isn't in the documents it cites (interest.pdf): use their numbers, or say how they were worked out in workedOutFrom.",
     );
     expect(lessonVisualsProblem({ ...reply, sections: reply.sections.slice(0, 2) }, documents)).toMatch(
@@ -257,6 +267,7 @@ describe("a Lesson reply's Visuals", () => {
         { heading: "What it is", text: "Interest on interest.", visual: table },
         { heading: "How it grows", text: "Faster every year." },
         { heading: "The cycle", text: "It goes round." },
+        { heading: "Too long", text: "Rows and rows." },
       ],
       example: { text: "£1,000 at 5%." },
     });

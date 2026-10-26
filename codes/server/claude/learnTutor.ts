@@ -39,6 +39,7 @@ import {
   reviewLessonRewriteReplySchema,
   sideQuestionReplySchema,
   type LessonReply,
+  type LessonRewriteReply,
   type ReviewLessonReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
@@ -114,7 +115,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
   });
   // Every Lesson step: the Visual checks join its soft check, and each Visual still breaking them after the one retry
   // is dropped from what it wrote.
-  const lessonStep = async <S extends "lesson" | "reviewLesson", R extends WrittenLesson>(
+  const lessonStep = async <S extends "lesson" | "reviewLesson", R extends LessonReply>(
     documentTexts: DocumentTexts,
     call: StepCall<S, R>,
   ): Promise<LessonWritten> => {
@@ -220,7 +221,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       const common = {
         prompt,
         ...stepBase(call),
-        softCheckReply: (written: WrittenLesson) => everyProblem(unmarkedProblem(written), choiceWordsProblem(written)),
+        softCheckReply: (written: LessonRewriteReply) =>
+          everyProblem(unmarkedProblem(written), choiceWordsProblem(written)),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
       return lesson.kind === "idea"
@@ -280,13 +282,10 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
   };
 }
 
-// Any Lesson step's reply: a Lesson's content with its Quiz and new terms.
-type WrittenLesson = LessonContent & Pick<LessonReply, "quiz" | "newGlossaryTerms">;
-
 // What every Lesson step gives back: the reply's content, with each Visual still breaking a rule after the one retry
 // dropped (the soft check accepts the reply then), and its Quiz and new terms.
 function lessonWritten(
-  reply: WrittenLesson,
+  reply: LessonReply,
   writtenIn: Language,
   sdkSessionId: string,
   documentTexts: DocumentTexts,

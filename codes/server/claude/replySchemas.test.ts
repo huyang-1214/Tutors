@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Visual } from "../../shared/schemas";
+import { visualSchema, type Visual } from "../../shared/schemas";
 import { toClaudeJsonSchema } from "../../shared/toClaudeJsonSchema";
 import * as replySchemas from "./replySchemas";
 
@@ -55,6 +55,25 @@ describe("the Lesson replies", () => {
     expect(replySchemas.reviewLessonReplySchema.parse(review)).toEqual(review);
     expect(replySchemas.lessonRewriteReplySchema.parse(marked(lesson))).toEqual(marked(lesson));
     expect(replySchemas.reviewLessonRewriteReplySchema.parse(marked(review))).toEqual(marked(review));
+  });
+
+  it("take a Visual breaking its schema, which only the Visual checks reject", () => {
+    const long = { ...visual, rows: Array.from({ length: 21 }, () => visual.rows[0]) };
+    const reply = { ...lesson, sections: [{ ...lesson.sections[0], visual: long }] };
+    expect(replySchemas.lessonReplySchema.parse(reply)).toEqual(reply);
+  });
+
+  it("are sent to Claude with the full Visual shape", () => {
+    const sent = toClaudeJsonSchema(replySchemas.lessonReplySchema) as {
+      properties: {
+        sections: { items: { properties: { visual: unknown } } };
+        example: { properties: { visual: unknown } };
+      };
+    };
+    const visualSent = sent.properties.sections.items.properties.visual;
+    expect(visualSent).toEqual(toClaudeJsonSchema(visualSchema));
+    expect(sent.properties.example.properties.visual).toEqual(visualSent);
+    expect(JSON.stringify(visualSent)).toContain('"rows":{"minItems":1,"maxItems":20');
   });
 
   it("take a Lesson with no Visual", () => {
