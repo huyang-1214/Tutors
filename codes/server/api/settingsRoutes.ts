@@ -11,7 +11,7 @@ export function createSettingsRoutes(settings: SettingsStore): Hono {
 
   api.put("/api/settings", async (c) => {
     const { language } = settingsSchema.parse(await c.req.json().catch(() => null));
-    await settings.save({ language });
+    settings.setLanguage(language);
     return c.json({ language: settings.language() } satisfies Settings);
   });
 

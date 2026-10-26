@@ -41,7 +41,7 @@ describe("the Language Setting", () => {
     expect(await response.json()).toEqual({ language: "en" });
   });
 
-  it("saves a change and answers with it", async () => {
+  it("changes and answers with the change, without writing the settings file", async () => {
     harness = await createTestApp();
 
     const response = await putSettings(harness, { language: "zh" });
@@ -49,16 +49,16 @@ describe("the Language Setting", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ language: "zh" });
     expect(await readSettings(harness)).toEqual({ language: "zh" });
-    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ language: "zh" });
+    expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
 
-  it("is remembered when the app is closed and reopened", async () => {
+  it("is English again when the app is closed and reopened", async () => {
     harness = await createTestApp();
     await putSettings(harness, { language: "zh" });
 
     harness.restart();
 
-    expect(await readSettings(harness)).toEqual({ language: "zh" });
+    expect(await readSettings(harness)).toEqual({ language: "en" });
   });
 
   it.each([
@@ -76,19 +76,22 @@ describe("the Language Setting", () => {
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
 
-  it("is English when the saved Language isn't one, keeping the other settings when it next saves", async () => {
+  it.each([
+    ["Chinese", "zh"],
+    ["a Language it doesn't know", "fr"],
+  ])("is English at launch when the settings file holds %s, and leaves the file as it is", async (_, saved) => {
     harness = await createTestApp();
-    writeFileSync(harness.folders.settingsFile, JSON.stringify({ language: "fr", theme: "dark" }));
+    writeFileSync(harness.folders.settingsFile, JSON.stringify({ language: saved, theme: "dark" }));
     harness.restart();
 
     expect(await readSettings(harness)).toEqual({ language: "en" });
     await putSettings(harness, { language: "zh" });
-    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ language: "zh", theme: "dark" });
+    expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ language: saved, theme: "dark" });
   });
 });
 
-describe("the Language and the Sessions folders, saved in one file", () => {
-  it("keeps the Language when the Sessions folders change", async () => {
+describe("the Language and the Sessions folders", () => {
+  it("keeps the Language when the Sessions folders change, saving only the folders", async () => {
     harness = await createTestApp();
     await putSettings(harness, { language: "zh" });
     const study = join(dirname(harness.folders.sessionsFolder), "Study");
@@ -97,12 +100,11 @@ describe("the Language and the Sessions folders, saved in one file", () => {
 
     expect(await readSettings(harness)).toEqual({ language: "zh" });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
-      language: "zh",
       sessionsFolders: [harness.folders.sessionsFolder, study],
       currentSessionsFolder: study,
     });
     harness.restart();
-    expect(await readSettings(harness)).toEqual({ language: "zh" });
+    expect(await readSettings(harness)).toEqual({ language: "en" });
   });
 
   it("keeps the Sessions folders and every other key when the Language changes", async () => {
@@ -118,7 +120,6 @@ describe("the Language and the Sessions folders, saved in one file", () => {
       theme: "dark",
       sessionsFolders: [harness.folders.sessionsFolder, study],
       currentSessionsFolder: study,
-      language: "zh",
     });
     harness.restart();
     expect((await (await harness.request("/api/sessions")).json()).sessionsFolders).toEqual({

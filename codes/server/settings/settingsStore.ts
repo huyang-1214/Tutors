@@ -1,20 +1,24 @@
 // The Settings store: the only reader and writer of the settings file. It reads the file once, at startup, holds the
-// settings in memory and writes each change through a temp file, so a crash never leaves half a file.
+// settings in memory and writes each change through a temp file, so a crash never leaves half a file. The Language is
+// never saved: each launch starts in English, and a change lasts until the app is closed.
 import { readFileSync } from "node:fs";
 import { settingsFileSchema, type Language, type SettingsFile } from "../../shared/schemas";
 import { errnoCode, writeJsonAtomically } from "../files";
 
 export type SettingsStore = {
-  // A copy of the settings as they are now.
+  // A copy of the saved settings as they are now.
   read(): SettingsFile;
   // The Language now: read it when it is used, never keep it, as the learner may change it at any time.
   language(): Language;
+  // Changes the Language until the app is closed; nothing is written.
+  setLanguage(language: Language): void;
   // Merges the change into the settings and writes the file whole; the settings change only once it is written.
   save(change: Partial<SettingsFile>): Promise<void>;
 };
 
 export function createSettingsStore(settingsFile: string): SettingsStore {
   let settings = readSettings(settingsFile);
+  let language: Language = "en";
   // Saves one at a time, each merged into the one before, so no save ever writes over another's change.
   let saving = Promise.resolve();
   const save = async (change: Partial<SettingsFile>): Promise<void> => {
@@ -24,7 +28,10 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
   };
   return {
     read: () => structuredClone(settings),
-    language: () => settings.language ?? "en",
+    language: () => language,
+    setLanguage(next) {
+      language = next;
+    },
     save(change) {
       const done = saving.then(() => save(change));
       saving = done.then(

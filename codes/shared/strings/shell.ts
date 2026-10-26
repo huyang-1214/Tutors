@@ -12,7 +12,8 @@ const en = {
   settingsButton: "⚙️ Settings",
   settingsHeading: "Settings",
   languageRow: "Language",
-  languageHelp: "The app and Claude use this language from now on. What's already written keeps its language.",
+  languageHelp:
+    "The app and Claude use this language until you close the app; it starts in English each time. What's already written keeps its language.",
 
   // What a failed request shows when no answer came.
   serverNoAnswer: "The server didn't respond.",
@@ -117,7 +118,7 @@ const zh: ShellStrings = {
   settingsButton: "⚙️ 设置",
   settingsHeading: "设置",
   languageRow: "语言",
-  languageHelp: "从现在起，应用和 Claude 都使用这种语言。已经写好的内容保持原来的语言。",
+  languageHelp: "关闭应用之前，应用和 Claude 都使用这种语言；每次启动时为英语。已经写好的内容保持原来的语言。",
 
   serverNoAnswer: "服务器没有响应。",
   cancel: "取消",

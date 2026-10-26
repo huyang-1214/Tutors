@@ -36,7 +36,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
 
 ```
 <repo>/
-  settings.json              # the Settings (Language) and the Sessions folders list (gitignored)
+  settings.json              # the Sessions folders list (gitignored); the Language isn't saved
   sessions/                  # default Sessions folder (gitignored)
   codes/
     package.json  start.bat  vite.config.ts  vitest.config.ts  vitest.live.config.ts
@@ -123,7 +123,7 @@ web ──HTTP + SSE──▶ crawlRoutes ──▶ Crawls ─▶ Crawler ─▶
 | **ClaudeRunner** (seam) | `run(request) → {output, sdkSessionId}`, `compact(request)` | `sdkRunner` (real) or `scriptedRunner` (tests, `dev:fake`). |
 | **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
 | **SessionService** | `createSessionService(store, handle, language)`: `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands`; handlers get `context = {setBusy, signal, workingFor(modes)}` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. Each view is the records overlaid in `language()` with the offer to translate; `subscribe` brings the Session's saved files into the current Language (`renderFilesInLanguage`). `workingFor` says which Modes' Start over cancels a running command (translateSession, piece by piece). |
-| **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so a Language save and a folder save never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. |
+| **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, setLanguage, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so two folder saves never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. The Language is held in memory only: `"en"` at each launch, `setLanguage` changing it until the app is closed. |
 | **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` | The saved list (through the SettingsStore), folder checks, switching. |
 | **strings** | `stringsFor(language) → {labels, shell, home, briefing, grill, learn, server}`; web: `useStrings()`, `useLanguage()`, `<LanguageProvider>` | Every user-facing string in English and Chinese; the Chinese dictionaries are typed against the English, so a missing one fails the typecheck. Strings with values are functions. |
 | **Translations** (pure; `shared/translations.ts`, `translationPieces.ts`, `translationAdditions.ts`) | translations: `overlayRecords / overlaySession / overlayGrill / overlayLearn(…, language)`, `languageOf`, `hasVersionIn`, `shownIn`, `shownTexts`, `textOf`, `withTranslation`, `isLearnersOwn`, `otherLanguage`; translationPieces: `allPieces`, `missingPieces`, `unitsOf`, `modesOf`, `savedIn`, `pieceName`, `translationOffer`, `translationMinutes`; translationAdditions: `withAdditionIn`, `grillWithAdditionsIn` | Each record's `writtenIn` (else Han detection) and `translations`; the overlay (text from the current Language's version, everything else from the original; no bookkeeping fields); one table of what each kind of Piece is made of, which Modes it belongs to, which record keeps it and its name; the pieces in translation order (Briefing first); the learner's own words never counted; the additions rule (text Claude adds goes on the version in the Language of its call, which becomes the original when it was a Translation; the other version counts as missing). The view, prompts, saved pages and the Summary file are built from the overlay; commands save to the originals. |
@@ -249,9 +249,9 @@ Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document
 
 ### settings.json (repo root)
 ```json
-{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions", "language": "zh" }
+{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions" }
 ```
-Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the SettingsStore only. Saved atomically. Folders default to `[<repo>/sessions]`; a missing or invalid `language` means `"en"`.
+Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the SettingsStore only. Saved atomically. Folders default to `[<repo>/sessions]`. The Language isn't saved here: each launch starts in English (a `language` key an older version wrote is kept and never read).
 - **add:** absolute path only ("Give the folder's full path, e.g. D:\Study\Sessions"); refuse a folder containing `session.json` ("one Session's own folder"); create it; check it's writable; add and open.
 - **select:** must be listed and still exist ("… no longer exists. Remove it from the list, or add it again.").
 - **remove:** forget only; never the last ("The list needs at least one folder."); removing the open one opens the first remaining.
@@ -281,7 +281,7 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `POST /api/sessions-folders` | `{type:"select"\|"add"\|"remove", folder}` | `SessionsFolders { folders, currentFolder, lockedReason? }` |
 | `POST /api/sessions-folders/browse` | | `{ folder: string \| null }` |
 | `GET /api/settings` | | `Settings { language: "en"\|"zh" }` |
-| `PUT /api/settings` | `{ language }` | `Settings` after saving; an invalid value is 400 "Invalid request." |
+| `PUT /api/settings` | `{ language }` | `Settings` after the change (held until the app is closed, not saved); an invalid value is 400 "Invalid request." |
 | `POST /api/crawls` | `{ url, maxPages? }` (1–200, default 50) | `CrawlView` (201), running; a link that isn't an http/https address is 400, worded in the Language |
 | `GET /api/crawls/:id` | | `CrawlView`: `running {found, fetching}` \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[], duplicates}` (`duplicates`: items left out because an earlier one has their content; the limit counts them) \| `refused {refusal}` |
 | `GET /api/crawls/:id/events` | | SSE: the `CrawlView` now, then at each change; the stream ends after the ended view |

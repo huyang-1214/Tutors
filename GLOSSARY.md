@@ -153,7 +153,7 @@ A choice that applies to the whole app rather than to one Session, made on the S
 _Avoid_: Preference, option, config
 
 **Language**:
-The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Changing it affects what is written from then on; what was already written keeps its language until it is translated.
+The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Each launch starts in English; a change lasts until the app is closed. Changing it affects what is written from then on; what was already written keeps its language until it is translated.
 _Avoid_: Locale
 
 **Translation**:

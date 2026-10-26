@@ -597,11 +597,11 @@ export const settingsSchema = z.object({ language: languageSchema });
 export type Settings = z.infer<typeof settingsSchema>;
 
 // settings.json, as the Settings store reads and writes it: other keys are kept as they are, so a newer app's settings
-// survive this one saving.
+// survive this one saving. The Language isn't saved: each launch starts in English (an older app's `language` key is
+// kept as it is and never read).
 export const settingsFileSchema = z.looseObject({
   sessionsFolders: z.array(z.string()).optional(),
   currentSessionsFolder: z.string().optional(),
-  language: languageSchema.optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
 
