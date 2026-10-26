@@ -10,6 +10,8 @@
 | Claude | `@anthropic-ai/claude-agent-sdk` **0.3.307** (pin it: options below were verified on it) |
 | Validation | zod 4 everywhere a value crosses a boundary (disk, API, Claude replies) |
 | Converters | `mammoth` + `turndown` (DOCX, HTML), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
+| PDF text | `unpdf` 1.8.1 (a serverless build of pdf.js, pure JavaScript, no worker or canvas): a PDF's text layer, for the Visual numbers check only |
+| Visuals | hand-written SVG and HTML (`shared/visualRenderer.ts`); no drawing library |
 | Office export | PowerShell script driving Word/PowerPoint through COM |
 | Tests | Vitest 5 (+ jsdom, Testing Library for a few components) |
 | Lint/format | ESLint 10 + typescript-eslint + react-hooks, Prettier (`printWidth: 120`) |
@@ -47,8 +49,11 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       grillLimits.ts         # maxHints=3, running statuses, isQuestionClosed, wasQuestionMissed
       modes.ts               # mode names, command-type map per mode, isBriefingEditable
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
-      lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
-      words.ts               # countWords: a Han character is one word, any other run of non-spaces one; hasHan
+      lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files); plainText
+      visualChecks.ts        # the Visual checks (pure): schema, shape, labels, sources, numbers; withoutBadVisuals
+      visualRenderer.ts      # renderVisual: a Visual as HTML (table, SVG chart or diagram), web and saved files
+      words.ts               # countWords: a Han character is one word, any other run of non-spaces one; hasHan;
+                             # countLabelWords (a Han character is half a word: the Visual label limits only)
       translations.ts        # Translations (ADR 0005): each unit's Language and versions, the overlay, otherLanguage
       translationPieces.ts   # the Pieces: one table by kind (units, Modes, record, name), order, missing, estimate
       translationAdditions.ts # where text Claude adds later is kept: withAdditionIn, grillWithAdditionsIn
@@ -68,7 +73,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
       sessions/              # store.ts, service.ts (queue), sharedCommands.ts, briefing.ts, markdown.ts,
                              # translateSession.ts (the translateSession command)
-      ingest/                # ingest.ts, converters.ts, officePdfExporter.ts
+      ingest/                # ingest.ts, converters.ts, officePdfExporter.ts,
+                             # pdfText.ts (a PDF's text layer, cached by content), fixtures/ (test files)
       settings/              # settingsStore.ts (the only settings.json reader/writer),
                              # sessionsFolders.ts (+ Windows folder picker)
       api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, testApp.ts (test harness),
@@ -95,10 +101,10 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 |---|---|---|
 | **grill/rules** | `applyGrillEvent(progress, ideas, event)`, `planNextRound(progress, ideas)` | Levels, statuses, understood-at-Apply, hint cap, pick order, final-round grouping and pass/fail, start over. Throws `GrillRuleError` on illegal events. |
 | **learn/rules** | `applyLearnEvent`, `shuffleQuiz`, `planReviewLessons`, `nextReviewGroup`, `isReviewUnlocked`, `lessonFileName`, `nextLessonNumber` | Learn's state machine; seeded shuffle (mulberry32); review grouping (≤6 per group). |
-| **SessionStore** | `list, listRemoved, existingFolderNames, create, copyPrefill, read, readLive, write, readGrill, writeGrill, readLearn, writeLearn, readRecords, writeRecords, renderFilesInLanguage, remove, restore, deleteLearnFolder, readLearnFile, readDocsFile, readDocument, deleteTranscript, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md + Learn's pages rendering (each piece's version in the current Language, else its original; `rendered.json` says which Language they were rendered in), transcript deletion. `readRecords` / `writeRecords` read and save the Session and both Modes' progress together (`SessionRecords`), rendering the files once. |
+| **SessionStore** | `list, listRemoved, existingFolderNames, create, copyPrefill, read, readLive, write, readGrill, writeGrill, readLearn, writeLearn, readRecords, writeRecords, renderFilesInLanguage, remove, restore, deleteLearnFolder, readLearnFile, readDocsFile, readDocument, readDocumentTexts, deleteTranscript, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md + Learn's pages rendering (each piece's version in the current Language, else its original; `rendered.json` says which Language they were rendered in), transcript deletion. `readRecords` / `writeRecords` read and save the Session and both Modes' progress together (`SessionRecords`), rendering the files once. `readDocumentTexts` gives every Document's text for the Visual checks (`DocumentTexts`: extracted text, the TXT/MD copy, or a PDF's text layer through `PdfTexts`; `""` for none). |
 | **Ingest** | `check({files:[{name,sha256}]})`, `ingest(sessionFolder, droppedFiles)` | Hashing, cache, converters, Office export, duplicate/empty/unsupported rejection (whole batch rejected before writing). |
 | **Tutor** (per Mode) | `brief, findSources, buildRound, grade, hint, explain, answerSideQuestion, simplify, summarize, compact` | Prompts, JSON schema, zod validation + step checks, one retry, location normalisation, fresh-conversation context. Each step that writes text returns `writtenIn`, the Language its call was made in. |
-| **LearnTutor** | `writeLesson, writeReviewLesson, rewriteLesson` | Lesson prompts, quiz checks. |
+| **LearnTutor** | `writeLesson, writeReviewLesson, rewriteLesson` (each given the `documentTexts`), `answerSideQuestion` | Lesson prompts, quiz checks, the Visual checks as a soft check and the drop after the one retry (`visualsDropped`); Ask Claude told which Visuals the open Lesson shows when some were dropped. Reads no files. |
 | **Translator** | `createTranslator(runner) → { translatePiece({records, piece, target, sessionFolder, signal}) → records }` | The translate step: a one-off call (`mode: null`: no conversation resumed or kept) on the Session's model with the translation instructions and the target's Language instruction; per piece kind, the JSON sent, the reply schema and how the reply goes back to the units; the checks (`translationChecks.ts`: structure, quotes, maths) with one retry; `ClaudeReplyError` after two failures. Saves nothing. |
 | **ClaudeRunner** (seam) | `run(request) → {output, sdkSessionId}`, `compact(request)` | `sdkRunner` (real) or `scriptedRunner` (tests, `dev:fake`). |
 | **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
@@ -172,10 +178,20 @@ Question { id: "r2q3", text, ideaIds[≥1], level, answer?, hints: string[], gav
            // closed = verdicts present or gaveUp
 LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, lessons: Lesson[], sideQuestions: SideQuestion[] }
 Lesson { number, kind: "idea"|"review", ideaIds, createdAt, fileName,
-         content: { title, whyItMatters, sections: { heading, text, sources[≥1], ideaIds?, addedFromQuestion? }[],
-                    example: { text, source? }, recap: string[], buildsOnIdeaIds, referenceEntries: { label, text }[] },
+         content: { title, whyItMatters,
+                    sections: { heading, text, sources[≥1], ideaIds?, addedFromQuestion?, visual?: Visual }[],
+                    example: { text, source?, visual?: Visual }, recap: string[], buildsOnIdeaIds,
+                    referenceEntries: { label, text }[] },
          quiz: { question, kind: "single"|"multiple", choices, correctIndexes, explanation, ideaIds?, chosenIndexes? }[],
+         visualsDropped?: true,   // the Visual checks dropped Visuals Claude wrote for this version
          ⟨T⟩ }
+Visual (ADR 0007) = { summary, sources[≥1], workedOutFrom? } and, by kind:
+         | { kind: "table", columns: string[2..8], rows: string[][1..20] }
+         | { kind: "chart", chartKind: "line"|"bar", xLabel, yLabel, xValues: (string|number)[1..40],
+             series: { name, values: number[1..40] }[1..4] }
+         | { kind: "diagram", steps: { label, note? }[2..8], loops: boolean }
+// A Lesson reply takes any value as a Visual (visualReplySchema); the Visual checks hold it to this shape.
+// VisualText (in LessonText): summary, workedOutFrom, columns, rows, xLabel, yLabel, xValues, series names, steps.
 TranslationPiece = {kind:"briefing"} | {kind:"lesson", lessonNumber} | {kind:"round", roundNumber}
                  | {kind:"sideQuestions", mode} | {kind:"summary"}
 ```
@@ -191,6 +207,8 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 
 ### Conversion cache `codes/cache/<sha256>-v<converterVersion>/`
 `text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). Bump `converterVersion` (currently 2) when converter output changes. `CACHE_DIR` env moves it.
+
+Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document's text layer (`""` for a scan or a locked PDF), read lazily the first time a Lesson's Visual checks need it and written atomically, so Sessions made before it need no re-ingest.
 
 ### Converters (each labels locations so Claude can cite)
 | Type | How |
