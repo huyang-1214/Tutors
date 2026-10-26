@@ -33,9 +33,26 @@ export function TranslationBanner({
   const dismissed = visit?.dismissed ?? dismissedHere;
   const { translation, busy } = view;
   if (busy?.command.type === "translateSession") {
+    const { progress } = busy;
     return (
       <section className="translation-banner" aria-label={strings.label}>
         <span className="muted">⏳ {busy.message}</span>
+        {progress !== undefined && (
+          // The stripes move while a piece is being translated, which takes a while, so the bar never looks stuck.
+          <div
+            className="translation-progress"
+            role="progressbar"
+            aria-label={busy.message}
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.done}
+          >
+            <div
+              className="translation-progress-done"
+              style={{ width: `${(progress.done / progress.total) * 100}%` }}
+            />
+          </div>
+        )}
       </section>
     );
   }

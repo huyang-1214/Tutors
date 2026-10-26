@@ -37,7 +37,10 @@ export function createTranslateSession(
         // A Start over of the piece's Mode cancels the translation while it is on that piece.
         context.workingFor(modesOf(piece));
         if (context.signal.aborted) return;
-        context.setBusy(stringsFor(target).server.busy.translating(index + 1, pieces.length));
+        context.setBusy(stringsFor(target).server.busy.translating(index + 1, pieces.length), {
+          done: index,
+          total: pieces.length,
+        });
         // Read afresh, so each piece is given the glossary as the pieces before it left it.
         const records = await store.readRecords(sessionId);
         let translated: SessionRecords;

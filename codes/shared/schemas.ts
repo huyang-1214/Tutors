@@ -438,7 +438,14 @@ export const sessionViewSchema = z.object({
   grill: grillProgressSchema.nullable(),
   learn: learnProgressSchema.nullable(),
   translation: translationOfferSchema.nullable(),
-  busy: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
+  // `progress`, for work done in counted steps (translateSession): the steps done before the current one, of all.
+  busy: z
+    .object({
+      command: sessionCommandSchema,
+      message: z.string(),
+      progress: z.object({ done: z.number().int().min(0), total: z.number().int().min(1) }).optional(),
+    })
+    .nullable(),
   error: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
 });
 export type SessionView = z.infer<typeof sessionViewSchema>;

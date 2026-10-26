@@ -8,9 +8,11 @@ import { overlayRecords } from "../../shared/translations";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
+type BusyProgress = NonNullable<NonNullable<SessionView["busy"]>["progress"]>;
+
 export type CommandContext = {
-  // Shows what Claude is doing, published at once.
-  setBusy(message: string): void;
+  // Shows what Claude is doing, published at once; `progress` for work done in counted steps.
+  setBusy(message: string, progress?: BusyProgress): void;
   // Aborted when the command is cancelled: every Claude call the command makes is given it.
   signal: AbortSignal;
   // Says which Modes the command works for from now on, whose Start over cancels it (`modesWorkedFor` until then):
@@ -150,8 +152,8 @@ export function createSessionService(
     try {
       await store.readLive(sessionId);
       await handle(sessionId, command, {
-        setBusy(message) {
-          state.busy = { command, message };
+        setBusy(message, progress) {
+          state.busy = progress === undefined ? { command, message } : { command, message, progress };
           publish(sessionId);
         },
         signal,

@@ -302,6 +302,36 @@ button {
   padding: 4px 14px;
 }
 
+/* The pieces done so far, over a track whose stripes keep moving while the current piece is translated. */
+.translation-progress {
+  flex: 1 1 200px;
+  max-width: 420px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: repeating-linear-gradient(-45deg, var(--soft) 0 8px, var(--line) 8px 16px);
+  background-size: 22.6px 22.6px;
+  animation: translation-progress-stripes 1s linear infinite;
+}
+
+.translation-progress-done {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+@keyframes translation-progress-stripes {
+  to {
+    background-position: 22.6px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .translation-progress {
+    animation: none;
+  }
+}
+
 .error-banner {
   display: flex;
   align-items: center;

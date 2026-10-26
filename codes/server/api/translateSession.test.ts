@@ -45,11 +45,12 @@ describe("translateSession", () => {
     await setLanguage(harness, "zh");
     const app = harness;
     // What the page shows as each piece is sent: the busy message, and whether the piece before it is saved.
-    const seen: { busy: string | undefined; briefing: string; lessonTitle: string }[] = [];
+    const seen: { busy: string | undefined; progress: unknown; briefing: string; lessonTitle: string }[] = [];
     app.setReply("translate", async (request: StepRequest<"translate">) => {
       const view = await readView(app, id);
       seen.push({
         busy: view.busy?.message,
+        progress: view.busy?.progress,
         briefing: view.session.briefing.summary,
         lessonTitle: view.learn.lessons[0].content.title,
       });
@@ -61,6 +62,8 @@ describe("translateSession", () => {
     expect(response.status).toBe(200);
     expect(translatedPieces(harness)).toEqual(everyPiece);
     expect(seen.map(({ busy }) => busy)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `正在翻译第 ${n} 项，共 6 项…`));
+    // For the progress bar: the pieces done before the one being translated, out of all of them.
+    expect(seen.map(({ progress }) => progress)).toEqual([0, 1, 2, 3, 4, 5].map((done) => ({ done, total: 6 })));
     expect(seen[0]?.briefing).toBe("Water moves between sea, sky and land.");
     expect(seen[1]?.briefing).toBe("[中文] Water moves between sea, sky and land.");
     expect(seen[1]?.lessonTitle).toBe("Why water rises");
