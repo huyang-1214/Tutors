@@ -59,6 +59,14 @@ describe("pickNextIdea", () => {
     expect(pickNextIdea(ideas, learnWith([lessonOn("i4", true), lessonOn("i3", true)]), grill)?.id).toBe("i2");
   });
 
+  it("skips the idea whose Lesson is open, so Next lesson never stays where it is", () => {
+    const learn = learnWith([lessonOn("i4", true), lessonOn("i3", false)]);
+    expect(pickNextIdea(ideas, learn, grill, "i3")?.id).toBe("i2");
+    expect(pickNextIdea(ideas, learnWith(ideas.map(({ id }) => lessonOn(id, id === "i1"))), grill, "i1")?.id).toBe(
+      "i4",
+    );
+  });
+
   it("picks nothing once every idea's Lesson is done, whatever the answers' rightness", () => {
     const allDone = learnWith(ideas.map(({ id }) => lessonOn(id, true)));
     expect(pickNextIdea(ideas, allDone, grill)).toBeUndefined();

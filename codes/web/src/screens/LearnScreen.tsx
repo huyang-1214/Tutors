@@ -92,7 +92,8 @@ export function LearnScreen({
     }
   }, [ideaId, active, busy, learn, session.ideas, send]);
 
-  const next = active ? pickNextIdea(session.ideas, learn, view.grill) : undefined;
+  const openIdeaId = selected !== null && "ideaId" in selected ? selected.ideaId : undefined;
+  const next = active ? pickNextIdea(session.ideas, learn, view.grill, openIdeaId) : undefined;
   const unlocked = isReviewUnlocked(learn, session.ideas);
   const nextReview = active && unlocked ? nextReviewGroup(learn, session.ideas) : undefined;
   const reviews = reviewLessonsOf(learn);

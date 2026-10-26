@@ -82,7 +82,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 
 ### Learn rules
 - **One Lesson per Key idea.** Written only when you open it (no prefetch; ~30–70 s), with a progress state "Writing your lesson…".
-- **Next pick:** ideas without a done Lesson, ordered by Grill Status missed → partial → unseen → understood, then Briefing order (Briefing order alone if Grill hasn't run). You can also open any idea's Lesson directly. Grill's "📘 Learn this" opens that idea's Lesson.
+- **Next pick:** ideas without a done Lesson, ordered by Grill Status missed → partial → unseen → understood, then Briefing order (Briefing order alone if Grill hasn't run), never the idea whose Lesson is open: "Next lesson" always moves on, and an unfinished Quiz waits in the list. You can also open any idea's Lesson directly. Grill's "📘 Learn this" opens that idea's Lesson.
 - **Cold-reader friendly:** why it matters (in terms of Directions), plain words, every term defined in **bold** on first use, one idea per lesson, builds on earlier lessons, ≥1 concrete example, maths in LaTeX followed by words, every section cites sources, short recap.
 - **Quiz:** 2–4 questions, each single (exactly 1 correct) or multiple (≥2 correct). Choices of equal word count (Claude retried once if not). The app **shuffles choices** with a seeded RNG (seed = lesson number × 1000 + question index) so the order is stable and Claude's order gives nothing away. Each question checked at once, feedback + explanation shown; the latest answer is saved (Redo replaces it).
 - **A Lesson is done** once every Quiz question is answered.

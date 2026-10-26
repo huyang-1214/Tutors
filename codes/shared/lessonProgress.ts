@@ -100,14 +100,17 @@ export function isLearnFinished(learn: LearnProgress, ideas: readonly KeyIdea[])
   );
 }
 
-// The next Key idea to learn: the first, in learning order, without a done Lesson. Undefined once every idea's
-// Lesson is done.
+// The next Key idea to learn: the first, in learning order, without a done Lesson, other than `skipping` (the idea
+// whose Lesson is open, so "Next lesson" always moves on; its unfinished Quiz waits in the list). Undefined once no
+// other idea is left.
 export function pickNextIdea(
   ideas: readonly KeyIdea[],
   learn: LearnProgress,
   grill: GrillProgress | null,
+  skipping?: string,
 ): KeyIdea | undefined {
   return ideasInLearningOrder(ideas, grill).find((idea) => {
+    if (idea.id === skipping) return false;
     const lesson = ideaLessonOf(learn, idea.id);
     return lesson === undefined || !isLessonDone(lesson);
   });

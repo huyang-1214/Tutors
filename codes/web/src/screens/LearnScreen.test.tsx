@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LearnProgress, Lesson, SessionView } from "../../../shared/schemas";
@@ -70,6 +70,43 @@ function renderLearnInChinese(learn: LearnProgress) {
   return userEvent.setup();
 }
 
+describe("Next lesson", () => {
+  const unfinishedFirst: LearnProgress = {
+    stage: "active",
+    sdkSessionId: "c1",
+    lessons: [lesson(1, "i1", false)],
+    sideQuestions: [],
+  };
+
+  it("moves on to the next idea while the open Lesson's Quiz is unanswered, instead of staying on it", async () => {
+    const sent: unknown[] = [];
+    render(
+      <LearnScreen
+        view={viewWith(unfinishedFirst)}
+        learn={unfinishedFirst}
+        send={async (command) => {
+          sent.push(command);
+          return null;
+        }}
+      />,
+    );
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Next lesson →" }));
+
+    expect(sent).toEqual([{ type: "openLesson", ideaId: "i2" }]);
+  });
+
+  it("isn't offered when the open Lesson's idea is the only one left", () => {
+    const onlyFirstLeft: LearnProgress = {
+      ...unfinishedFirst,
+      lessons: [lesson(2, "i2", true), lesson(1, "i1", false)],
+    };
+    render(<LearnScreen view={viewWith(onlyFirstLeft)} learn={onlyFirstLeft} send={send} ideaId="i1" />);
+
+    expect(screen.queryByRole("button", { name: "Next lesson →" })).toBeNull();
+  });
+});
+
 describe("the Learn screen in Chinese", () => {
   it("labels the Key ideas, the open Lesson, its footer and the side panels in Chinese", async () => {
     const user = renderLearnInChinese({
@@ -81,7 +118,6 @@ describe("the Learn screen in Chinese", () => {
 
     expect(screen.getByRole("heading", { name: "关键概念 1/2 已完成" })).toBeTruthy();
     expect(screen.getByLabelText("本课已完成")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "下一课 →" })).toBeTruthy();
     expect(screen.getByText("基于：")).toBeTruthy();
     expect(screen.getByText("✚ 根据你的提问补充")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "例子" })).toBeTruthy();
@@ -96,6 +132,12 @@ describe("the Learn screen in Chinese", () => {
     expect(screen.getByText(/在新的对话中按你的备注重写这一课/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "↻ 重新生成" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+  });
+
+  it("offers the next Lesson in Chinese", () => {
+    renderLearnInChinese({ stage: "active", sdkSessionId: "c1", lessons: [lesson(1, "i1", false)], sideQuestions: [] });
+
+    expect(screen.getByRole("button", { name: "下一课 →" })).toBeTruthy();
   });
 
   it("shows the finished card in Chinese, with the reference sheets' Chinese titles", () => {
