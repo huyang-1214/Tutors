@@ -16,6 +16,7 @@ import {
   questionToAnswer,
   questionToHint,
   questionToSimplify,
+  withChoicesShuffled,
   type RoundPlan,
 } from "./rules";
 
@@ -56,8 +57,12 @@ export function createGrillCommands(
       questions: built.questions,
       writtenIn: built.writtenIn,
     });
+    // The new Round is the last; its choice Questions' options are saved shuffled.
+    const rounds = progress.rounds.map((round) =>
+      round.number === plan.number ? withChoicesShuffled(round, sessionId) : round,
+    );
     await store.write({ ...session, glossary: glossaryWith(session.glossary, built.newGlossaryTerms) });
-    await store.writeGrill(sessionId, { ...progress, sdkSessionId: built.sdkSessionId });
+    await store.writeGrill(sessionId, { ...progress, rounds, sdkSessionId: built.sdkSessionId });
   }
 
   // Claude writes the Summary of the progress saved now, replacing any older one.

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defaultQuizLength, type Lesson, type Session } from "../../shared/schemas";
+import { defaultGrillFormats, defaultQuizLength, type Lesson, type Session } from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
@@ -202,7 +202,11 @@ describe("SDK ClaudeRunner (live)", () => {
     };
     const now = new Date().toISOString();
 
-    const briefed = await createGrillTutor(runner, () => "zh").brief({
+    const briefed = await createGrillTutor(
+      runner,
+      () => "zh",
+      () => [...defaultGrillFormats],
+    ).brief({
       session: {
         id: "chinese-session",
         title: "Water cycle",
@@ -221,6 +225,76 @@ describe("SDK ClaudeRunner (live)", () => {
     expect(briefed.summary).toMatch(/\p{Script=Han}/u);
     expect(outputs.length).toBeGreaterThan(0);
     for (const output of outputs) expect(briefReplySchema.safeParse(output).success).toBe(true);
+  });
+
+  // Ticket grill-formats-03: through the Grill Tutor, so the build-Round checks run on Claude's real reply (a hard
+  // problem left after the one fix request throws).
+  it("builds a Round with every Grill question format ticked that passes the checks", async () => {
+    const roundFolder = join(sessionFolder, "round-session");
+    mkdirSync(join(roundFolder, "docs"), { recursive: true });
+    writeOnePagePdf(join(roundFolder, "docs", "water-cycle.pdf"), [
+      "The Water Cycle",
+      "Evaporation: the sun heats water in oceans and lakes, turning it into vapour that rises.",
+      "Condensation: as the vapour rises it cools and forms tiny droplets, which gather as clouds.",
+      "Precipitation: when the droplets grow heavy they fall as rain, snow or hail.",
+    ]);
+    const source = { file: "water-cycle.pdf", page: 1 };
+    const ideas = [
+      ["Evaporation", "The sun turns water in oceans and lakes into vapour that rises."],
+      ["Condensation", "Rising vapour cools into droplets that gather as clouds."],
+      ["Precipitation", "Heavy droplets fall as rain, snow or hail."],
+    ].map(([title = "", description = ""], index) => ({ id: `i${index + 1}`, title, description, sources: [source] }));
+    const now = new Date().toISOString();
+    const outputs: unknown[] = [];
+    const sdk = createSdkRunner();
+    const runner: ClaudeRunner = {
+      async run(request) {
+        const reply = await sdk.run(request);
+        outputs.push(reply.output);
+        return reply;
+      },
+      compact: (request) => sdk.compact(request),
+    };
+
+    const built = await createGrillTutor(
+      runner,
+      () => "en",
+      () => ["open", "single", "multiple"],
+    ).buildRound({
+      session: {
+        id: "round-session",
+        title: "Water cycle",
+        createdAt: now,
+        updatedAt: now,
+        model: "claude-sonnet-5-5",
+        directions: "",
+        files: [{ name: "water-cycle.pdf", type: "pdf", path: "docs/water-cycle.pdf", sha256: "0".repeat(64) }],
+        ideas,
+        glossary: [],
+        notes: [],
+      },
+      sessionFolder: roundFolder,
+      plan: {
+        number: 1,
+        kind: "normal",
+        slots: [
+          { ideaIds: ["i1"], level: 1 },
+          { ideaIds: ["i2"], level: 2 },
+          { ideaIds: ["i3"], level: 3 },
+        ],
+      },
+      earlierRounds: [],
+    });
+
+    expect(built.questions).toHaveLength(3);
+    // Apply level is open or multiple.
+    expect(["open", "multiple", undefined]).toContain(built.questions[2]?.format);
+    for (const question of built.questions) {
+      if (question.format === undefined) continue;
+      expect(question.quote?.location.file).toBe("water-cycle.pdf");
+      expect(question.correctIndexes?.every((index) => index < (question.choices?.length ?? 0))).toBe(true);
+    }
+    expect(outputs.length).toBeGreaterThan(0);
   });
 
   // Ticket translation-02: the translate step on real Claude, one-off, its reply passing the checks (else it throws).

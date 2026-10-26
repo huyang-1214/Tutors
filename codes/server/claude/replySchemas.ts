@@ -8,6 +8,7 @@ import {
   keyIdeaTextSchema,
   lessonTextSchema,
   maxQuizLength,
+  questionFormatSchema,
   roundTextSchema,
   sideQuestionTextSchema,
   sourceLocationSchema,
@@ -39,17 +40,29 @@ export const findSourcesReplySchema = z.object({
 });
 export type FindSourcesReply = z.infer<typeof findSourcesReplySchema>;
 
+// The exact passage that settles an Answer, with its location.
+const quoteSchema = z.object({ text: z.string().min(1), location: sourceLocationSchema });
+
+// Each Question in the format Claude picked for its slot (absent means open). A single or multiple Question also has
+// its choices in Claude's order, the right ones, an explanation and a quote: the Round checks hold it to them.
 export const buildRoundReplySchema = z.object({
   questions: z
-    .array(z.object({ number: z.number().int(), text: z.string().min(1) }))
+    .array(
+      z.object({
+        number: z.number().int(),
+        format: questionFormatSchema.optional(),
+        text: z.string().min(1),
+        choices: z.array(z.string().min(1)).min(3).max(5).optional(),
+        correctIndexes: z.array(z.number().int().nonnegative()).optional(),
+        explanation: z.string().min(1).optional(),
+        quote: quoteSchema.optional(),
+      }),
+    )
     .min(1)
     .max(5),
   newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;
-
-// The exact passage that settles an Answer, with its location.
-const quoteSchema = z.object({ text: z.string().min(1), location: sourceLocationSchema });
 
 export const gradeReplySchema = z.object({
   verdicts: z.array(z.object({ ideaId: z.string(), verdict: z.enum(["correct", "partial", "wrong"]) })).min(1),

@@ -38,6 +38,9 @@ async function inRoundOne(app: TestApp): Promise<string> {
 
 const quote = { text: "The sun heats the sea and water rises as vapour.", location: { file: "water.pdf", page: 1 } };
 
+// A Key idea's source: a page of water.pdf.
+const page = (number: number) => ({ file: "water.pdf", page: number });
+
 // Claude grades by the Answer's first word: "Right", "Half" or anything else for wrong.
 function gradeByFirstWord(app: TestApp): void {
   app.setReply("grade", (request) => {
@@ -98,11 +101,11 @@ describe("the next Round", () => {
       round: 2,
       kind: "normal",
       slots: [
-        { number: 1, level: 1, ideas: [{ id: "i3", title: "Rain" }] },
-        { number: 2, level: 1, ideas: [{ id: "i4", title: "Rivers" }] },
-        { number: 3, level: 2, ideas: [{ id: "i1", title: "Evaporation" }] },
-        { number: 4, level: 1, ideas: [{ id: "i2", title: "Condensation" }] },
-        { number: 5, level: 1, ideas: [{ id: "i5", title: "Ice" }] },
+        { number: 1, level: 1, formats: ["open"], ideas: [{ id: "i3", title: "Rain", sources: [page(3)] }] },
+        { number: 2, level: 1, formats: ["open"], ideas: [{ id: "i4", title: "Rivers", sources: [page(4)] }] },
+        { number: 3, level: 2, formats: ["open"], ideas: [{ id: "i1", title: "Evaporation", sources: [page(1)] }] },
+        { number: 4, level: 1, formats: ["open"], ideas: [{ id: "i2", title: "Condensation", sources: [page(2)] }] },
+        { number: 5, level: 1, formats: ["open"], ideas: [{ id: "i5", title: "Ice", sources: [page(5)] }] },
       ],
     });
     expect(request?.prompt).toBe(
@@ -111,18 +114,23 @@ describe("the next Round", () => {
         "Write exactly one question per numbered slot, at its level.",
         "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
         "1. Warm-up, level 1",
+        "Format: open.",
         "- i3: Rain. Clouds drop water as rain.",
         'Asked before on i3: "R1 Q3?". Answer: "Snow "falls"." (wrong).',
         "2. Warm-up, level 1",
+        "Format: open.",
         "- i4: Rivers. Rain runs back to the sea.",
         'Asked before on i4: "R1 Q4?". Answer: "I don\'t know" (gave-up).',
         "3. Explain, level 2",
+        "Format: open.",
         "- i1: Evaporation. The sun turns sea water into vapour.",
         'Asked before on i1: "R1 Q1?". Answer: "Right: the sun heats the sea." (correct).',
         "4. Warm-up, level 1",
+        "Format: open.",
         "- i2: Condensation. Vapour cools into clouds.",
         'Asked before on i2: "R1 Q2?". Answer: "Half: it gets cold." (partial).',
         "5. Warm-up, level 1",
+        "Format: open.",
         "- i5: Ice. Some water is stored as ice.",
         'Asked before on i5: "R1 Q5?". Answer: "Right: glaciers." (partial).',
         "Glossary so far: Vapour. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
@@ -161,6 +169,7 @@ describe("the next Round", () => {
     expect(request?.prompt).toContain(
       [
         "1. Warm-up, level 1",
+        "Format: open.",
         "- i2: Condensation. Vapour cools into clouds.",
         'Asked before on i2: "R1 Q2?". Answer: "Half: it gets cold." (partial).',
         'Asked before on i2: "R2 Q4?". Answer: "Clouds are smoke." (wrong).',

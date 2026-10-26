@@ -6,6 +6,7 @@ import {
   ideaStatusSchema,
   languageSchema,
   levelSchema,
+  questionFormatSchema,
   roundKindSchema,
   sourceLocationSchema,
   translationPieceSchema,
@@ -31,7 +32,11 @@ export const stepContextSchemas = {
         z.object({
           number: z.number().int().positive(),
           level: levelSchema,
-          ideas: z.array(z.object({ id: z.string(), title: z.string() })).min(1),
+          // The formats the slot's Question may take, from the Setting by the format-per-Level rule.
+          formats: z.array(questionFormatSchema).min(1),
+          ideas: z
+            .array(z.object({ id: z.string(), title: z.string(), sources: z.array(sourceLocationSchema) }))
+            .min(1),
         }),
       )
       .min(1)

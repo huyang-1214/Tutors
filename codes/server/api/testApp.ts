@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ChoiceQuestion } from "../../shared/grillLimits";
-import type { FetchedItem, Language, Mode } from "../../shared/schemas";
+import type { FetchedItem, Language, Mode, QuestionFormat } from "../../shared/schemas";
 import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
@@ -235,6 +235,15 @@ export function setQuizLength(app: TestApp, quizLength: number): Promise<Respons
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ quizLength }),
+  });
+}
+
+// Saves the Grill question formats Setting as the Settings page does.
+export function setGrillFormats(app: TestApp, grillFormats: QuestionFormat[]): Promise<Response> {
+  return app.request("/api/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ grillFormats }),
   });
 }
 

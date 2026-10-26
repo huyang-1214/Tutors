@@ -29,14 +29,46 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
           sources: /nowhere/i.test(title) ? [] : [{ file: "placeholder.pdf", page: 1 }],
         })),
       };
-    case "buildRound":
+    case "buildRound": {
+      // Later Rounds say "another" thing, standing in for a follow-up from a new angle. Each slot takes the first of its
+      // formats the Round hasn't used yet, so the Round mixes the formats its slots allow, as the variety check asks.
+      const { round, slots } = request.context;
+      const thing = `${round === 1 ? "one" : "another"} thing the documents say about`;
+      const used = new Set<string>();
       return {
-        // Later Rounds say "another" thing, standing in for a follow-up from a new angle.
-        questions: request.context.slots.map(({ number, ideas }) => ({
-          number,
-          text: `In a sentence, what is ${request.context.round === 1 ? "one" : "another"} thing the documents say about “${ideas.map(({ title }) => title).join("” and “")}”?`,
-        })),
+        questions: slots.map(({ number, formats, ideas }) => {
+          const format = formats.find((candidate) => !used.has(candidate)) ?? formats[0] ?? "open";
+          used.add(format);
+          const about = `“${ideas.map(({ title }) => title).join("” and “")}”`;
+          if (format === "open") return { number, text: `In a sentence, what is ${thing} ${about}?` };
+          // Its fake Document is where the slot's ideas (or any idea of the Round) were found.
+          const location = [...ideas, ...slots.flatMap((slot) => slot.ideas)].flatMap(({ sources }) => sources)[0] ?? {
+            file: "placeholder.pdf",
+            page: 1,
+          };
+          // Every choice has three words, as the soft check asks.
+          return format === "single"
+            ? {
+                number,
+                format,
+                text: `Which is ${thing} ${about}?`,
+                choices: ["The right answer", "A wrong answer", "Another wrong answer"],
+                correctIndexes: [0],
+                explanation: "Fake Claude marks “The right answer” right.",
+                quote: { text: "Placeholder passage from the documents.", location },
+              }
+            : {
+                number,
+                format,
+                text: `Which of these are ${thing} ${about}?`,
+                choices: ["This is true", "This is too", "This is false", "This is wrong"],
+                correctIndexes: [0, 1],
+                explanation: "Fake Claude marks “This is true” and “This is too” true.",
+                quote: { text: "Placeholder passage from the documents.", location },
+              };
+        }),
       };
+    }
     case "grade": {
       // The longer the Answer, the better its Verdict, so every Verdict can be clicked through: under 20 characters is
       // wrong, under 60 partial, longer correct.

@@ -21,9 +21,16 @@ export type RoundPlan = { number: number; kind: Round["kind"]; slots: RoundSlot[
 // Claude's judgement of an Answer for one tested idea; gave-up comes only from a Give up.
 export type GradedVerdict = { ideaId: string; verdict: Exclude<Verdict, "gave-up"> };
 
+// A Question as Claude wrote it for its slot: an Open answer's text alone (format absent or open), or a choice
+// Question's text with its options, the right ones, an explanation and a quote.
+export type WrittenQuestion = Pick<
+  Question,
+  "text" | "format" | "choices" | "correctIndexes" | "explanation" | "quote"
+>;
+
 export type GrillEvent =
-  // Claude wrote the planned Round, in a Language: one Question text per slot, in slot order.
-  | { type: "roundBuilt"; questions: string[]; writtenIn: Language }
+  // Claude wrote the planned Round, in a Language: one Question per slot, in slot order.
+  | { type: "roundBuilt"; questions: WrittenQuestion[]; writtenIn: Language }
   // Claude graded the learner's Answer to an open Question: one Verdict per tested idea.
   | {
       type: "answerGraded";
@@ -110,14 +117,19 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
       if (event.questions.length !== plan.slots.length) {
         throw new GrillRuleError(`The round has ${plan.slots.length} questions, not ${event.questions.length}.`);
       }
-      const questions = plan.slots.map((slot, index): Question => ({
-        id: `r${plan.number}q${index + 1}`,
-        text: event.questions[index] ?? "",
-        ideaIds: slot.ideaIds,
-        level: slot.level,
-        hints: [],
-        gaveUp: false,
-      }));
+      const questions = plan.slots.map((slot, index): Question => {
+        const { text = "", format, choices, correctIndexes, explanation, quote } = event.questions[index] ?? {};
+        const isChoice = format === "single" || format === "multiple";
+        return {
+          id: `r${plan.number}q${index + 1}`,
+          text,
+          ideaIds: slot.ideaIds,
+          level: slot.level,
+          ...(isChoice ? { format, choices, correctIndexes, explanation, quote } : {}),
+          hints: [],
+          gaveUp: false,
+        };
+      });
       return {
         ...progress,
         stage: plan.kind === "final" ? "final" : "active",

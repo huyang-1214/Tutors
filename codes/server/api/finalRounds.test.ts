@@ -339,28 +339,31 @@ describe("the Final round", () => {
         {
           number: 1,
           level: 4,
+          formats: ["open"],
           ideas: [
-            { id: "i1", title: "Evaporation" },
-            { id: "i2", title: "Condensation" },
-            { id: "i3", title: "Rain" },
+            { id: "i1", title: "Evaporation", sources: [{ file: "water.pdf", page: 1 }] },
+            { id: "i2", title: "Condensation", sources: [{ file: "water.pdf", page: 2 }] },
+            { id: "i3", title: "Rain", sources: [{ file: "water.pdf", page: 3 }] },
           ],
         },
         {
           number: 2,
           level: 4,
+          formats: ["open"],
           ideas: [
-            { id: "i4", title: "Rivers" },
-            { id: "i5", title: "Ice" },
+            { id: "i4", title: "Rivers", sources: [{ file: "water.pdf", page: 4 }] },
+            { id: "i5", title: "Ice", sources: [{ file: "water.pdf", page: 5 }] },
           ],
         },
       ],
     });
     const lines = request?.prompt.split("\n") ?? [];
-    expect(lines.slice(0, 4)).toEqual([
+    expect(lines.slice(0, 5)).toEqual([
       "Step: final round 4.",
       "Write exactly one question per numbered slot. Each is at Grill level and needs every idea in its slot together: connect them, compare them, or argue a trade-off between them.",
       "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
       "1. Grill, level 4",
+      "Format: open.",
     ]);
     expect(lines).toContain("2. Grill, level 4");
     expect(lines).toContain('Asked before on i5: "R3 Q5?". Answer: "Right." (correct).');

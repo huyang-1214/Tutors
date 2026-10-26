@@ -1,9 +1,19 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
-import { countedVerdict, ideaStandingOf, maxHints } from "../../shared/grillLimits";
+import { countedVerdict, ideaStandingOf, isChoiceQuestion, maxHints } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
-import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Level, Question, Round } from "../../shared/schemas";
-import type { GradedVerdict, RoundPlan } from "../grill/rules";
+import { allowedFormatsAt } from "../../shared/questionFormats";
+import type {
+  GlossaryTerm,
+  GrillProgress,
+  GrillSummary,
+  Language,
+  Level,
+  Question,
+  QuestionFormat,
+  Round,
+} from "../../shared/schemas";
+import type { GradedVerdict, RoundPlan, WrittenQuestion } from "../grill/rules";
 import { grillInstructions } from "./instructions";
 import {
   conversationRequest,
@@ -24,12 +34,13 @@ import {
   type GradeReply,
   type SummarizeReply,
 } from "./replySchemas";
+import { needsVariety, orList, roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
 import type { ClaudeRunner } from "./runner";
 import { callStep, markedWrittenIn } from "./stepCaller";
 
 export type BuiltRound = {
-  // One Question text per slot of the plan, in slot order.
-  questions: string[];
+  // One Question per slot of the plan, in slot order, a choice Question's options in Claude's order.
+  questions: WrittenQuestion[];
   // The Language the Round was written in.
   writtenIn: Language;
   // Terms Claude used that the glossary may not have yet, for the command to merge in.
@@ -103,8 +114,12 @@ export type GrillTutor = ModeSteps & {
 
 const grillSetup: ModeSetup = { mode: "grill", modeInstructions: grillInstructions };
 
-// `language` is read as each call is made.
-export function createGrillTutor(runner: ClaudeRunner, language: () => Language): GrillTutor {
+// `language` is read as each call is made; `grillFormats`, the Grill question formats Setting, as each Round is built.
+export function createGrillTutor(
+  runner: ClaudeRunner,
+  language: () => Language,
+  grillFormats: () => QuestionFormat[],
+): GrillTutor {
   // What every Grill step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
     ...conversationRequest(grillSetup, language(), call),
@@ -116,11 +131,16 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
 
     async buildRound({ plan, earlierRounds, ...call }) {
       const { session } = call;
+      // The Setting as it is now, each slot's formats by the format-per-Level rule.
+      const ticked = grillFormats();
       const slots = plan.slots.map((slot, index) => ({
         number: index + 1,
         level: slot.level,
+        formats: allowedFormatsAt(ticked, slot.level),
         ideas: slot.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
       }));
+      const withChoices = slots.some(({ formats }) => formats.some((format) => format !== "open"));
+      const base = stepBase(call);
       const {
         reply,
         sdkSessionId: conversation,
@@ -130,10 +150,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
         context: {
           round: plan.number,
           kind: plan.kind,
-          slots: slots.map(({ number, level, ideas }) => ({
+          slots: slots.map(({ number, level, formats, ideas }) => ({
             number,
             level,
-            ideas: ideas.map(({ id, title }) => ({ id, title })),
+            formats,
+            ideas: ideas.map(({ id, title, sources }) => ({ id, title, sources })),
           })),
         },
         prompt: [
@@ -144,19 +165,28 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
               ]
             : [`Step: round ${plan.number}.`, "Write exactly one question per numbered slot, at its level."]),
           "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
-          ...slots.flatMap(({ number, level, ideas }) => [
+          ...slots.flatMap(({ number, level, formats, ideas }) => [
             `${number}. ${levelLabel(level)}`,
+            formatLine(formats),
             ...ideas.flatMap((idea) => [ideaLine(idea), ...askedBeforeLines(idea.id, earlierRounds)]),
           ]),
+          ...(withChoices ? choiceLines(slots) : []),
           glossaryLine(session),
-          "Return the questions with their slot number and text.",
+          withChoices
+            ? "Return the questions with their slot number, format and text, and for a single or multiple question its choices, correctIndexes, explanation and quote."
+            : "Return the questions with their slot number and text.",
         ].join("\n"),
         replySchema: buildRoundReplySchema,
-        ...stepBase(call),
-        checkReply: (reply) => slotNumbersProblem(reply, slots.length),
+        ...base,
+        // Hard and soft problems go in the one fix request together; after it, only a hard one fails the Round.
+        checkReply: (reply) => {
+          const hard = roundHardProblems(reply, slots, base.fileNames);
+          return hard.length === 0 ? null : [...hard, ...roundSoftProblems(reply, slots)].join(" ");
+        },
+        softCheckReply: (reply) => roundSoftProblems(reply, slots).join(" ") || null,
       });
       return {
-        questions: [...reply.questions].sort((a, b) => a.number - b.number).map(({ text }) => text),
+        questions: [...reply.questions].sort((a, b) => a.number - b.number).map(writtenQuestion),
         writtenIn,
         newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
@@ -220,8 +250,17 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
         prompt: [
           `Step: hint ${hintNumber} of ${maxHints}.`,
           questionLine(question),
+          ...(isChoiceQuestion(question)
+            ? [
+                `It is a ${question.format === "single" ? "single choice question (one choice is right)" : "multiple choice question (select all that apply)"}. Its choices:`,
+                ...question.choices.map((choice) => `- ${oneLine(choice)}`),
+              ]
+            : []),
           ...question.hints.map((hint, index) => `Hint ${index + 1} already given: ${hint}`),
           `Write hint ${hintNumber}: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.`,
+          ...(isChoiceQuestion(question)
+            ? ["Never name a choice or rule one out: the learner still has to pick for themselves."]
+            : []),
           glossaryLine(session),
         ].join("\n"),
         replySchema: hintReplySchema,
@@ -340,16 +379,21 @@ function questionLine(question: Question): string {
   return `Question (${levelLabel(question.level)}): ${question.text}`;
 }
 
-// Every closed Question on the idea so far, oldest first, with the learner's Answer and the idea's Verdict as counted.
+// Every closed Question on the idea so far, oldest first, with the learner's Answer (a choice Question's: the options
+// picked) and the idea's Verdict as counted.
 function askedBeforeLines(ideaId: string, rounds: readonly Round[]): string[] {
   return rounds.flatMap(({ questions }) =>
     questions.flatMap((question) => {
       const verdict = question.verdicts?.find((judged) => judged.ideaId === ideaId)?.verdict;
       if (verdict === undefined) return [];
+      const asked = `Asked before on ${ideaId}: "${oneLine(question.text)}".`;
+      const counted = countedVerdict(verdict, question);
+      if (isChoiceQuestion(question) && question.picked !== undefined) {
+        const picked = question.picked.map((index) => `"${oneLine(question.choices[index] ?? "")}"`);
+        return [`${asked} Picked: ${picked.join(", ")} (${counted}).`];
+      }
       const answer = question.answer === undefined ? "I don't know" : oneLine(question.answer);
-      return [
-        `Asked before on ${ideaId}: "${oneLine(question.text)}". Answer: "${answer}" (${countedVerdict(verdict, question)}).`,
-      ];
+      return [`${asked} Answer: "${answer}" (${counted}).`];
     }),
   );
 }
@@ -358,12 +402,36 @@ function levelLabel(level: Level): string {
   return `${levelNames[level]}, level ${level}`;
 }
 
-// One Question per slot: the numbers are exactly 1 to the slot count.
-function slotNumbersProblem(reply: BuildRoundReply, slotCount: number): string | null {
-  const numbers = reply.questions.map(({ number }) => number).sort((a, b) => a - b);
-  if (numbers.length === slotCount && numbers.every((number, index) => number === index + 1)) return null;
-  const expected = slotCount === 1 ? "number the question 1" : `number the questions 1 to ${slotCount}, once each`;
-  return `${expected} (got ${numbers.join(", ")}).`;
+// The formats a build-Round slot may take, under its Level line.
+function formatLine(formats: readonly QuestionFormat[]): string {
+  return formats.length === 1 ? `Format: ${orList(formats)}.` : `Format: ${orList(formats)}, whichever fits.`;
+}
+
+// How to write choice Questions, when any slot may take one: what each Level asks as choices, the options, the right
+// ones, the explanation and quote, and variety across a Round of three or more.
+function choiceLines(slots: readonly SlotFormats[]): string[] {
+  return [
+    "Formats: open, the learner writes the answer; single, the learner picks the one correct choice; multiple, the learner picks every correct choice.",
+    "A single or multiple question keeps its level as choices: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.",
+    "Give it 3 to 5 choices. Every wrong choice is a plausible mistake, one a learner who half-knows the idea would make.",
+    "Every choice has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.",
+    "single has exactly one correct choice; multiple has at least two correct choices and at least one wrong one. correctIndexes count from 0.",
+    "Give it an explanation (why the correct choices are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.",
+    ...(needsVariety(slots) ? ["Use at least two different formats across the round."] : []),
+  ];
+}
+
+// A Question as the Round keeps it: a choice Question's parts only with a choice format.
+function writtenQuestion({
+  format,
+  text,
+  choices,
+  correctIndexes,
+  explanation,
+  quote,
+}: BuildRoundReply["questions"][number]): WrittenQuestion {
+  if (format !== "single" && format !== "multiple") return { text };
+  return { text, format, choices, correctIndexes, explanation, quote };
 }
 
 // One Verdict for each tested idea, and none for another.

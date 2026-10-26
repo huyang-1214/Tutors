@@ -144,13 +144,13 @@ describe("Round 1", () => {
     expect(request?.context).toEqual({
       round: 1,
       kind: "normal",
-      slots: [
-        { number: 1, level: 1, ideas: [{ id: "i1", title: "Evaporation" }] },
-        { number: 2, level: 1, ideas: [{ id: "i2", title: "Condensation" }] },
-        { number: 3, level: 1, ideas: [{ id: "i3", title: "Rain" }] },
-        { number: 4, level: 1, ideas: [{ id: "i4", title: "Rivers" }] },
-        { number: 5, level: 1, ideas: [{ id: "i5", title: "Ice" }] },
-      ],
+      // Open answer only, the default Setting.
+      slots: briefReply.ideas.map(({ title, sources }, index) => ({
+        number: index + 1,
+        level: 1,
+        formats: ["open"],
+        ideas: [{ id: `i${index + 1}`, title, sources }],
+      })),
     });
     expect(request?.prompt).toBe(
       [
@@ -158,14 +158,19 @@ describe("Round 1", () => {
         "Write exactly one question per numbered slot, at its level.",
         "Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.",
         "1. Warm-up, level 1",
+        "Format: open.",
         "- i1: Evaporation. The sun turns sea water into vapour.",
         "2. Warm-up, level 1",
+        "Format: open.",
         "- i2: Condensation. Vapour cools into clouds.",
         "3. Warm-up, level 1",
+        "Format: open.",
         "- i3: Rain. Clouds drop water as rain.",
         "4. Warm-up, level 1",
+        "Format: open.",
         "- i4: Rivers. Rain runs back to the sea.",
         "5. Warm-up, level 1",
+        "Format: open.",
         "- i5: Ice. Some water is stored as ice.",
         "Glossary so far: Vapour. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
         "Return the questions with their slot number and text.",

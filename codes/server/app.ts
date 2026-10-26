@@ -117,12 +117,12 @@ function openSessionsFolder(
   fetchedPages: FetchedPagesStore,
   sessionsFolders: () => SessionsFolders,
   // The Language Setting, read when each Claude call is made and each text for the learner is written; the Quiz length
-  // Setting, read when each Lesson is written.
-  { language, quizLength }: Pick<SettingsStore, "language" | "quizLength">,
+  // Setting, read when each Lesson is written; the Grill question formats Setting, read when each Round is built.
+  { language, quizLength, grillFormats }: Pick<SettingsStore, "language" | "quizLength" | "grillFormats">,
 ): OpenSessionsFolder {
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, fetchedPages, language, pdfTexts);
   const shared = createSharedCommands(store, language);
-  const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
+  const grill = createGrillCommands(store, createGrillTutor(deps.runner, language, grillFormats), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language, quizLength), language);
   const translate = createTranslateSession(store, createTranslator(deps.runner), language);
   const service = createSessionService(
