@@ -48,24 +48,31 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       modes.ts               # mode names, command-type map per mode, isBriefingEditable
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
       lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
-      words.ts               # countWords: a Han character is one word, any other run of non-spaces one
-      translations.ts        # which version of each piece is shown: overlay, missing pieces, estimate (ADR 0005)
+      words.ts               # countWords: a Han character is one word, any other run of non-spaces one; hasHan
+      translations.ts        # Translations (ADR 0005): each unit's Language and versions, the overlay, otherLanguage
+      translationPieces.ts   # the Pieces: one table by kind (units, Modes, record, name), order, missing, estimate
+      translationAdditions.ts # where text Claude adds later is kept: withAdditionIn, grillWithAdditionsIn
+      jsonWalk.ts            # records walked as JSON (identityKeys, overlaid, covers, stillTranslates…)
       strings/               # the app's own text, an English and a Chinese dictionary per area:
                              # labels, shell, home, briefing, grill, learn, server; index.ts has
-                             # stringsFor(language), languageNames, languageTags
+                             # stringsFor(language), and languageNames, languageTags (languages.ts)
     server/
       main.ts                # wires real adapters, starts server, opens browser
       composeGrillTutor.ts   # builds everything for one Sessions folder; switching rebuilds
       claude/                # runner.ts (seam), sdkRunner.ts, scriptedRunner.ts, fakeClaudeScript.ts,
                              # tutor.ts, learnTutor.ts, replySchemas.ts, instructions.ts,
-                             # grillInstructions.md, learnInstructions.md
+                             # grillInstructions.md, learnInstructions.md,
+                             # translator.ts (the translate step), translationChecks.ts (pure),
+                             # translationInstructions.md
       grill/                 # rules.ts (pure), grillCommands.ts
       learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
-      sessions/              # store.ts, service.ts (queue), sharedCommands.ts, markdown.ts
+      sessions/              # store.ts, service.ts (queue), sharedCommands.ts, briefing.ts, markdown.ts,
+                             # translateSession.ts (the translateSession command)
       ingest/                # ingest.ts, converters.ts, officePdfExporter.ts
       settings/              # settingsStore.ts (the only settings.json reader/writer),
                              # sessionsFolders.ts (+ Windows folder picker)
-      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, testApp.ts (test harness), *.test.ts
+      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, testApp.ts (test harness),
+                             # translationTestSupport.ts (the Translation tests' helpers), *.test.ts
     web/                     # Vite root
       index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, styles.css}
       src/screens/  src/components/
@@ -77,9 +84,10 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
 web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per Session)
                                        ├─ sharedCommands ─┐
                                        ├─ grillCommands ──┼─▶ grill/rules (pure)   ─┐
-                                       └─ learnCommands ──┘   learn/rules (pure)    ├─▶ SessionStore (disk)
+                                       ├─ learnCommands ──┘   learn/rules (pure)    ├─▶ SessionStore (disk)
+                                       ├─ translateSession ─▶ Translations (pure) ──┘
                                               │                                      │
-                                              └─▶ Tutor / LearnTutor ─▶ ClaudeRunner [seam: sdk | scripted]
+                                              └─▶ Tutor / LearnTutor / Translator ─▶ ClaudeRunner [seam: sdk | scripted]
                                    Ingest ─▶ converters + OfficePdfExporter [seam: powershell | fake]
 ```
 
@@ -87,23 +95,24 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 |---|---|---|
 | **grill/rules** | `applyGrillEvent(progress, ideas, event)`, `planNextRound(progress, ideas)` | Levels, statuses, understood-at-Apply, hint cap, pick order, final-round grouping and pass/fail, start over. Throws `GrillRuleError` on illegal events. |
 | **learn/rules** | `applyLearnEvent`, `shuffleQuiz`, `planReviewLessons`, `nextReviewGroup`, `isReviewUnlocked`, `lessonFileName`, `nextLessonNumber` | Learn's state machine; seeded shuffle (mulberry32); review grouping (≤6 per group). |
-| **SessionStore** | `list, listRemoved, existingFolderNames, create, read, write, remove, restore, writeLearnFiles, deleteLearnFolder, learnFilePath, deleteTranscript, documentPath, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md rendering, transcript deletion. |
+| **SessionStore** | `list, listRemoved, existingFolderNames, create, copyPrefill, read, readLive, write, readGrill, writeGrill, readLearn, writeLearn, readRecords, writeRecords, renderFilesInLanguage, remove, restore, deleteLearnFolder, readLearnFile, readDocsFile, readDocument, deleteTranscript, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md + Learn's pages rendering (each piece's version in the current Language, else its original; `rendered.json` says which Language they were rendered in), transcript deletion. `readRecords` / `writeRecords` read and save the Session and both Modes' progress together (`SessionRecords`), rendering the files once. |
 | **Ingest** | `check({files:[{name,sha256}]})`, `ingest(sessionFolder, droppedFiles)` | Hashing, cache, converters, Office export, duplicate/empty/unsupported rejection (whole batch rejected before writing). |
-| **Tutor** (per Mode) | `brief, findSources, buildRound, grade, hint, explain, answerSideQuestion, simplify, summarize, compact` | Prompts, JSON schema, zod validation + step checks, one retry, location normalisation, fresh-conversation context. |
+| **Tutor** (per Mode) | `brief, findSources, buildRound, grade, hint, explain, answerSideQuestion, simplify, summarize, compact` | Prompts, JSON schema, zod validation + step checks, one retry, location normalisation, fresh-conversation context. Each step that writes text returns `writtenIn`, the Language its call was made in. |
 | **LearnTutor** | `writeLesson, writeReviewLesson, rewriteLesson` | Lesson prompts, quiz checks. |
+| **Translator** | `createTranslator(runner) → { translatePiece({records, piece, target, sessionFolder, signal}) → records }` | The translate step: a one-off call (`mode: null`: no conversation resumed or kept) on the Session's model with the translation instructions and the target's Language instruction; per piece kind, the JSON sent, the reply schema and how the reply goes back to the units; the checks (`translationChecks.ts`: structure, quotes, maths) with one retry; `ClaudeReplyError` after two failures. Saves nothing. |
 | **ClaudeRunner** (seam) | `run(request) → {output, sdkSessionId}`, `compact(request)` | `sdkRunner` (real) or `scriptedRunner` (tests, `dev:fake`). |
 | **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
-| **SessionService** | `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. |
+| **SessionService** | `createSessionService(store, handle, language)`: `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands`; handlers get `context = {setBusy, signal, workingFor(modes)}` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. Each view is the records overlaid in `language()` with the offer to translate; `subscribe` brings the Session's saved files into the current Language (`renderFilesInLanguage`). `workingFor` says which Modes' Start over cancels a running command (translateSession, piece by piece). |
 | **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so a Language save and a folder save never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. |
 | **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` | The saved list (through the SettingsStore), folder checks, switching. |
 | **strings** | `stringsFor(language) → {labels, shell, home, briefing, grill, learn, server}`; web: `useStrings()`, `useLanguage()`, `<LanguageProvider>` | Every user-facing string in English and Chinese; the Chinese dictionaries are typed against the English, so a missing one fails the typecheck. Strings with values are functions. |
-| **Translations** (`shared/translations.ts`, pure) | `overlayRecords / overlaySession / overlayGrill / overlayLearn(…, language)`, `missingPieces`, `translationOffer`, `translationMinutes`, `unitsOf`, `languageOf`, `hasVersionIn`, `shownIn`, `textOf`, `withTranslation` | Each record's `writtenIn` (else Han detection) and `translations`; the overlay (text from the current Language's version, everything else from the original; no bookkeeping fields); the pieces in translation order (Briefing first); the learner's own words never counted. The view, prompts, saved pages and the Summary file are built from the overlay; commands save to the originals. |
+| **Translations** (pure; `shared/translations.ts`, `translationPieces.ts`, `translationAdditions.ts`) | translations: `overlayRecords / overlaySession / overlayGrill / overlayLearn(…, language)`, `languageOf`, `hasVersionIn`, `shownIn`, `shownTexts`, `textOf`, `withTranslation`, `isLearnersOwn`, `otherLanguage`; translationPieces: `allPieces`, `missingPieces`, `unitsOf`, `modesOf`, `savedIn`, `pieceName`, `translationOffer`, `translationMinutes`; translationAdditions: `withAdditionIn`, `grillWithAdditionsIn` | Each record's `writtenIn` (else Han detection) and `translations`; the overlay (text from the current Language's version, everything else from the original; no bookkeeping fields); one table of what each kind of Piece is made of, which Modes it belongs to, which record keeps it and its name; the pieces in translation order (Briefing first); the learner's own words never counted; the additions rule (text Claude adds goes on the version in the Language of its call, which becomes the original when it was a Translation; the other version counts as missing). The view, prompts, saved pages and the Summary file are built from the overlay; commands save to the originals. |
 | **api** | Hono app | Thin: parse with zod, call module, map errors. |
 
 ### Command flow (every Claude-backed action)
 1. `POST /api/sessions/:id/commands` with a `SessionCommand` (discriminated union on `type`).
 2. `SessionService.run` enqueues it behind the Session's earlier commands (two clicks never race; shared glossary never overwritten). Start over first cancels its own Mode's queued/running commands (AbortSignal); Delete cancels all. `translateSession` works for the Mode of the piece it is translating (both Modes for the Briefing; `context.workingFor`), so a Start over cancels it while it is on that Mode's piece, or as it reaches one.
-3. The command is routed by schema: shared → `sharedCommands` (`translateSession` → `translateSession.ts`, one translate call per missing piece, each saved as it passes), Grill → `grillCommands`, Learn → `learnCommands`.
+3. The command is routed by schema: shared → `sharedCommands` (`translateSession` → `translateSession.ts`, one translate call per missing piece, each saved as it passes; it ends with an error naming the pieces that failed their checks twice, with the ending error's message when another error stopped it), Grill → `grillCommands`, Learn → `learnCommands`.
 4. The handler: read record → check with the pure rules (a "dry run" event before spending a Claude call) → `context.setBusy("Grading…", questionId?)` (published to SSE) → call Tutor → apply event → `store.write`.
 5. Errors are **never thrown to the client**: they are stored as `view.error = {command, message}` and the page shows Retry. A handler can throw `RetryWithCommandError` to make Retry send a different command (e.g. the grade was saved but the Summary failed → Retry = `writeSummary`; first Lesson failed after accepting → Retry = `openLesson`). A cancelled call isn't an error.
 6. After every command, the new view is published to subscribers and returned.
@@ -112,7 +121,7 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 `composeGrillTutor` builds store + service + routes for one Sessions folder (`openSessionsFolder`). An outer Hono app forwards every request to the open one (`open.app.fetch(req.raw, env)`). `change()` refuses while `service.hasQueuedCommands()`. The returned `service` and `store` are getters (tests use them).
 
 ### The Language getter
-`createApp` builds one SettingsStore and passes `settings.language` (a getter, `() => Language`, never a value) to everything that writes for the learner: the SessionStore (Summary file, Learn's saved pages, Session name rules' messages), the shared, Grill and Learn command handlers (busy messages, rename's name messages) both Tutors (the Language instruction appended to each step's instructions) and the SessionService (each view is the records overlaid in the Language, with the offer to translate; opening a Session re-renders its files if they were rendered in the other one). Each reads it at the moment it is used, so a switch takes effect from the next call or write with no restart; a running call finishes in the Language it started with.
+`createApp` builds one SettingsStore and passes `settings.language` (a getter, `() => Language`, never a value) to everything that writes for the learner: the SessionStore (Summary file, Learn's saved pages, Session name rules' messages), the shared, Grill and Learn command handlers (busy messages, rename's name messages), the translateSession command (the Language translated into, read again before each piece), both Tutors (the Language instruction appended to each step's instructions) and the SessionService (each view is the records overlaid in the Language, with the offer to translate; opening a Session re-renders its files if they were rendered in the other one). Each reads it at the moment it is used, so a switch takes effect from the next call or write with no restart; a running call finishes in the Language it started with.
 
 ## 2.4 On disk
 
@@ -140,17 +149,22 @@ Session {
   id, title, createdAt, updatedAt, model: "claude-opus-5-5"|"claude-sonnet-5-5",
   directions, copiedFrom?, startedWith?: Mode, removedAt?,
   files: { name, type, path, sha256, extractedPath?, pdfExportPath? }[]   // ≥1
-  briefing?: { summary, simplerSummary? }
-  ideas: { id, title, description, sources: SourceLocation[], addedByYou?, notInDocuments? }[]
-  glossary: { term, definition, source? }[]
+  briefing?: { summary, simplerSummary?, ⟨T⟩ }
+  ideas: { id, title, description, sources: SourceLocation[], addedByYou?, notInDocuments?, rewordedByYou?, ⟨T⟩ }[]
+  glossary: { term, definition, source?, editedByYou?, ⟨T⟩ }[]
   notes: { id: "n1".., text (≤2000), ideaId?, createdAt }[]   // default []
 }
+// ⟨T⟩ = writtenIn?: Language, translations?: { [other Language]?: <the record's text> } (ADR 0005). The text
+// shapes are the `…TextSchema`s: BriefingText { summary, simplerSummary? }, KeyIdeaText { title, description },
+// GlossaryTermText { term, definition }, RoundText { questions: { id, text, hints, feedback?, simplerFeedback? }[] },
+// SideQuestionText { answer, simpler? }, GrillSummaryText { overview, takeaways }, LessonText { content's texts,
+// quiz: { question, choices, explanation }[] }. rewordedByYou / editedByYou: the learner's words, never translated.
 GrillProgress {
   status: "briefing"|"active"|"final"|"finished", sdkSessionId?,
   ideaProgress: { ideaId, status: "unseen"|"missed"|"partial"|"understood", level: 1|2|3|4 }[]
-  rounds: { number, kind: "normal"|"final", questions: Question[1..5] }[]
-  sideQuestions: { question, answer, location?, isHint?, simpler? }[]
-  summary?: { overview, takeaways: { ideaId, takeaway }[] }
+  rounds: { number, kind: "normal"|"final", questions: Question[1..5], ⟨T⟩ }[]
+  sideQuestions: { question, answer, location?, isHint?, simpler?, ⟨T⟩ }[]
+  summary?: { overview, takeaways: { ideaId, takeaway }[], ⟨T⟩ }
 }
 Question { id: "r2q3", text, ideaIds[≥1], level, answer?, hints: string[], gaveUp,
            verdicts?: { ideaId, verdict: "correct"|"partial"|"wrong"|"gave-up" }[],
@@ -160,14 +174,17 @@ LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, lessons: 
 Lesson { number, kind: "idea"|"review", ideaIds, createdAt, fileName,
          content: { title, whyItMatters, sections: { heading, text, sources[≥1], ideaIds?, addedFromQuestion? }[],
                     example: { text, source? }, recap: string[], buildsOnIdeaIds, referenceEntries: { label, text }[] },
-         quiz: { question, kind: "single"|"multiple", choices, correctIndexes, explanation, ideaIds?, chosenIndexes? }[] }
+         quiz: { question, kind: "single"|"multiple", choices, correctIndexes, explanation, ideaIds?, chosenIndexes? }[],
+         ⟨T⟩ }
+TranslationPiece = {kind:"briefing"} | {kind:"lesson", lessonNumber} | {kind:"round", roundNumber}
+                 | {kind:"sideQuestions", mode} | {kind:"summary"}
 ```
 Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 
 **Legacy data:** old files may carry status `"ended"` (End session was removed). Parse it with a zod transform: an ended Grill becomes `final` if its last round is final, `active` if it has rounds, else `briefing`; an ended Learn becomes `active` if it has lessons, else `briefing`. Old Questions with `unanswered: true` are just stripped (they reopen). You only need this if you import old data.
 
 ### Session view (what the page renders)
-`SessionView = { session, grill | null, learn | null, busy: {command, message, questionId?} | null, error: {command, message} | null }`
+`SessionView = { session, grill | null, learn | null, translation: { missingPieces, minutes } | null, busy: {command, message, questionId?} | null, error: {command, message} | null }`. `session`, `grill` and `learn` are the records overlaid in the current Language (each piece's version in it, else its original; no `writtenIn` or `translations`); `translation` is the offer to translate the pieces with no version in it (null when none).
 
 ### Home list item
 `{ id, title, createdAt, updatedAt, stage: "reading"|GrillStatus, roundCount, understoodCount, ideaCount, learnStatus?, lessonsDoneCount, modes: Mode[], removedAt? }`. `stage` = Grill status, else `briefing` if a Briefing exists, else `reading`. `modes` = Modes started; before any, `[startedWith]` (both if unknown).
@@ -233,11 +250,11 @@ Errors: `{ error: string }`. `SessionNotFoundError` → 404; name, document, inv
 Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted text get viewer content types, anything else downloads (no Document ever runs as a web page).
 
 ### Commands (`SessionCommand.type`)
-- **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`.
+- **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`, `translateSession` (no arguments: translates every piece missing in the current Language, the Briefing first; refused with 409 when none is).
 - **Grill:** `start`, `acceptBriefing`, `answer {questionId, answer}`, `hint {questionId}`, `giveUp {questionId}`, `nextRound`, `sideQuestion {question}`, `simplify {target: {kind:"briefing"} | {kind:"feedback", questionId} | {kind:"sideAnswer", sideQuestionIndex}}`, `writeSummary`, `startOver`, `compact`, `clearSideQuestions`.
 - **Learn:** `learnStart`, `learnAcceptBriefing {ideaId?}`, `openLesson {ideaId?}`, `answerQuiz {lessonNumber, questionIndex, chosenIndexes}`, `openReviewLesson`, `learnSideQuestion {question}`, `learnSimplify {sideQuestionIndex}`, `regenerateLesson {lessonNumber}`, `addAnswerToLesson {lessonNumber, sideQuestionIndex}`, `learnStartOver`, `learnCompact`, `learnClearSideQuestions`.
 
-Busy messages: "Reading documents…", "Looking for your ideas in the documents…", "Building Round 1…" / "Building the next round…" / "Building the Final round…", "Grading…", "Thinking of a hint…", "Explaining…", "Asking Claude…", "Simplifying…", "Writing your summary…", "Compacting Claude's memory of this Grill…", "Writing your lesson…", "Writing your review lesson…", "Writing your lesson again…", "Rewriting your lesson with that answer…".
+Busy messages: "Reading documents…", "Looking for your ideas in the documents…", "Building Round 1…" / "Building the next round…" / "Building the Final round…", "Grading…", "Thinking of a hint…", "Explaining…", "Asking Claude…", "Simplifying…", "Writing your summary…", "Compacting Claude's memory of this Grill…", "Writing your lesson…", "Writing your review lesson…", "Writing your lesson again…", "Rewriting your lesson with that answer…", "Translating N of M…" (piece N of the M missing).
 
 ## 2.6 Safety rules
 - Every Session id must pass the name rules and resolve **directly** inside the Sessions folder; every file path must resolve inside the Session (or its `learn/`) folder, else 404.

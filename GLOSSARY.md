@@ -151,3 +151,7 @@ _Avoid_: Locale
 **Translation**:
 A version of Claude's writing in a Session in the other Language, written by Claude on request and kept beside the original, so either Language can be shown. Quotes from the Documents and the learner's own words are never translated.
 _Avoid_: Localisation, conversion
+
+**Piece**:
+One part of a Session translated as a whole: the Briefing, a Lesson, a Round, a Mode's Side questions, or the Summary.
+_Avoid_: Chunk, section, item
