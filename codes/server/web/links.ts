@@ -1,14 +1,17 @@
 // The links a fetched HTML page holds: every `<a href>` and `<area href>`, in the order they appear, resolved against
-// the page's address (or its first `<base href>`) and normalised as the Crawler compares addresses. Parsed with
-// parse5, as the HTML converter reads pages, so comments, scripts and malformed markup are read as a browser would.
+// the page's address (or its first `<base href>`) and normalised as the Crawler compares addresses. The page is read
+// in its declared charset and parsed with parse5, as the HTML converter reads pages, so non-ASCII links, comments,
+// scripts and malformed markup are read as a browser would.
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
+import { decodedHtml } from "../ingest/html";
 import { normalisedAddress } from "./scope";
 
 type HtmlNode = DefaultTreeAdapterTypes.Node;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
 
-export function extractLinks(html: string, baseUrl: string): string[] {
-  const elements = elementsOf(parse(html));
+// `charset`: the page's encoding as its web server declared it.
+export function extractLinks(bytes: Uint8Array, baseUrl: string, charset?: string): string[] {
+  const elements = elementsOf(parse(decodedHtml(bytes, charset)));
   const baseHref = elements.find((element) => element.tagName === "base" && hrefOf(element) !== undefined);
   const base = (baseHref === undefined ? null : normalisedAddress(hrefOf(baseHref)!, baseUrl)) ?? baseUrl;
   return elements.flatMap((element) => {

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import { defaultMaxPages, maxMaxPages } from "../../shared/webLinks";
+import { charsetOfContentType } from "../ingest/converters";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
 import { allowEverything, parseRobots, type Robots } from "./robots";
@@ -167,7 +168,8 @@ export function createCrawler({
         const { kind: _kind, ...original } = item;
         await keep?.(original, result.bytes);
         if (item.type !== "html") continue;
-        for (const linked of extractLinks(new TextDecoder().decode(result.bytes), item.finalAddress)) {
+        const charset = charsetOfContentType(item.contentType);
+        for (const linked of extractLinks(result.bytes, item.finalAddress, charset)) {
           if (seen.has(linked)) continue;
           seen.add(linked);
           const url = new URL(linked);

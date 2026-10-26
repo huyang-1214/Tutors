@@ -69,7 +69,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
       sessions/              # store.ts, service.ts (queue), sharedCommands.ts, briefing.ts, markdown.ts,
                              # translateSession.ts (the translateSession command)
-      ingest/                # ingest.ts, converters.ts, officePdfExporter.ts
+      ingest/                # ingest.ts, converters.ts, officePdfExporter.ts,
+                             # html.ts (decoding HTML in its declared charset; the converter and links.ts share it)
       web/                   # webFetcher.ts (seam), crawler.ts, robots.ts, scope.ts, links.ts,
                              # crawls.ts (the crawl jobs), fetchedPages.ts (the fetched-pages store)
       settings/              # settingsStore.ts (the only settings.json reader/writer),

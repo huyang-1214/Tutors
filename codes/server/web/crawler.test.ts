@@ -86,6 +86,22 @@ describe("Crawler", () => {
       );
     });
 
+    it("follows links in a page's declared charset", async () => {
+      // `<a href="中文.html">` in GBK.
+      const encode = (text: string) => new TextEncoder().encode(text);
+      const body = new Uint8Array([...encode(`<a href="`), 0xd6, 0xd0, 0xce, 0xc4, ...encode(`.html">x</a>`)]);
+      const { crawl } = crawlOf({
+        pages: {
+          "https://x.com/guide/": { contentType: "text/html; charset=gbk", body },
+          "https://x.com/guide/%E4%B8%AD%E6%96%87.html": html(`Chinese`),
+        },
+      });
+      expect(addresses((await crawl("https://x.com/guide/")).items)).toEqual([
+        "https://x.com/guide/",
+        "https://x.com/guide/%E4%B8%AD%E6%96%87.html",
+      ]);
+    });
+
     it("covers the whole site for a link to its root", async () => {
       const { crawl } = crawlOf({
         pages: {
