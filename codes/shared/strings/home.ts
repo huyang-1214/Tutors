@@ -3,6 +3,10 @@
 import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
 
+// What a crawl that stopped at the limit checked: every item counted, those listed, those the same as another, and
+// those that failed.
+export type CheckedPages = { checked: number; listed: number; duplicates: number; failed: number };
+
 const en = {
   // The Session name rules' messages, shown live in the new-Session form and sent by the server.
   nameRules: {
@@ -62,6 +66,50 @@ const en = {
       const newFiles = `Converting ${converting} new ${converting === 1 ? "file" : "files"}`;
       return reusing === 0 ? `${newFiles}…` : `${newFiles}, reusing ${reusing}…`;
     },
+  },
+
+  // The Web link row under the drop box, and the found pages in the Documents list.
+  webLink: {
+    heading: "🌐 Add pages from a link:",
+    addressLabel: "Web link",
+    addressPlaceholder: "https://example.com/guide/",
+    // Around the page limit's field: "up to [50] pages".
+    upTo: "up to",
+    pages: "pages",
+    maxPagesLabel: "Most pages to find",
+    maxPagesProblem: (max: number): string => `The page limit is a whole number from 1 to ${max}.`,
+    find: "Find pages",
+    findAgain: "Find pages again",
+    // A Copy's link, not found again yet.
+    copiedLink: "from the copied session; find its pages again for the site's latest content",
+    found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
+    cancel: "Cancel",
+    // The scope a crawled link covers: the folder's address.
+    pagesUnder: (folder: string): string => `Pages under ${folder}`,
+    // The limit counts every page checked: listed, the same as another (left out), or failed (listed with its problem).
+    stoppedAtLimit: ({ checked, listed, duplicates, failed }: CheckedPages): string =>
+      `Stopped after checking ${checked} ${checked === 1 ? "page" : "pages"}: ` +
+      [
+        `${listed} listed`,
+        ...(duplicates === 0 ? [] : [`${duplicates} the same as another`]),
+        ...(failed === 0 ? [] : [`${failed} failed`]),
+      ].join(", "),
+    cancelled: "cancelled; the pages found by then are kept",
+    alreadyListed: (count: number): string =>
+      count === 1
+        ? "1 page found is already in the list, so it was left out."
+        : `${count} pages found are already in the list, so they were left out.`,
+    // The events stream was lost (the server restarted, say).
+    lostCrawl: "Lost track of the crawl. Find the pages again.",
+    alreadyFetched: "✓ already fetched",
+    newlyFetched: "newly fetched",
+    words: (count: number): string => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
+    nothingReadable: "Nothing readable here; it may need a login or JavaScript.",
+    // The words of the Documents and ticked pages Start would send; a dropped file's and a PDF's aren't counted.
+    total: (words: number, uncounted: number): string =>
+      `In all: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
+      (uncounted === 0 ? "" : `, plus ${uncounted} ${uncounted === 1 ? "file" : "files"} not counted`),
+    tooMuch: "⚠ Claude may not read all of this; untick some pages.",
   },
 
   lists: {
@@ -182,6 +230,39 @@ const zh: HomeStrings = {
     saving: "正在保存文档…",
     converting: (converting, reusing) =>
       reusing === 0 ? `正在转换 ${converting} 个新文件…` : `正在转换 ${converting} 个新文件，复用 ${reusing} 个…`,
+  },
+
+  webLink: {
+    heading: "🌐 从链接添加网页：",
+    addressLabel: "网址",
+    addressPlaceholder: "https://example.com/guide/",
+    upTo: "最多",
+    pages: "个网页",
+    maxPagesLabel: "最多查找的网页数",
+    maxPagesProblem: (max) => `网页上限须是 1 到 ${max} 之间的整数。`,
+    find: "查找网页",
+    findAgain: "重新查找网页",
+    copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
+    found: (count) => `已找到 ${count} 个网页…`,
+    cancel: "取消",
+    pagesUnder: (folder) => `${folder} 下的网页`,
+    stoppedAtLimit: ({ checked, listed, duplicates, failed }) =>
+      `检查了 ${checked} 个网页后停止：` +
+      [
+        `列出 ${listed} 个`,
+        ...(duplicates === 0 ? [] : [`${duplicates} 个与其他网页相同`]),
+        ...(failed === 0 ? [] : [`${failed} 个失败`]),
+      ].join("，"),
+    cancelled: "已取消；保留目前找到的网页",
+    alreadyListed: (count) => `找到的网页中有 ${count} 个已在列表里，已略过。`,
+    lostCrawl: "跟丢了这次查找。请重新查找网页。",
+    alreadyFetched: "✓ 已抓取过",
+    newlyFetched: "新抓取",
+    words: (count) => `${count.toLocaleString("en-US")} 字`,
+    nothingReadable: "这里没有可读的内容；可能需要登录或 JavaScript。",
+    total: (words, uncounted) =>
+      `合计 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
+    tooMuch: "⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。",
   },
 
   lists: {

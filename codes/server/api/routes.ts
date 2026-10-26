@@ -6,6 +6,7 @@ import { startCommandOf } from "../../shared/modes";
 import {
   documentCheckRequestSchema,
   documentViewSchema,
+  fetchedItemSchema,
   newSessionFieldsSchema,
   restoreRequestSchema,
   sessionCommandSchema,
@@ -15,8 +16,10 @@ import {
   type RemovedSessions,
   type SessionEvent,
   type SessionsFolders,
+  webAddressSchema,
 } from "../../shared/schemas";
 import {
+  CrawlNotFoundError,
   DocumentError,
   DocumentNotFoundError,
   InvalidFolderError,
@@ -24,6 +27,7 @@ import {
   SessionNameError,
   SessionNotFoundError,
   SessionsFolderError,
+  WebLinkError,
 } from "../errors";
 import type { Ingest } from "../ingest/ingest";
 import type { SessionService } from "../sessions/service";
@@ -70,6 +74,8 @@ export function createRoutes(
       ),
       copiedFrom: fields.copiedFrom,
       keptFileNames: z.array(z.string()).parse(form.getAll("keptFileNames")),
+      fetchedItems: z.array(fetchedItemSchema).parse(form.getAll("fetchedItems").map(jsonOrNull)),
+      webLinks: z.array(webAddressSchema).parse(form.getAll("webLinks")),
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
     // A Session deleted while its Briefing is written is no failure.
@@ -158,12 +164,17 @@ export function createRoutes(
 
 // Every API error as `{ error }` with its status code.
 export function answerError(error: Error, c: Context): Response {
-  if (error instanceof SessionNotFoundError || error instanceof DocumentNotFoundError) {
+  if (
+    error instanceof SessionNotFoundError ||
+    error instanceof DocumentNotFoundError ||
+    error instanceof CrawlNotFoundError
+  ) {
     return c.json({ error: error.message }, 404);
   }
   if (
     error instanceof SessionNameError ||
     error instanceof DocumentError ||
+    error instanceof WebLinkError ||
     error instanceof SessionsFolderError ||
     error instanceof InvalidFolderError
   ) {
@@ -173,6 +184,16 @@ export function answerError(error: Error, c: Context): Response {
   if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
   console.error(error);
   return c.json({ error: "Something went wrong on the server." }, 500);
+}
+
+// A form part's JSON, or null (as invalid as any wrong value) when it is a file or isn't JSON.
+function jsonOrNull(part: FormDataEntryValue): unknown {
+  if (typeof part !== "string") return null;
+  try {
+    return JSON.parse(part);
+  } catch {
+    return null;
+  }
 }
 
 // A Document is only ever viewed as a PDF or plain text, never sniffed into anything else; any other file downloads.

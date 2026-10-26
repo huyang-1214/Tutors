@@ -163,11 +163,15 @@ function renderers(session: Session) {
 
 // A citation as a link to the Document, relative to `learn/lessons/`: its PDF (the copy, or a Word or PowerPoint
 // export) at the page or slide, else its extracted text, else the copy itself when it is text. Never an original
-// HTML, Word, PowerPoint or spreadsheet file: a dropped HTML file opened from disk would run.
+// HTML, Word, PowerPoint or spreadsheet file: a dropped HTML file opened from disk would run. A web Document's
+// citation shows the address it was fetched from beside it, as text, so the page still needs nothing online.
 export function citationLink(session: Session, location: SourceLocation, language: Language): string {
   const label = `📄 ${escapeHtml(stringsFor(language).labels.locationLabel(location))}`;
   const target = citationTarget(session, location);
-  return target === null ? `<span class="citation">${label}</span>` : `<a href="${escapeHtml(target)}">${label}</a>`;
+  const link =
+    target === null ? `<span class="citation">${label}</span>` : `<a href="${escapeHtml(target)}">${label}</a>`;
+  const address = session.files.find(({ name }) => name === location.file)?.address;
+  return address === undefined ? link : `${link}<span class="address">🌐 ${escapeHtml(address)}</span>`;
 }
 
 function citationTarget(session: Session, { file, page, slide }: SourceLocation): string | null {

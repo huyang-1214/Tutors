@@ -17,6 +17,7 @@ const prefill = {
   directions: "Focus on rain.",
   model: "claude-opus-5-5",
   files: [{ name: "notes.md", sha256: "a".repeat(64) }],
+  webLinks: [],
 };
 
 beforeEach(() => {

@@ -1,6 +1,6 @@
 // The conversion cache: `<cacheDir>/<sha256>-v<converterVersion>/` holds a Document's converted text, and the PDF
 // export of a Word or PowerPoint Document, so the same content is converted once whatever its name and whichever
-// Session drops it. Ingest is its only user.
+// Session drops it. The version is the Document type's converter's. Ingest is its only user.
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,8 +34,12 @@ const metaSchema = z.object({
   convertedAt: z.iso.datetime(),
 });
 
-export function createConversionCache(cacheDir: string, converterVersion: number): ConversionCache {
-  const entryFolder = (sha256: string): string => join(cacheDir, `${sha256}-v${converterVersion}`);
+export function createConversionCache(
+  cacheDir: string,
+  converterVersionOf: (type: DocumentType) => number,
+): ConversionCache {
+  const entryFolder = (sha256: string, type: DocumentType): string =>
+    join(cacheDir, `${sha256}-v${converterVersionOf(type)}`);
 
   // The entry's metadata, or null when the entry is missing, unfinished or damaged.
   const readMeta = async (folder: string): Promise<z.infer<typeof metaSchema> | null> => {
@@ -47,7 +51,7 @@ export function createConversionCache(cacheDir: string, converterVersion: number
   };
 
   const read = async (sha256: string, type: DocumentType): Promise<CachedConversion | null> => {
-    const folder = entryFolder(sha256);
+    const folder = entryFolder(sha256, type);
     const meta = await readMeta(folder);
     // The same bytes dropped as another type were converted differently.
     if (meta === null || meta.type !== type) return null;
@@ -67,7 +71,7 @@ export function createConversionCache(cacheDir: string, converterVersion: number
     // Built in a temp folder, then renamed into place (retried as every save is), so a reader never sees half an
     // entry.
     async store(sha256, type, text, exportPdf) {
-      const folder = entryFolder(sha256);
+      const folder = entryFolder(sha256, type);
       const temp = `${folder}.${randomUUID()}.tmp`;
       try {
         await mkdir(temp, { recursive: true });
@@ -77,7 +81,12 @@ export function createConversionCache(cacheDir: string, converterVersion: number
           pdf = new Uint8Array(await readFile(join(temp, pdfFile)));
         }
         await writeFile(join(temp, textFile), text);
-        const meta = { sha256, type, converterVersion, convertedAt: new Date().toISOString() };
+        const meta = {
+          sha256,
+          type,
+          converterVersion: converterVersionOf(type),
+          convertedAt: new Date().toISOString(),
+        };
         await writeFile(join(temp, metaFile), `${JSON.stringify(meta, null, 2)}\n`);
         const built = { text, pdf };
         // Another Session finished the same entry first, which is fine: it holds the same. An entry of another type

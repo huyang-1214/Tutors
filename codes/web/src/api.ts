@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   apiErrorSchema,
   copyPrefillSchema,
+  crawlViewSchema,
   documentChecksSchema,
   homeDataSchema,
   pickedFolderSchema,
@@ -11,6 +12,8 @@ import {
   sessionViewSchema,
   settingsSchema,
   type CopyPrefill,
+  type CrawlRequest,
+  type CrawlView,
   type DocumentCheck,
   type DocumentCheckRequest,
   type DocumentView,
@@ -89,6 +92,25 @@ export async function checkDocuments(files: DocumentCheckRequest["files"]): Prom
     body: JSON.stringify({ files } satisfies DocumentCheckRequest),
   });
   return checked.files;
+}
+
+// Starts crawling a Web link; a link that can't be crawled throws ApiError with the server's explanation.
+export function startCrawl(crawl: CrawlRequest): Promise<CrawlView> {
+  return request("/api/crawls", crawlViewSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(crawl),
+  });
+}
+
+// The crawl's events stream: its view now, then at each change, ending with how it ended.
+export function crawlEventsPath(crawlId: string): string {
+  return `/api/crawls/${encodeURIComponent(crawlId)}/events`;
+}
+
+// Stops a crawl, keeping what it found; returns how it ended.
+export function cancelCrawl(crawlId: string): Promise<CrawlView> {
+  return request(`/api/crawls/${encodeURIComponent(crawlId)}/cancel`, crawlViewSchema, { method: "POST" });
 }
 
 // Deletes a Session: hidden from the lists (restorable), or with `deleteFolder` its folder and Claude conversation too.

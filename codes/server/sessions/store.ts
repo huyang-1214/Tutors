@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { isConverted, readAsItIs } from "../../shared/fileTypes";
+import { documentTypeOf, extensionOf, isConverted, readAsItIs } from "../../shared/fileTypes";
 import { isLessonDone } from "../../shared/lessonProgress";
 import type { z } from "zod";
 import {
@@ -15,6 +15,7 @@ import {
   type CopyPrefill,
   type DamagedFolder,
   type DocumentView,
+  type FetchedItem,
   type GrillProgress,
   type Language,
   type LearnProgress,
@@ -30,6 +31,7 @@ import { stringsFor } from "../../shared/strings";
 import type { NameRuleStrings } from "../../shared/strings/home";
 import { overlayGrill, overlayLearn, overlaySession, type SessionRecords } from "../../shared/translations";
 import type { DocumentTexts } from "../../shared/visualChecks";
+import { countWords } from "../../shared/words";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -49,6 +51,8 @@ import {
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
 import type { PdfTexts } from "../ingest/pdfText";
 import { renderLearnFiles } from "../learn/lessonDocuments";
+import { charsetOfContentType } from "../web/contentType";
+import type { FetchedPagesStore } from "../web/fetchedPages";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -61,6 +65,10 @@ export type NewSession = {
   // Documents need the original.
   copiedFrom: string | undefined;
   keptFileNames: string[];
+  // A crawl's items to make Documents of, read from the fetched-pages store (never fetched again), and the Web links
+  // the learner gave.
+  fetchedItems: FetchedItem[];
+  webLinks: string[];
 };
 
 export type SessionStore = {
@@ -143,13 +151,15 @@ const learnFile = join(learnFolder, "learn.json");
 const renderedInFile = "rendered.json";
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
-// checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
-// saved pages are rendered, so their fixed text follows the Language from the next write on, and whenever a Session
-// name is checked, for the name rules' messages. `pdfTexts` reads PDF Documents' text layers.
+// checks, converts and writes a new Session's Documents; `fetchedPages` holds the originals a crawl fetched. `language`
+// is read whenever the Summary file or Learn's saved pages are rendered, so their fixed text follows the Language from
+// the next write on, and whenever a Session name is checked, for the name rules' messages. `pdfTexts` reads PDF
+// Documents' text layers.
 export function createSessionStore(
   sessionsFolder: string,
   claudeConfigDir: string,
   ingest: Ingest,
+  fetchedPages: FetchedPagesStore,
   language: () => Language,
   pdfTexts: PdfTexts,
 ): SessionStore {
@@ -302,7 +312,8 @@ export function createSessionStore(
   };
 
   // The bytes of the original's Documents a Copy keeps, found by name in its record and read from its folder, under
-  // the names they have there. The original is only read.
+  // the names they have there. A web Document keeps its address, and is read in the charset its server declared, as
+  // the fetched-pages store recorded it for its content. The original is only read.
   const keptDocuments = async (original: Session, fileNames: string[]): Promise<DroppedDocument[]> => {
     const folder = sessionFolder(original.id);
     return Promise.all(
@@ -311,9 +322,31 @@ export function createSessionStore(
         if (document === undefined) throw new DocumentError(`${fileName} isn't a document of “${original.title}”.`);
         const path = resolve(folder, document.path);
         if (!isInside(folder, path)) throw new DocumentError(`${fileName} can't be copied.`);
-        return { fileName: document.name, bytes: new Uint8Array(await readFile(path)) };
+        const bytes = new Uint8Array(await readFile(path));
+        if (document.address === undefined) return { fileName: document.name, bytes };
+        const fetched = await fetchedPages.read(document.sha256);
+        const charset = fetched === null ? undefined : charsetOfContentType(fetched.page.contentType);
+        const kept = { fileName: document.name, bytes, address: document.address };
+        return charset === undefined ? kept : { ...kept, charset };
       }),
     );
+  };
+
+  // A crawl's items as Ingest takes them: each original as the crawl fetched it, read in the charset its server
+  // declared, under the name the form showed (given its type's extension when that name lacks it), with the address
+  // the store holds for it. An item the store doesn't hold is refused.
+  const fetchedDocuments = async (items: FetchedItem[]): Promise<DroppedDocument[]> => {
+    const documents: DroppedDocument[] = [];
+    for (const { id, name } of items) {
+      const stored = await fetchedPages.read(id);
+      if (stored === null) throw new DocumentError(stringsFor(language()).server.web.notFetched(name));
+      const { page, bytes } = stored;
+      const fileName = documentTypeOf(name) === page.type ? name : `${name}${extensionOf(page.type)}`;
+      const address = page.finalAddress;
+      const charset = charsetOfContentType(page.contentType);
+      documents.push(charset === undefined ? { fileName, bytes, address } : { fileName, bytes, address, charset });
+    }
+    return documents;
   };
 
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
@@ -445,12 +478,34 @@ export function createSessionStore(
 
     async copyPrefill(sessionId) {
       const session = await readLive(sessionId);
+      const folder = sessionFolder(sessionId);
+      // A Document's text's words, when it has a text: its extracted text, or the copy of one read as it is.
+      const wordsOf = async (document: SessionDocument): Promise<number | null> => {
+        const textPath = document.extractedPath ?? (readAsItIs(document.type) === "text" ? document.path : null);
+        if (textPath === null) return null;
+        const path = resolve(folder, textPath);
+        if (!isInside(folder, path)) return null;
+        const text = await orNullIfMissing(readFile(path, "utf8"));
+        return text === null ? null : countWords(text);
+      };
       return {
         copiedFrom: session.id,
         suggestedName: suggestCopyName(session.title, await existingFolderNames()),
         directions: session.directions,
         model: session.model,
-        files: session.files.map(({ name, sha256 }) => ({ name, sha256 })),
+        files: await Promise.all(
+          session.files.map(async (document) => {
+            const { name, sha256, address } = document;
+            const words = await wordsOf(document);
+            return {
+              name,
+              sha256,
+              ...(address === undefined ? {} : { address }),
+              ...(words === null ? {} : { words }),
+            };
+          }),
+        ),
+        webLinks: session.webLinks ?? [],
       };
     },
 
@@ -582,8 +637,10 @@ export function createSessionStore(
       const folder = sessionFolder(input.name);
       const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
       const kept = original === null ? [] : await keptDocuments(original, input.keptFileNames);
-      // Kept Documents go through Ingest like dropped ones, so the batch checks and the conversion cache apply.
-      const batch = await ingest.prepare([...kept, ...input.documents]);
+      const fetched = await fetchedDocuments(input.fetchedItems);
+      // Kept and fetched Documents go through Ingest like dropped ones, so the batch checks and the conversion cache
+      // apply.
+      const batch = await ingest.prepare([...kept, ...input.documents, ...fetched]);
       const now = new Date().toISOString();
       const session = sessionSchema.parse({
         id: input.name,
@@ -595,6 +652,7 @@ export function createSessionStore(
         ...(original === null ? {} : { copiedFrom: original.id }),
         startedWith: input.startedWith,
         files: batch.documents,
+        ...(input.webLinks.length === 0 ? {} : { webLinks: input.webLinks }),
       });
 
       await mkdir(sessionsFolder, { recursive: true });

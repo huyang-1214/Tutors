@@ -4,21 +4,27 @@ import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { posix } from "node:path";
+import { defaultTreeAdapter, parse, serialize, serializeOuter } from "parse5";
 import TurndownService from "turndown";
 import type { DocumentType } from "../../shared/schemas";
+import { countWords } from "../../shared/words";
+import { attributeOf, decodedHtml, elementsWhere, isElement, type HtmlElement, type HtmlNode } from "./html";
 
-// The Markdown text of a Document that needs converting. `name` is the Document's name, which titles a CSV's table.
-export async function convertToText(name: string, type: DocumentType, bytes: Uint8Array): Promise<string> {
+// The Markdown text of a Document that needs converting. `name` is the Document's name, which titles a CSV's table;
+// `charset` is an HTML page's encoding as its web server declared it.
+export async function convertToText(
+  name: string,
+  type: DocumentType,
+  bytes: Uint8Array,
+  charset?: string,
+): Promise<string> {
   switch (type) {
     case "docx": {
       const { value: html } = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) });
       return withFinalNewline(markdownOf(html));
     }
-    case "html": {
-      // Turndown parses the page as a fragment, which spills the head's title into the text: cut the head first.
-      const html = decodeText(bytes).replace(/<head[\s>][\s\S]*?<\/head\s*>/gi, "");
-      return withFinalNewline(markdownOf(html, ["script", "style", "head", "title"]));
-    }
+    case "html":
+      return readHtmlPage(bytes, charset).text;
     case "pptx":
       return deckText(bytes);
     case "xlsx":
@@ -233,11 +239,106 @@ function tableCell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\r\n|\r|\n/g, "<br>");
 }
 
+// An HTML page read for its main text, whether fetched or dropped in.
+export type HtmlPage = {
+  // The page's `<title>`, else its main text's first heading; null when it has neither.
+  title: string | null;
+  // The Document's text: the title as a `#` heading, then the main text as Markdown.
+  text: string;
+  // The main text's word count (`countWords`, so a Han character is a word), Markdown marks left out.
+  words: number;
+};
+
+// Never part of the main text: the site's menus and sidebars, forms, and what isn't text at all.
+const droppedElements = new Set([
+  "nav",
+  "aside",
+  "form",
+  "script",
+  "style",
+  "noscript",
+  "iframe",
+  "svg",
+  "template",
+  "button",
+  "input",
+  "select",
+  "textarea",
+]);
+const droppedRoles = new Set(["navigation", "banner", "contentinfo"]);
+// A header or footer inside one of these is the section's own, not the site's banner or footer (as ARIA reads them).
+const sectioningElements = new Set(["article", "aside", "main", "nav", "section"]);
+const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+// The page's main text: `<main>` (or role main), else its articles, else its body; the site's menus, header, footer,
+// sidebars and forms dropped; images as their alt text. The title heads the text unless the main text's first heading
+// already says it.
+export function readHtmlPage(bytes: Uint8Array, charset?: string): HtmlPage {
+  const document = parse(decodedHtml(bytes, charset));
+  const body = elementsWhere(document, (element) => element.tagName === "body")[0];
+  const main = body === undefined ? undefined : elementsWhere(body, isMain)[0];
+  const articles = body === undefined ? [] : elementsWhere(body, (element) => element.tagName === "article");
+  const roots = main !== undefined ? [main] : articles.length > 0 ? articles : body === undefined ? [] : [body];
+  for (const root of roots) keepMainText(root, textOf(root).length);
+
+  const mainText = markdownOf(roots.map((root) => (root === body ? serialize(root) : serializeOuter(root))).join(""));
+  const firstHeading = roots.flatMap((root) => elementsWhere(root, (element) => headings.has(element.tagName)))[0];
+  const headingText = firstHeading === undefined ? "" : collapsed(textOf(firstHeading));
+  const titleElement = elementsWhere(document, (element) => element.tagName === "title")[0];
+  const title = (titleElement === undefined ? "" : collapsed(textOf(titleElement))) || headingText;
+  const titleHeading = title === "" || title === headingText ? [] : [`# ${title}`];
+  return {
+    title: title === "" ? null : title,
+    text: withFinalNewline([...titleHeading, mainText].filter((part) => part !== "").join("\n\n")),
+    words: countWords(mainText.replace(/(^|\s)[-#>*+|=_`~:]+(?=\s|$)/g, "$1")),
+  };
+}
+
+// Drops what isn't main text from inside the root and puts images' alt text in their place. A form holding most of
+// the root's text wraps the whole page (as ASP.NET pages do), so only its controls go.
+function keepMainText(root: HtmlElement, rootLength: number): void {
+  for (const child of [...root.childNodes]) {
+    if (child.nodeName === "#comment") defaultTreeAdapter.detachNode(child);
+    if (!isElement(child)) continue;
+    const wrapsPage = child.tagName === "form" && textOf(child).length * 2 > rootLength;
+    if (isDropped(child) && !wrapsPage) defaultTreeAdapter.detachNode(child);
+    else if (child.tagName === "img") {
+      const alt = collapsed(attributeOf(child, "alt") ?? "");
+      // Spaced, so the description never runs into the words around the image.
+      if (alt !== "") defaultTreeAdapter.insertTextBefore(root, ` ${alt} `, child);
+      defaultTreeAdapter.detachNode(child);
+    } else keepMainText(child, rootLength);
+  }
+}
+
+function isDropped(element: HtmlElement): boolean {
+  if (droppedElements.has(element.tagName) || droppedRoles.has(attributeOf(element, "role") ?? "")) return true;
+  if (element.tagName !== "header" && element.tagName !== "footer") return false;
+  for (let parent = element.parentNode; parent !== null && isElement(parent); parent = parent.parentNode) {
+    if (sectioningElements.has(parent.tagName)) return false;
+  }
+  return true;
+}
+
+function isMain(element: HtmlElement): boolean {
+  return element.tagName === "main" || attributeOf(element, "role") === "main";
+}
+
+// The text inside the node, scripts and styles left out.
+function textOf(node: HtmlNode): string {
+  if (node.nodeName === "#text" && "value" in node) return node.value;
+  if (isElement(node) && (node.tagName === "script" || node.tagName === "style")) return "";
+  return "childNodes" in node ? node.childNodes.map(textOf).join("") : "";
+}
+
+function collapsed(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 // atx headings and - bullets, with turndown's escaping off: "2 * 3" and snake_case stay as typed.
-function markdownOf(html: string, removed: TurndownService.Filter = []): string {
+function markdownOf(html: string): string {
   const turndown = new TurndownService({ headingStyle: "atx", bulletListMarker: "-" });
   turndown.escape = (text) => text;
-  turndown.remove(removed);
   return turndown.turndown(html);
 }
 

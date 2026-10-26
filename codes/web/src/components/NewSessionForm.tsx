@@ -8,23 +8,27 @@ import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
+import { FoundItemRows, listedLinks, totalWords, useWebLinks, WebLinkRow, webLinksToSend } from "./WebLinks";
 
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
-// (`file` null, its hash known). sha256 is null while the browser is still hashing a dropped file (or couldn't, which
-// is its problem), and conversion is null until known: while hashing, then while the server checks a file that needs
-// converting.
+// (`file` null, its hash known; a web Document's `address` too). sha256 is null while the browser is still hashing a
+// dropped file (or couldn't, which is its problem), and conversion is null until known: while hashing, then while the
+// server checks a file that needs converting. `words` is a kept Document's when the server knows them, else null (a
+// dropped file's are never known).
 type DroppedFile = {
   key: number;
   name: string;
   file: File | null;
+  address?: string;
+  words: number | null;
   sha256: string | null;
   conversion: DocumentCheck["conversion"] | null;
   problem: string | null;
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// Starts a Session in `mode`. `prefill` makes the form a Copy of another Session: its name, Directions, model and
-// Documents, each removable.
+// Starts a Session in `mode`, from dropped files and the pages found from Web links. `prefill` makes the form a Copy of
+// another Session: its name, Directions, model, Documents and Web links, each removable.
 export function NewSessionForm({
   mode,
   home,
@@ -48,14 +52,28 @@ export function NewSessionForm({
   const [model, setModel] = useState<Model>(prefill?.model ?? "claude-opus-5-5");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const web = useWebLinks(prefill?.webLinks ?? []);
 
   const { files, leftOut } = drops;
-  const firstFile = files[0];
-  const name = typedName ?? (firstFile ? suggestSessionName(today, firstFile.name, home.takenNames) : "");
+  const listed = listedLinks(
+    web.links,
+    files.flatMap(({ sha256 }) => (sha256 === null ? [] : [sha256])),
+  );
+  const toSend = webLinksToSend(listed);
+  const words = totalWords(
+    listed,
+    files.map((dropped) => dropped.words),
+  );
+  // The name comes from the first file, else from the first page Start would send (the first crawl's starting page,
+  // unless it failed, is unticked or left out).
+  const nameFrom = files[0]?.name ?? toSend.fetchedItems[0]?.name;
+  const name = typedName ?? (nameFrom === undefined ? "" : suggestSessionName(today, nameFrom, home.takenNames));
   const nameProblem = sessionNameProblem(name, home.takenNames, homeStrings.nameRules);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
   const fileProblem = files.some((dropped) => dropped.problem !== null);
-  const canStart = files.length > 0 && nameProblem === null && !checking && !fileProblem && !creating;
+  const hasDocuments = files.length > 0 || toSend.fetchedItems.length > 0;
+  const canStart =
+    hasDocuments && web.running === null && nameProblem === null && !checking && !fileProblem && !creating;
 
   // A Copy's kept Documents are checked like dropped files as the form opens.
   useEffect(() => {
@@ -75,6 +93,7 @@ export function NewSessionForm({
       key: nextKey.current++,
       name: file.name,
       file,
+      words: null,
       sha256: null,
       conversion: null,
       problem: file.size === 0 ? strings.emptyFile : null,
@@ -103,6 +122,8 @@ export function NewSessionForm({
       if (dropped.file === null) form.append("keptFileNames", dropped.name);
       else form.append("files", dropped.file);
     }
+    for (const item of toSend.fetchedItems) form.append("fetchedItems", JSON.stringify(item));
+    for (const link of toSend.webLinks) form.append("webLinks", link);
     form.append("name", name);
     form.append("directions", directions);
     form.append("model", model);
@@ -133,16 +154,20 @@ export function NewSessionForm({
         </p>
       )}
       <DropZone onFiles={(added) => void addFiles(added)} />
+      <WebLinkRow web={web} disabled={creating} />
       {leftOut.map((message, index) => (
         <p key={index} className="muted">
           {message}
         </p>
       ))}
-      {files.length > 0 && (
+      {(files.length > 0 || words !== null) && (
         <ul className="dropped-files">
           {files.map((dropped) => (
             <li key={dropped.key}>
-              <span>📄 {dropped.name}</span>
+              <span>
+                {dropped.address === undefined ? "📄" : "🌐"} {dropped.name}
+              </span>
+              {dropped.address !== undefined && <span className="muted web-address">{dropped.address}</span>}
               {dropped.problem === null && conversionTag(dropped.conversion, strings)}
               <button
                 type="button"
@@ -157,8 +182,12 @@ export function NewSessionForm({
               {dropped.problem !== null && <span className="problem">{dropped.problem}</span>}
             </li>
           ))}
+          {listed.map((link) => (
+            <FoundItemRows key={link.link.key} listed={link} web={web} disabled={creating} />
+          ))}
         </ul>
       )}
+      {words !== null && <p className="muted">{homeStrings.webLink.total(words.words, words.uncounted)}</p>}
 
       <label className="field-label" htmlFor="session-name">
         {strings.nameLabel} <span className="muted">{strings.nameHint}</span>
@@ -175,7 +204,7 @@ export function NewSessionForm({
         <p className="muted">📁 {folderPath(home.sessionsRoot, name)}</p>
       ) : (
         // An untouched empty form isn't scolded for having no name yet.
-        (typedName !== null || files.length > 0) && <p className="problem">{nameProblem}</p>
+        (typedName !== null || nameFrom !== undefined) && <p className="problem">{nameProblem}</p>
       )}
 
       <label className="field-label" htmlFor="session-directions">
@@ -191,6 +220,7 @@ export function NewSessionForm({
         onChange={(event) => setDirections(event.target.value)}
       />
 
+      {words?.tooMany === true && <p className="warning">{homeStrings.webLink.tooMuch}</p>}
       <div className="form-footer">
         <ModelSelect value={model} disabled={creating} onChange={setModel} />
         <span className="muted">{strings.lockNote}</span>
@@ -214,10 +244,12 @@ async function checkFiles(toCheck: (DocumentRef & { key: number })[]): Promise<(
 
 // A Copy's original Documents as the form opens with them, keyed 0, 1, 2…
 function keptFiles(prefill: CopyPrefill | undefined): DroppedFile[] {
-  return (prefill?.files ?? []).map(({ name, sha256 }, key) => ({
+  return (prefill?.files ?? []).map(({ name, sha256, address, words }, key) => ({
     key,
     name,
     file: null,
+    ...(address === undefined ? {} : { address }),
+    words: words ?? null,
     sha256,
     conversion: needsConverting(name) ? null : "none",
     problem: null,

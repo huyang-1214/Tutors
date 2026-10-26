@@ -1,4 +1,4 @@
-// The outer Hono app: the Settings and Sessions folders routes, the open Sessions folder's own app (every other API request is
+// The outer Hono app: the Settings, Sessions folders and crawl routes, the open Sessions folder's own app (every other API request is
 // forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -10,6 +10,7 @@ import {
   type Language,
   type SessionsFolders,
 } from "../shared/schemas";
+import { createCrawlRoutes } from "./api/crawlRoutes";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import { createSettingsRoutes } from "./api/settingsRoutes";
@@ -28,6 +29,10 @@ import { createSessionStore, type SessionStore } from "./sessions/store";
 import { createTranslateSession } from "./sessions/translateSession";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
 import { createSettingsStore } from "./settings/settingsStore";
+import { createCrawler } from "./web/crawler";
+import { createCrawls } from "./web/crawls";
+import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
+import type { WebFetcher } from "./web/webFetcher";
 
 export type AppFolders = {
   // The default Sessions folder, listed alone until the learner adds another.
@@ -43,6 +48,10 @@ export type AppDeps = {
   folders: AppFolders;
   runner: ClaudeRunner;
   exporter: OfficePdfExporter;
+  // Fetches a Web link's pages, for the Crawler.
+  webFetcher: WebFetcher;
+  // The Crawler's pause between requests: 1 s by default, 0 in tests.
+  crawlPauseMs?: number;
   folderPicker: FolderPicker;
   // Set when the environment fixes the Sessions folder.
   sessionsFolderLock?: SessionsFolderLock;
@@ -61,6 +70,13 @@ export function createApp(deps: AppDeps): App {
   const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
   const pdfTexts = createPdfTexts(deps.folders.cacheDir);
   const settings = createSettingsStore(deps.folders.settingsFile);
+  // Crawls belong to no Session, and the pages they fetch are kept in the cache folder: both outlive a switch too.
+  const fetchedPages = createFetchedPagesStore(deps.folders.cacheDir);
+  const crawls = createCrawls({
+    crawler: createCrawler({ fetcher: deps.webFetcher, pages: fetchedPages, pauseMs: deps.crawlPauseMs }),
+    fetchedPages,
+    language: settings.language,
+  });
   let open: OpenSessionsFolder | undefined;
   const control = createSessionsFolderControl({
     settings,
@@ -68,7 +84,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, ingest, pdfTexts, () => control.list(), settings.language);
+      open = openSessionsFolder(folder, deps, ingest, pdfTexts, fetchedPages, () => control.list(), settings.language);
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -79,6 +95,7 @@ export function createApp(deps: AppDeps): App {
   const hono = new Hono();
   hono.route("/", createSettingsRoutes(settings));
   hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker));
+  hono.route("/", createCrawlRoutes(crawls));
   hono.all("/api/*", (c) => opened().app.fetch(c.req.raw, c.env));
   if (deps.webRoot !== undefined) {
     hono.use("*", serveStatic({ root: deps.webRoot }));
@@ -102,11 +119,13 @@ function openSessionsFolder(
   deps: AppDeps,
   ingest: Ingest,
   pdfTexts: PdfTexts,
+  // What crawls fetched, which Start makes Documents of.
+  fetchedPages: FetchedPagesStore,
   sessionsFolders: () => SessionsFolders,
   // The Language Setting, read when each Claude call is made and each text for the learner is written.
   language: () => Language,
 ): OpenSessionsFolder {
-  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language, pdfTexts);
+  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, fetchedPages, language, pdfTexts);
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);

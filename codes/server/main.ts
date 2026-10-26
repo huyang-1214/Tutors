@@ -12,6 +12,7 @@ import { createScriptedRunner } from "./claude/scriptedRunner";
 import { createSdkRunner } from "./claude/sdkRunner";
 import { createPowerShellOfficePdfExporter } from "./ingest/officePdfExporter";
 import { createWindowsFolderPicker, sessionsFolderLock } from "./settings/sessionsFolders";
+import { createNodeWebFetcher } from "./web/webFetcher";
 
 const flags = new Set(process.argv.slice(2));
 const dev = flags.has("--dev");
@@ -30,6 +31,7 @@ const app = createApp({
   folders,
   runner: fakeClaude ? createScriptedRunner(fakeClaudeScript) : createSdkRunner(),
   exporter: createPowerShellOfficePdfExporter(join(codesDir, "scripts", "export-pdf.ps1")),
+  webFetcher: createNodeWebFetcher(),
   folderPicker: createWindowsFolderPicker(),
   sessionsFolderLock: sessionsFolderLock(process.env),
   webRoot: dev ? undefined : join(codesDir, "dist", "web"),

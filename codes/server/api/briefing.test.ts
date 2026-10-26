@@ -121,6 +121,23 @@ describe("the Briefing", () => {
     );
   });
 
+  it.each([
+    [12, false],
+    [13, true],
+  ])("with %i Documents, asks for Key ideas that span them: %s", async (count, asked) => {
+    harness = await createTestApp();
+    const pages = Array.from({ length: count }, (_, i) => ({ name: `page${i + 1}.txt`, content: `Page ${i + 1}.` }));
+
+    await postSession(harness, { name: "Water cycle", files: pages });
+    await harness.whenIdle("Water cycle");
+
+    const lines = harness.runner.requestsFor("brief")[0]?.prompt.split("\n") ?? [];
+    const spanLine =
+      "- With this many documents, choose key ideas that span the documents rather than one idea per document.";
+    expect(lines.includes(spanLine)).toBe(asked);
+    if (asked) expect(lines[lines.indexOf(spanLine) - 1]).toMatch(/^- ideas: 5 to 12 key ideas/);
+  });
+
   it("maps every cited file back to the Session's own Document name, and keeps one of each glossary term", async () => {
     harness = await createTestApp();
     const cited = ["docs/water.pdf", "docs\\WATER.PDF", "docs/extracted/notes.txt.md", "Notes.TXT", "water.pdf.pdf"];

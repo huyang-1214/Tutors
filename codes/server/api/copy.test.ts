@@ -35,7 +35,7 @@ function prefill(app: TestApp, sessionId: string): Promise<Response> {
 }
 
 describe("the Copy prefill", () => {
-  it("gives the original's id, a suggested name, its Directions, model and Documents with their hashes", async () => {
+  it("gives the original's id, a suggested name, its Directions, model and Documents with their hashes and words", async () => {
     harness = await createTestApp();
     await original(harness);
 
@@ -48,10 +48,22 @@ describe("the Copy prefill", () => {
       directions: "Focus on rain.",
       model: "claude-sonnet-5-5",
       files: [
-        { name: "water-cycle.docx", sha256: wordSha256 },
-        { name: "notes.md", sha256: notesSha256 },
+        { name: "water-cycle.docx", sha256: wordSha256, words: expect.any(Number) },
+        // "# Rain\nIt falls.": the words of its text, as Claude reads it.
+        { name: "notes.md", sha256: notesSha256, words: 4 },
       ],
+      webLinks: [],
     });
+  });
+
+  it("gives no words for a Document whose text the server doesn't read (a PDF)", async () => {
+    harness = await createTestApp();
+    await postSession(harness, { name: "Rain", files: [{ name: "rain.pdf", content: "%PDF-1.4 rain" }] });
+    await harness.whenIdle("Rain");
+
+    const { files } = await (await prefill(harness, "Rain")).json();
+
+    expect(files).toEqual([{ name: "rain.pdf", sha256: expect.any(String) }]);
   });
 
   it("suggests “copy (2)”, “copy (3)”… once the plain copy name is taken", async () => {

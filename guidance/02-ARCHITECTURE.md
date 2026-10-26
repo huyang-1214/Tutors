@@ -9,7 +9,7 @@
 | Web | React 19 + Vite 8, plain CSS (one `styles.css`), KaTeX for maths |
 | Claude | `@anthropic-ai/claude-agent-sdk` **0.3.307** (pin it: options below were verified on it) |
 | Validation | zod 4 everywhere a value crosses a boundary (disk, API, Claude replies) |
-| Converters | `mammoth` + `turndown` (DOCX, HTML), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
+| Converters | `mammoth` + `turndown` (DOCX, HTML), `parse5` (HTML main text), `jszip` + `fast-xml-parser` (PPTX), `exceljs` (XLSX), hand-written CSV parser |
 | PDF text | `unpdf` 1.8.1 (a serverless build of pdf.js, pure JavaScript, no worker or canvas): a PDF's text layer, for the Visual numbers check only |
 | Visuals | hand-written SVG and HTML (`shared/visualRenderer.ts`); no drawing library |
 | Office export | PowerShell script driving Word/PowerPoint through COM |
@@ -54,6 +54,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       visualRenderer.ts      # renderVisual: a Visual as HTML (table, SVG chart or diagram), web and saved files
       words.ts               # countWords: a Han character is one word, any other run of non-spaces one; hasHan;
                              # countLabelWords (a Han character is half a word: the Visual label limits only)
+      webLinks.ts            # defaultMaxPages=50, maxMaxPages=200, minReadableWords=30, largeCrawlWords;
+                             # the one http/https check (isWebAddress, parseWebLink), urlExtension, scopeFolderOf
       translations.ts        # Translations (ADR 0005): each unit's Language and versions, the overlay, otherLanguage
       translationPieces.ts   # the Pieces: one table by kind (units, Modes, record, name), order, missing, estimate
       translationAdditions.ts # where text Claude adds later is kept: withAdditionIn, grillWithAdditionsIn
@@ -74,11 +76,17 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       sessions/              # store.ts, service.ts (queue), sharedCommands.ts, briefing.ts, markdown.ts,
                              # translateSession.ts (the translateSession command)
       ingest/                # ingest.ts, converters.ts, officePdfExporter.ts,
-                             # pdfText.ts (a PDF's text layer, cached by content), fixtures/ (test files)
+                             # pdfText.ts (a PDF's text layer, cached by content), fixtures/ (test files),
+                             # html.ts (decoding HTML in its declared charset, and the parse5 tree helpers
+                             # elementsWhere / elementsIn / attributeOf; the converter and links.ts share it)
+      web/                   # webFetcher.ts (seam), fakeSiteFetcher.ts (the fake site, for tests), crawler.ts,
+                             # robots.ts, scope.ts, links.ts, contentType.ts (charsetOfContentType, mimeTypeOf),
+                             # crawls.ts (the crawl jobs), fetchedPages.ts (the fetched-pages store)
       settings/              # settingsStore.ts (the only settings.json reader/writer),
                              # sessionsFolders.ts (+ Windows folder picker)
-      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, testApp.ts (test harness),
-                             # translationTestSupport.ts (the Translation tests' helpers), *.test.ts
+      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, crawlRoutes.ts,
+                             # testApp.ts (test harness), translationTestSupport.ts (the Translation tests'
+                             # helpers), *.test.ts
     web/                     # Vite root
       index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, styles.css}
       src/screens/  src/components/
@@ -95,14 +103,20 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
                                               │                                      │
                                               └─▶ Tutor / LearnTutor / Translator ─▶ ClaudeRunner [seam: sdk | scripted]
                                    Ingest ─▶ converters + OfficePdfExporter [seam: powershell | fake]
+web ──HTTP + SSE──▶ crawlRoutes ──▶ Crawls ─▶ Crawler ─▶ WebFetcher [seam: node http/https | fake site]
+                                      └─▶ FetchedPagesStore (cache folder) ◀── SessionStore.create (Start)
 ```
 
 | Module | Interface | Hides |
 |---|---|---|
 | **grill/rules** | `applyGrillEvent(progress, ideas, event)`, `planNextRound(progress, ideas)` | Levels, statuses, understood-at-Apply, hint cap, pick order, final-round grouping and pass/fail, start over. Throws `GrillRuleError` on illegal events. |
 | **learn/rules** | `applyLearnEvent`, `shuffleQuiz`, `planReviewLessons`, `nextReviewGroup`, `isReviewUnlocked`, `lessonFileName`, `nextLessonNumber` | Learn's state machine; seeded shuffle (mulberry32); review grouping (≤6 per group). |
-| **SessionStore** | `list, listRemoved, existingFolderNames, create, copyPrefill, read, readLive, write, readGrill, writeGrill, readLearn, writeLearn, readRecords, writeRecords, renderFilesInLanguage, remove, restore, deleteLearnFolder, readLearnFile, readDocsFile, readDocument, readDocumentTexts, deleteTranscript, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md + Learn's pages rendering (each piece's version in the current Language, else its original; `rendered.json` says which Language they were rendered in), transcript deletion. `readRecords` / `writeRecords` read and save the Session and both Modes' progress together (`SessionRecords`), rendering the files once. `readDocumentTexts` gives every Document's text for the Visual checks (`DocumentTexts`: extracted text, the TXT/MD copy, or a PDF's text layer through `PdfTexts`; `""` for none). |
-| **Ingest** | `check({files:[{name,sha256}]})`, `ingest(sessionFolder, droppedFiles)` | Hashing, cache, converters, Office export, duplicate/empty/unsupported rejection (whole batch rejected before writing). |
+| **SessionStore** | `list, listRemoved, existingFolderNames, create, copyPrefill, read, readLive, write, readGrill, writeGrill, readLearn, writeLearn, readRecords, writeRecords, renderFilesInLanguage, remove, restore, deleteLearnFolder, readLearnFile, readDocsFile, readDocument, readDocumentTexts, deleteTranscript, sessionFolder` | Folder layout, zod on every read/write, atomic writes (temp file + rename), path safety, GLOSSARY.md + summary.md + Learn's pages rendering (each piece's version in the current Language, else its original; `rendered.json` says which Language they were rendered in), transcript deletion. `readRecords` / `writeRecords` read and save the Session and both Modes' progress together (`SessionRecords`), rendering the files once. `readDocumentTexts` gives every Document's text for the Visual checks (`DocumentTexts`: extracted text, the TXT/MD copy, or a PDF's text layer through `PdfTexts`; `""` for none). `create` takes dropped files, a Copy's kept Documents (each with its `address`, if any, and a web Document with the charset its server declared, from the FetchedPagesStore by its hash) and fetched items (`{ id, name }`, read from the FetchedPagesStore, never fetched again, each Document's `address` the store's final address, never the request's; an id it doesn't hold is refused) and hands them all to Ingest as one batch, in that order; it records the Web links given. |
+| **Ingest** | `check({files:[{name,sha256}]})`, `prepare(dropped: {fileName, bytes, charset?, address?}[]) → {documents, writeInto(sessionFolder)}` | Hashing, cache, converters, Office export, duplicate/empty/unsupported rejection (whole batch rejected before writing). A fetched page is converted in its server's declared `charset`; `address` goes onto the Document. |
+| **WebFetcher** (seam) | `get(url, {signal?, checkRedirect?}) → {finalUrl, status, contentType, bytes} \| {problem}` | http/https only, this computer's and link-local addresses (169.254.0.0/16, fe80::/10) refused after name resolution (private network allowed), each hop connecting only to the addresses it checked (`pinnedLookup`, so a DNS answer that changes after the check is never used), 20 s timeout, 10 MB cap, ≤5 redirects, the User-Agent "Learn & Grill (personal study tool)". `createNodeWebFetcher` (real) or `createFakeSiteFetcher` (tests: a table of addresses → responses). |
+| **Crawler** | `createCrawler({fetcher, pages, pauseMs}) → { crawl(link, {maxPages, signal, onProgress, keep}) → CrawlResult }` | robots.txt (RFC 9309), scope (same origin, under the link's path), breadth-first walk of HTML links and supported linked files, the limit, the 1 s pause (none after a 304), dedupe by SHA-256, failures with their `WebProblem`, cancellation. Each fetched original goes to `keep(original, bytes)` as it arrives; a page `pages` (the FetchedPagesStore) held is asked for only if it changed and reused on 304. |
+| **Crawls** | `createCrawls({crawler, fetchedPages, language, now?}) → {start, has, view, subscribe, cancel}` | The crawl jobs the form follows (in memory, belonging to no Session; an ended one is forgotten after 30 minutes, and only the 20 that ended last are kept); stores every fetched original as it arrives, the job keeping only its reading; names each item as its Document would be named, with its words and readability; problems worded in the Language when read. |
+| **FetchedPagesStore** | `createFetchedPagesStore(cacheDir) → {has, read, store, latest, remember}` | `<cacheDir>/fetched/<sha256>/`: the original and its meta (address, final address, title, type, Content-Type), atomic, first entry kept; `read` is null for anything that isn't a content hash. `<cacheDir>/fetched-addresses/`: what each address held last, with its ETag / Last-Modified. |
 | **Tutor** (per Mode) | `brief, findSources, buildRound, grade, hint, explain, answerSideQuestion, simplify, summarize, compact` | Prompts, JSON schema, zod validation + step checks, one retry, location normalisation, fresh-conversation context. Each step that writes text returns `writtenIn`, the Language its call was made in. |
 | **LearnTutor** | `writeLesson, writeReviewLesson, rewriteLesson` (each given the `documentTexts`), `answerSideQuestion` | Lesson prompts, quiz checks, the Visual checks as a soft check and the drop after the one retry (`visualsDropped`); Ask Claude told which Visuals the open Lesson shows when some were dropped. Reads no files. |
 | **Translator** | `createTranslator(runner) → { translatePiece({records, piece, target, sessionFolder, signal}) → records }` | The translate step: a one-off call (`mode: null`: no conversation resumed or kept) on the Session's model with the translation instructions and the target's Language instruction; per piece kind, the JSON sent, the reply schema and how the reply goes back to the units; the checks (`translationChecks.ts`: structure, quotes, maths) with one retry; `ClaudeReplyError` after two failures. Saves nothing. |
@@ -135,7 +149,7 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 ```
 session.json          shared setup (below)
 GLOSSARY.md           rendered from the glossary on every write (read by /wait-what)
-docs/<original files> copies of what you dropped (never modified)
+docs/<original files> copies of what you dropped or a crawl fetched (never modified)
 docs/extracted/<name>.md   converted text (DOCX, PPTX, XLSX, CSV, HTML)
 docs/extracted/<name>.pdf  Office PDF export (DOCX, PPTX only)
 grill/grill.json      Grill progress
@@ -154,7 +168,8 @@ SourceLocation { file, page?, slide?, sheet?, heading? }          // file = the 
 Session {
   id, title, createdAt, updatedAt, model: "claude-opus-5-5"|"claude-sonnet-5-5",
   directions, copiedFrom?, startedWith?: Mode, removedAt?,
-  files: { name, type, path, sha256, extractedPath?, pdfExportPath? }[]   // ≥1
+  files: { name, type, path, sha256, extractedPath?, pdfExportPath?, address? }[]   // ≥1; address: a web Document's
+  webLinks?: string[]                                                   // the Web links given (http/https)
   briefing?: { summary, simplerSummary?, ⟨T⟩ }
   ideas: { id, title, description, sources: SourceLocation[], addedByYou?, notInDocuments?, rewordedByYou?, ⟨T⟩ }[]
   glossary: { term, definition, source?, editedByYou?, ⟨T⟩ }[]
@@ -206,7 +221,12 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 `{ id, title, createdAt, updatedAt, stage: "reading"|GrillStatus, roundCount, understoodCount, ideaCount, learnStatus?, lessonsDoneCount, modes: Mode[], removedAt? }`. `stage` = Grill status, else `briefing` if a Briefing exists, else `reading`. `modes` = Modes started; before any, `[startedWith]` (both if unknown).
 
 ### Conversion cache `codes/cache/<sha256>-v<converterVersion>/`
-`text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). Bump `converterVersion` (currently 2) when converter output changes. `CACHE_DIR` env moves it.
+`text.md`, `export.pdf` (DOCX/PPTX), `meta.json` (written **last**: its presence = complete entry). Built in a temp folder then renamed (another Session winning the race is fine). The version is the type's converter's (`converterVersions` in `server/ingest/ingest.ts`: HTML 3, the others 2); bump a type's when its converter's output changes, so only that type is converted again. `CACHE_DIR` env moves it.
+
+### Fetched pages `codes/cache/fetched/<sha256>/`
+`original` (the bytes as fetched) and `meta.json` (`FetchedPage { sha256, address, finalAddress, title, type, contentType, fetchedAt }`, written **last**), built in a temp folder then renamed. Kept by content: the first entry for a content stays. A crawl stores each original as it arrives; Start reads them back by id (the content hash), so it uses exactly what was found, even after a restart. Never cleaned.
+
+`codes/cache/fetched-addresses/<sha256 of the address>.json`: `FetchedAddress { address, sha256, etag?, lastModified? }`, what an address (as linked) held when last fetched and its server's validators. A later crawl sends them (`If-None-Match` / `If-Modified-Since`); on 304 it reuses the original held, downloading nothing and not pausing after. A server that sent no validators is fetched in full again.
 
 Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document's text layer (`""` for a scan or a locked PDF), read lazily the first time a Lesson's Visual checks need it and written atomically, so Sessions made before it need no re-ingest.
 
@@ -215,7 +235,7 @@ Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document
 |---|---|
 | PDF, TXT, MD | none; Claude reads the copy directly (PDF page numbers come for free) |
 | DOCX | mammoth → HTML → turndown (atx headings, `-` bullets, **turndown escaping disabled**: `escape = t => t`), plus Office PDF |
-| HTML | turndown as above, `script/style/head` removed |
+| HTML | `readHtmlPage(bytes, charset?)`: decoded by BOM, else the caller's (HTTP) charset, else `<meta charset>`/`http-equiv`, else UTF-8 (the platform's `TextDecoder`: GBK, Big5, Shift_JIS…); parsed with parse5; main text = `<main>`/role main, else the `<article>`s, else `<body>`; drops `nav aside form script style noscript iframe svg template` and form controls, roles navigation/banner/contentinfo, and `header`/`footer` not inside a sectioning element (a form holding most of the text, as ASP.NET pages wrap everything, keeps its content); images → alt text; the `<title>` (else first heading) as a `#` heading unless the text opens with it; then turndown as above. Also gives the title and the main text's `countWords` |
 | PPTX | jszip; read `ppt/presentation.xml` slide order via rels; `## Slide N` per slide; all `a:t` runs per `a:p` paragraph (**`trimValues: false`**, or words glue together); speaker notes as `**Notes:**` (drop the lone slide-number paragraph); plus Office PDF |
 | XLSX | exceljs; `## Sheet: <name>` Markdown table per non-empty sheet; dates ISO, formulas → result, rich text joined |
 | CSV | RFC 4180 parser (quotes, doubled quotes, newlines in quotes, BOM) → `## Sheet: <file stem>` table |
@@ -246,12 +266,12 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | Method & path | Body / query | Returns |
 |---|---|---|
 | `GET /api/sessions` | | `HomeData { sessions, damagedFolders, takenNames, sessionsRoot, sessionsFolders }` |
-| `POST /api/sessions` | multipart: `files[]`, `name`, `directions`, `model`, `startWith`, `copiedFrom?`, `keptFileNames[]` | `SessionView` (201). Starts the Mode's `start` command in the background. |
+| `POST /api/sessions` | multipart: `files[]`, `name`, `directions`, `model`, `startWith`, `copiedFrom?`, `keptFileNames[]`, `fetchedItems[]` (each `{id, name}` as JSON), `webLinks[]` | `SessionView` (201). Starts the Mode's `start` command in the background. |
 | `GET /api/sessions/:id` | | `SessionView` |
 | `POST /api/sessions/:id/commands` | `SessionCommand` JSON | `SessionView` after the command |
 | `GET /api/sessions/:id/events` | | SSE: first `{type:"view"}` immediately, then every `view`, or `{type:"removed"}` (stream ends) |
 | `DELETE /api/sessions/:id?deleteFolder=true\|false` | | 204 |
-| `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256}] }` |
+| `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256,address?,words?}], webLinks }` (`words`: `countWords` of the Document's extracted text, or of its copy when read as it is; none for a PDF) |
 | `GET /api/sessions/:id/documents/:fileName?as=original\|text\|pdf` | | the file for the source viewer |
 | `GET /api/sessions/:id/docs/<path>` | | a Document copy or PDF export (links from saved Lessons) |
 | `GET /api/sessions/:id/learn/<path>` | | saved Lesson/reference HTML or CSS, with CSP `default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:` |
@@ -262,8 +282,14 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `POST /api/sessions-folders/browse` | | `{ folder: string \| null }` |
 | `GET /api/settings` | | `Settings { language: "en"\|"zh" }` |
 | `PUT /api/settings` | `{ language }` | `Settings` after saving; an invalid value is 400 "Invalid request." |
+| `POST /api/crawls` | `{ url, maxPages? }` (1–200, default 50) | `CrawlView` (201), running; a link that isn't an http/https address is 400, worded in the Language |
+| `GET /api/crawls/:id` | | `CrawlView`: `running {found, fetching}` \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[], duplicates}` (`duplicates`: items left out because an earlier one has their content; the limit counts them) \| `refused {refusal}` |
+| `GET /api/crawls/:id/events` | | SSE: the `CrawlView` now, then at each change; the stream ends after the ended view |
+| `POST /api/crawls/:id/cancel` | | the ended `CrawlView`, keeping what was found |
 
-Errors: `{ error: string }`. `SessionNotFoundError` → 404; name, document, invalid-folder, sessions-folder errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
+`FoundItem { id (content hash) | null, name, address, type | null, words | null, readable, problem?, alreadyFetched }`.
+
+Errors: `{ error: string }`. `SessionNotFoundError`, `CrawlNotFoundError` → 404; name, document, Web link, invalid-folder, sessions-folder errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
 
 Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted text get viewer content types, anything else downloads (no Document ever runs as a web page).
 
@@ -279,3 +305,4 @@ Busy messages: "Reading documents…", "Looking for your ideas in the documents�
 - Dropped file names: keep only the base name, replace control chars and `<>:"|?*`, strip trailing dots/spaces; same name twice → `name (2).ext`; same content twice → rejected.
 - Delete with folder also removes `~/.claude/projects/<cwd with every non-alphanumeric char → "-">` (case-insensitive match). `CLAUDE_CONFIG_DIR` overrides `~/.claude`. Start over deletes just `<sdkSessionId>.jsonl` and `<sdkSessionId>/` there.
 - Claude only gets the `Read` tool. Lesson text from Claude goes through the safe renderer (escape everything, then allow only a tiny markup set).
+- Only the server fetches the web, through the WebFetcher: http/https only, never this computer's or link-local addresses (checked on every redirect hop, and each hop connects only to the addresses checked), robots.txt obeyed. Claude never fetches. A Session's addresses (Web links, Documents' `address`) must be http/https, so no link built from one can run script. A fetched item is found by its content hash only, so an id from a request never reaches outside the fetched-pages folder.

@@ -1,5 +1,6 @@
 // Every zod schema shared by server and web. Types are inferred from these, never written by hand.
 import { z } from "zod";
+import { defaultMaxPages, maxMaxPages, parseWebLink } from "./webLinks";
 
 export const modelSchema = z.enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"]);
 export type Model = z.infer<typeof modelSchema>;
@@ -15,6 +16,9 @@ export type Language = z.infer<typeof languageSchema>;
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
+// An http or https address: a Web link the learner gave, or where a web Document was fetched from.
+export const webAddressSchema = z.string().refine((link) => !("problem" in parseWebLink(link)));
+
 export const sessionDocumentSchema = z.object({
   name: z.string().min(1),
   type: documentTypeSchema,
@@ -23,6 +27,8 @@ export const sessionDocumentSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   extractedPath: z.string().min(1).optional(),
   pdfExportPath: z.string().min(1).optional(),
+  // A web Document's: the address it was fetched from, after redirects.
+  address: webAddressSchema.optional(),
 });
 export type SessionDocument = z.infer<typeof sessionDocumentSchema>;
 
@@ -101,6 +107,8 @@ export const sessionSchema = z.object({
   startedWith: modeSchema.optional(),
   removedAt: z.iso.datetime().optional(),
   files: z.array(sessionDocumentSchema).min(1),
+  // The Web links the learner gave, as Copy prefills them; absent when none was.
+  webLinks: z.array(webAddressSchema).optional(),
   // Written once, by whichever Mode starts first.
   briefing: briefingTextSchema
     .extend({ writtenIn: languageSchema.optional(), translations: translationsOf(briefingTextSchema) })
@@ -638,6 +646,102 @@ export type DocumentCheck = z.infer<typeof documentCheckSchema>;
 export const documentChecksSchema = z.object({ files: z.array(documentCheckSchema) });
 export type DocumentChecks = z.infer<typeof documentChecksSchema>;
 
+// Why a Web link's page or linked file wasn't fetched, or why its crawl was refused: the WebFetcher's own problems
+// (an address that isn't http or https, is on this computer, or is link-local; no answer; too slow, too large, too
+// many redirects),
+// the Crawler's (a redirect leaving the scope or into what robots.txt disallows; an error status; a type no Document
+// has), and a link that isn't an address at all. The server strings word each in the Language.
+export const webProblemSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("invalidLink") }),
+  z.object({ kind: z.literal("notHttp") }),
+  z.object({ kind: z.literal("thisComputer") }),
+  // 169.254.0.0/16 or fe80::/10, where cloud servers answer with their metadata.
+  z.object({ kind: z.literal("linkLocal") }),
+  z.object({ kind: z.literal("unreachable") }),
+  z.object({ kind: z.literal("timeout"), seconds: z.number() }),
+  z.object({ kind: z.literal("tooLarge"), megabytes: z.number() }),
+  z.object({ kind: z.literal("tooManyRedirects"), limit: z.number() }),
+  // `to`: the address it was redirected to.
+  z.object({ kind: z.literal("movedOutsidePath"), to: z.string() }),
+  z.object({ kind: z.literal("robotsDisallowed") }),
+  z.object({ kind: z.literal("status"), status: z.number() }),
+  z.object({ kind: z.literal("unsupportedType"), contentType: z.string() }),
+]);
+export type WebProblem = z.infer<typeof webProblemSchema>;
+
+// Starts crawling a Web link from the new-Session form: at most `maxPages` items (50 unless given, 1–200). The link
+// itself is checked by the crawl API, which words its problem in the Language.
+export const crawlRequestSchema = z.object({
+  url: z.string(),
+  maxPages: z.number().int().min(1).max(maxMaxPages).default(defaultMaxPages),
+});
+export type CrawlRequest = z.infer<typeof crawlRequestSchema>;
+
+// One item a crawl found, in the order fetched; a page whose content an earlier item has is left out. `id` is its
+// content hash, which the fetched-pages store keeps its original by (null for an item that failed, with its `problem`
+// worded in the Language). `name` is what its Document would be called: the page's title, else its first heading,
+// else its address's last part, made safe and unique as Document names are. `address` is where it was fetched from,
+// after redirects. `words` is the main text's word count (null for a PDF, whose text the server doesn't read, and for
+// a failed item); `readable` is false for a failed item, an empty file, and a page with fewer than 30 words.
+// `alreadyFetched`: the store held this content before the crawl.
+export const foundItemSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string(),
+  address: z.string(),
+  type: documentTypeSchema.nullable(),
+  words: z.number().nullable(),
+  readable: z.boolean(),
+  problem: z.string().optional(),
+  alreadyFetched: z.boolean(),
+});
+export type FoundItem = z.infer<typeof foundItemSchema>;
+
+// A crawl as the form follows it, and each event of its stream: running (the items found so far, and the address
+// being fetched, null until the first page's fetch); ended with its items (done, stopped at the limit with more left,
+// cancelled) and how many items were left out because an earlier one had their content (`duplicates`: the limit
+// counts them too); or refused before any page was fetched, with the reason worded in the Language.
+const crawlFields = { id: z.string(), url: z.string(), maxPages: z.number() };
+// How a crawl that fetched pages ended: it ran out of pages, reached the limit with more left, or was cancelled.
+export const crawlEndSchema = z.enum(["done", "stoppedAtLimit", "cancelled"]);
+export type CrawlEnd = z.infer<typeof crawlEndSchema>;
+export const crawlViewSchema = z.discriminatedUnion("state", [
+  z.object({ ...crawlFields, state: z.literal("running"), found: z.number(), fetching: z.string().nullable() }),
+  z.object({
+    ...crawlFields,
+    state: crawlEndSchema,
+    items: z.array(foundItemSchema),
+    duplicates: z.number().int().nonnegative(),
+  }),
+  z.object({ ...crawlFields, state: z.literal("refused"), refusal: z.string() }),
+]);
+export type CrawlView = z.infer<typeof crawlViewSchema>;
+
+// What a server said identifies a version of a page (its ETag and Last-Modified), so a later request asks for the page
+// only if it changed.
+export const validatorsSchema = z.object({ etag: z.string().optional(), lastModified: z.string().optional() });
+export type Validators = z.infer<typeof validatorsSchema>;
+
+// The fetched-pages store's index entry for an address as linked: the content last fetched from it, by its hash, and
+// the validators its server sent with it.
+export const fetchedAddressSchema = validatorsSchema.extend({
+  address: z.string(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type FetchedAddress = z.infer<typeof fetchedAddressSchema>;
+
+// What the fetched-pages store keeps beside a fetched original: where it was found and fetched from, its title (an
+// HTML page's, else null), its Document type and its Content-Type as served, which gives the charset it is read in.
+export const fetchedPageSchema = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  address: z.string(),
+  finalAddress: z.string(),
+  title: z.string().nullable(),
+  type: documentTypeSchema,
+  contentType: z.string(),
+  fetchedAt: z.iso.datetime(),
+});
+export type FetchedPage = z.infer<typeof fetchedPageSchema>;
+
 // What the Restore dialog lists: the Sessions deleted with their folder kept, most recently removed first.
 export const removedSessionsSchema = z.object({ sessions: z.array(sessionListItemSchema) });
 export type RemovedSessions = z.infer<typeof removedSessionsSchema>;
@@ -650,7 +754,8 @@ export const restoreRequestSchema = z.union([
 export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 
 // The fields of the new-Session form, sent as multipart alongside the dropped files. A Copy also names the original
-// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps.
+// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps. Repeated
+// `fetchedItems` parts (each a `fetchedItemSchema` as JSON) and `webLinks` parts carry what a Web link added.
 export const newSessionFieldsSchema = z.object({
   name: z.string(),
   directions: z.string(),
@@ -659,13 +764,25 @@ export const newSessionFieldsSchema = z.object({
   copiedFrom: z.string().optional(),
 });
 
-// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model and Documents (by
-// name and content hash, so the form can check them like dropped files), and a free name for the copy.
+// A found item the form sends at Start to become a Document: its id (content hash) in the fetched-pages store, and
+// the name the form showed for it. Its address is the store's, never the request's.
+export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1) });
+export type FetchedItem = z.infer<typeof fetchedItemSchema>;
+
+// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by
+// name and content hash, so the form can check them like dropped files; a web Document with its address; `words`, its
+// text's word count, when the server has its text: not for a PDF) and Web links, and a free name for the copy.
 export const copyPrefillSchema = z.object({
   copiedFrom: z.string(),
   suggestedName: z.string(),
   directions: z.string(),
   model: modelSchema,
-  files: z.array(documentRefSchema),
+  files: z.array(
+    documentRefSchema.extend({
+      address: webAddressSchema.optional(),
+      words: z.number().int().nonnegative().optional(),
+    }),
+  ),
+  webLinks: z.array(webAddressSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

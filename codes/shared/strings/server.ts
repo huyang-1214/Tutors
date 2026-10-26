@@ -1,7 +1,7 @@
-// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, and the saved
-// Lesson pages' and reference sheets' fixed headings and footer.
+// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, the saved
+// Lesson pages' and reference sheets' fixed headings and footer, and a Web link's fetch problems.
 import { locationLabelIn } from "../locations";
-import type { Language, SourceLocation } from "../schemas";
+import type { Language, SourceLocation, WebProblem } from "../schemas";
 import { labelStrings } from "./labels";
 
 // A source location as the Summary file gives it, in the shared labels' words but, as it has always written them, with
@@ -25,6 +25,68 @@ function listed(items: string[], separator: string, last: string): string {
 function sentence(text: string, stop: string): string {
   const trimmed = text.trim();
   return /[.!?。！？]$/.test(trimmed) ? trimmed : `${trimmed}${stop}`;
+}
+
+function enWebProblem(problem: WebProblem): string {
+  switch (problem.kind) {
+    case "invalidLink":
+      return "This isn't a web address.";
+    case "notHttp":
+      return "Only http:// and https:// addresses can be fetched.";
+    case "thisComputer":
+      return "Addresses on this computer can't be fetched.";
+    case "linkLocal":
+      return "Link-local addresses (such as a cloud server's metadata service) can't be fetched.";
+    case "unreachable":
+      return "Couldn't reach the site.";
+    case "timeout":
+      return `It took longer than ${problem.seconds} seconds to load.`;
+    case "tooLarge":
+      return `It's larger than ${problem.megabytes} MB.`;
+    case "tooManyRedirects":
+      return `It redirected more than ${problem.limit} times.`;
+    case "movedOutsidePath":
+      return `It moved outside the link's path, to ${problem.to}.`;
+    case "robotsDisallowed":
+      return "The site asks not to have this page crawled.";
+    case "status":
+      return `The site answered with HTTP status ${problem.status}.`;
+    case "unsupportedType":
+      return problem.contentType === ""
+        ? "It isn't a web page or a supported file."
+        : `It isn't a web page or a supported file (${problem.contentType}).`;
+  }
+}
+
+function zhWebProblem(problem: WebProblem): string {
+  switch (problem.kind) {
+    case "invalidLink":
+      return "这不是网址。";
+    case "notHttp":
+      return "只能抓取 http:// 或 https:// 开头的网址。";
+    case "thisComputer":
+      return "不能抓取这台电脑上的地址。";
+    case "linkLocal":
+      return "不能抓取链路本地地址（比如云服务器的元数据服务）。";
+    case "unreachable":
+      return "连不上这个网站。";
+    case "timeout":
+      return `超过 ${problem.seconds} 秒还没加载完。`;
+    case "tooLarge":
+      return `大于 ${problem.megabytes} MB。`;
+    case "tooManyRedirects":
+      return `重定向超过了 ${problem.limit} 次。`;
+    case "movedOutsidePath":
+      return `跳转到了链接路径之外：${problem.to}`;
+    case "robotsDisallowed":
+      return "网站要求不要抓取这个网页。";
+    case "status":
+      return `网站返回了 HTTP 状态码 ${problem.status}。`;
+    case "unsupportedType":
+      return problem.contentType === ""
+        ? "不是网页，也不是支持的文件。"
+        : `不是网页，也不是支持的文件（${problem.contentType}）。`;
+  }
 }
 
 const en = {
@@ -97,6 +159,19 @@ const en = {
     lessonNumber: (number: number): string => `Lesson ${number}`,
     reviewLessonHeading: (number: number, title: string): string => `Review lesson ${number}: ${title}`,
   },
+  // A Web link: why a page or linked file wasn't fetched, why a crawl was refused, and a crawl that failed.
+  web: {
+    problem: enWebProblem,
+    // A refused crawl: robots.txt's refusal says how to add the pages instead; any other is the link's problem.
+    refusal: (problem: WebProblem): string =>
+      problem.kind === "robotsDisallowed"
+        ? "This site asks not to be crawled. To study its pages, save them from your browser (Ctrl+S) and drop the files in."
+        : enWebProblem(problem),
+    // A crawl that stopped on a fault of the app's own.
+    crawlFailed: "Something went wrong on the server while finding the pages.",
+    // Start was given a found item the fetched-pages store doesn't hold.
+    notFetched: (name: string): string => `${name} isn't among the fetched pages any more. Find the pages again.`,
+  },
 };
 
 const zh: ServerStrings = {
@@ -153,6 +228,15 @@ const zh: ServerStrings = {
     reference: "参考：",
     lessonNumber: (number) => `第 ${number} 课`,
     reviewLessonHeading: (number, title) => `复习课 ${number}：${title}`,
+  },
+  web: {
+    problem: zhWebProblem,
+    refusal: (problem) =>
+      problem.kind === "robotsDisallowed"
+        ? "这个网站要求不要被抓取。要学习它的网页，可以在浏览器里保存（Ctrl+S），再把文件拖进来。"
+        : zhWebProblem(problem),
+    crawlFailed: "查找网页时服务器出了问题。",
+    notFetched: (name) => `${name} 已不在抓取过的网页里了。请重新查找网页。`,
   },
 };
 

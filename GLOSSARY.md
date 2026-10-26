@@ -13,8 +13,12 @@ A parent folder holding many Sessions. Several can be listed; one is open at a t
 _Avoid_: Library, root
 
 **Document**:
-A file given to a Session to study from.
+A file given to a Session to study from, or one web page fetched from a Web link. Each is kept in the Session as it was when added.
 _Avoid_: Source, upload, attachment
+
+**Web link**:
+A web address the learner gives a new Session. The pages under it on the same site, and the supported files they link to there, are fetched once and kept as Documents; the Session never fetches them again.
+_Avoid_: URL source, crawl, website
 
 **Directions**:
 What the learner wants to focus on, why, and how deep.

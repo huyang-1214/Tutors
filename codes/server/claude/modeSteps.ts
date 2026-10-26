@@ -79,6 +79,10 @@ export function conversationRequest(
   };
 }
 
+// The most Documents the Briefing's 5 to 12 Key ideas could each have one of. With more (a crawled site's pages, say),
+// the Briefing asks for ideas that span them.
+const maxDocumentsForIdeaEach = 12;
+
 // `language` is read as each call is made, so a switch changes the next call and never a running one.
 export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language: () => Language): ModeSteps {
   const { newConversationCommand } = setup;
@@ -99,6 +103,11 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
           "Read every document, then return:",
           "- summary: 3 to 6 sentences on what the documents are about and why they matter, for a newcomer, shaped by the directions.",
           "- ideas: 5 to 12 key ideas the learner must understand, most important first for the directions. Each has a title, a one-sentence description and at least one source location.",
+          ...(session.files.length > maxDocumentsForIdeaEach
+            ? [
+                "- With this many documents, choose key ideas that span the documents rather than one idea per document.",
+              ]
+            : []),
           "- glossary: the documents' key terms, each with a plain-words definition and its location.",
         ].join("\n"),
         replySchema: briefReplySchema,

@@ -74,8 +74,19 @@ footer {
 }
 
 .sources a,
-.sources .citation {
+.sources .citation,
+.sources .address {
   margin-right: 0.75rem;
+}
+
+/* A web Document's address, kept close to the citation it belongs to. */
+.sources a:has(+ .address),
+.sources .citation:has(+ .address) {
+  margin-right: 0.35rem;
+}
+
+.sources .address {
+  overflow-wrap: anywhere;
 }
 
 /* "✚ added from your question": a section rewritten with a Side question's answer worked in. */

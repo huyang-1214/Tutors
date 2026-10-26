@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DocumentError } from "../errors";
-import { createIngest, type Ingest } from "./ingest";
+import { createIngest, type DroppedDocument, type Ingest } from "./ingest";
 import { createFakeOfficePdfExporter, type OfficePdfExporter } from "./officePdfExporter";
 
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(import.meta.dirname, "fixtures", name)));
@@ -36,7 +36,7 @@ function setUp(exporter: OfficePdfExporter = createFakeOfficePdfExporter()): {
 async function ingestInto(
   ingest: Ingest,
   sessionFolder: string,
-  files: { fileName: string; bytes: Uint8Array }[],
+  files: DroppedDocument[],
 ): Promise<{ documents: unknown[]; extracted: (name: string) => string }> {
   const batch = await ingest.prepare(files);
   await batch.writeInto(sessionFolder);
@@ -85,10 +85,10 @@ describe("converters", () => {
     );
   });
 
-  it("turns an HTML page into Markdown without its head, scripts or styles", async () => {
+  it("turns an HTML page into Markdown under its title, without its head, scripts or styles", async () => {
     const { ingest, sessionFolder } = setUp();
     const page = [
-      "<!doctype html><html><head><title>Old title</title><style>h1 { color: red }</style></head>",
+      "<!doctype html><html><head><title>Cloud atlas</title><style>h1 { color: red }</style></head>",
       "<body><h1>Clouds</h1><script>alert('hi')</script><p>Cumulus_clouds are *puffy*.</p>",
       "<h2>Kinds</h2><ul><li>Cirrus</li><li>Stratus</li></ul></body></html>",
     ].join("\n");
@@ -101,8 +101,30 @@ describe("converters", () => {
       { name: "clouds.htm", type: "html", extractedPath: "docs/extracted/clouds.htm.md" },
     ]);
     expect(extracted("clouds.htm")).toBe(
-      ["# Clouds", "", "Cumulus_clouds are *puffy*.", "", "## Kinds", "", "-   Cirrus", "-   Stratus", ""].join("\n"),
+      [
+        "# Cloud atlas",
+        "",
+        "# Clouds",
+        "",
+        "Cumulus_clouds are *puffy*.",
+        "",
+        "## Kinds",
+        "",
+        "-   Cirrus",
+        "-   Stratus",
+        "",
+      ].join("\n"),
     );
+  });
+
+  it("reads a fetched HTML page in the charset its web server declared", async () => {
+    const { ingest, sessionFolder } = setUp();
+    // "中文" in GBK.
+    const bytes = new Uint8Array([...text("<p>"), 0xd6, 0xd0, 0xce, 0xc4, ...text("</p>")]);
+
+    const { extracted } = await ingestInto(ingest, sessionFolder, [{ fileName: "page.html", bytes, charset: "gbk" }]);
+
+    expect(extracted("page.html")).toBe("中文\n");
   });
 
   it("turns a deck into a section per slide in presentation order, keeping each paragraph's runs and spaces, with its notes", async () => {
@@ -248,18 +270,55 @@ describe("conversion cache", () => {
     expect(readdirSync(cacheDir)).toHaveLength(2);
   });
 
-  it("converts everything again after a converter version bump", async () => {
+  it("converts a type's Documents again after its converter's version bump, and no others", async () => {
     const { ingest, cacheDir, sessionFolder } = setUp();
-    await ingestInto(ingest, sessionFolder, [word]);
+    const page = { fileName: "page.html", bytes: text("<h1>Rain</h1>") };
+    const pageSha256 = createHash("sha256").update(page.bytes).digest("hex");
+    await ingestInto(ingest, sessionFolder, [word, page]);
     writeFileSync(join(cacheDir, `${wordSha256}-v2`, "text.md"), "Old converter output.\n");
 
-    const bumped = createIngest({ cacheDir, exporter: createFakeOfficePdfExporter(), converterVersion: 3 });
-    const checked = await bumped.check([{ name: "water-cycle.docx", sha256: wordSha256 }]);
+    const bumped = createIngest({
+      cacheDir,
+      exporter: createFakeOfficePdfExporter(),
+      converterVersions: { docx: 3 },
+    });
+    const checked = await bumped.check([
+      { name: "water-cycle.docx", sha256: wordSha256 },
+      { name: "page.html", sha256: pageSha256 },
+    ]);
     const { extracted } = await ingestInto(bumped, join(sessionFolder, "..", "other"), [word]);
 
-    expect(checked).toEqual([{ name: "water-cycle.docx", conversion: "needed" }]);
+    expect(checked).toEqual([
+      { name: "water-cycle.docx", conversion: "needed" },
+      { name: "page.html", conversion: "cached" },
+    ]);
     expect(extracted("water-cycle.docx")).toMatch(/^# Water cycle\n/);
-    expect(readdirSync(cacheDir).sort()).toEqual([`${wordSha256}-v2`, `${wordSha256}-v3`]);
+    expect(readdirSync(cacheDir).sort()).toEqual([`${wordSha256}-v2`, `${wordSha256}-v3`, `${pageSha256}-v3`].sort());
+  });
+
+  it("converts HTML pages cached by the converter before main-text extraction again, keeping other types' text", async () => {
+    const { cacheDir, sessionFolder } = setUp();
+    const page = { fileName: "page.html", bytes: text("<nav>Menu</nav><main><h1>Rain</h1></main>") };
+    const pageSha256 = createHash("sha256").update(page.bytes).digest("hex");
+    const oldEntry = (sha256: string, type: string, cached: string): void => {
+      const entry = join(cacheDir, `${sha256}-v2`);
+      mkdirSync(entry);
+      writeFileSync(join(entry, "text.md"), cached);
+      writeFileSync(join(entry, "export.pdf"), "%PDF-1.4 old");
+      const meta = { sha256, type, converterVersion: 2, convertedAt: "2026-10-01T00:00:00.000Z" };
+      writeFileSync(join(entry, "meta.json"), JSON.stringify(meta));
+    };
+    oldEntry(wordSha256, "docx", "Word text from before.\n");
+    oldEntry(pageSha256, "html", "Menu\n\n# Rain\n");
+
+    const { extracted } = await ingestInto(
+      createIngest({ cacheDir, exporter: createFakeOfficePdfExporter() }),
+      sessionFolder,
+      [word, page],
+    );
+
+    expect(extracted("water-cycle.docx")).toBe("Word text from before.\n");
+    expect(extracted("page.html")).toBe("# Rain\n");
   });
 
   it("treats an entry without its metadata as unfinished, and replaces it", async () => {
