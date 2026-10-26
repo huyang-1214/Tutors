@@ -1016,6 +1016,24 @@ button {
   opacity: 0.55;
 }
 
+/* A choice Question's options, under its format's name. */
+.question-choices {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.question-choices legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.question-choices .quiz-choices {
+  margin: 0;
+}
+
 .question-answer {
   padding: 8px 10px;
   white-space: pre-wrap;

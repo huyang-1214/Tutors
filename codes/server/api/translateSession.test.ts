@@ -579,6 +579,12 @@ describe("a Round of choice Questions", () => {
     await studiedWithChoices(harness);
     await setLanguage(harness, "zh");
     await send(harness, { type: "translateSession" });
+    // While it is open, the view hides its right options, explanation and quote in the Translation too.
+    const open = (await readView(harness, id)).grill.rounds[0].questions[1];
+    expect(open.choices).toEqual(single.choices.map((choice) => `[中文] ${choice}`));
+    expect(open).not.toHaveProperty("correctIndexes");
+    expect(open).not.toHaveProperty("explanation");
+    expect(open).not.toHaveProperty("quote");
 
     await send(harness, { type: "answer", questionId: "r1q2", picked: [1] });
 

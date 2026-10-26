@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { sessionViewSchema } from "../../shared/schemas";
 import {
   createTestApp,
   makeChoiceQuestion,
@@ -73,6 +74,53 @@ const multiple: ChoiceParts = {
 };
 
 const pick = (questionId: string, picked: number[]) => ({ type: "answer", questionId, picked });
+
+describe("the Session view of a choice Question", () => {
+  it("leaves out the right options, the explanation and the quote until it is answered or given up", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", single);
+    await makeChoiceQuestion(harness, id, "r1q2", multiple);
+    await makeChoiceQuestion(harness, id, "r1q3", single);
+    await sendCommand(harness, id, pick("r1q2", [0]));
+    await sendCommand(harness, id, { type: "giveUp", questionId: "r1q3" });
+
+    const view = await readView(harness, id);
+
+    expect(sessionViewSchema.safeParse(view).success).toBe(true);
+    expect(view.grill.rounds[0].questions[0]).toEqual({
+      id: "r1q1",
+      text: "R1 Q1?",
+      ideaIds: ["i1"],
+      level: 1,
+      hints: [],
+      gaveUp: false,
+      format: "single",
+      choices: ["Wind", "The sun", "The moon", "Salt"],
+    });
+    expect(view.grill.rounds[0].questions[1]).toMatchObject({
+      correctIndexes: [0, 2],
+      explanation: multiple.explanation,
+      quote,
+    });
+    expect(view.grill.rounds[0].questions[2]).toMatchObject({
+      correctIndexes: [1],
+      explanation: single.explanation,
+      quote,
+    });
+  });
+
+  it("still checks the picks against the right options it left out", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", single);
+
+    const view = await (await sendCommand(harness, id, pick("r1q1", [1]))).json();
+
+    expect(sessionViewSchema.safeParse(view).success).toBe(true);
+    expect(view.grill.rounds[0].questions[0].verdicts).toEqual([{ ideaId: "i1", verdict: "correct" }]);
+  });
+});
 
 describe("answering a choice Question", () => {
   it("checks the picks at once with no Claude call, closing it with the explanation as feedback and its quote", async () => {
