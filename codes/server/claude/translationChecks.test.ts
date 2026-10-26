@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mathsProblem, quotesIn, quotesProblem, structureProblem } from "./translationChecks";
+import { mathsProblem, numbersProblem, quotesIn, quotesProblem, structureProblem } from "./translationChecks";
 
 const lesson = {
   content: {
@@ -116,5 +116,99 @@ describe("the maths check", () => {
     expect(mathsProblem(original, { recap: ["增长是 $A = P(1 + r)^n$。", "花费 $5$ 和 10。"] })).toBe(
       "recap[1] has maths the original hasn't: $5$.",
     );
+  });
+});
+
+describe("the numbers check", () => {
+  // A Lesson's text with a table in its first section and a chart in its Example, as the translator sends it.
+  const withVisuals = {
+    content: {
+      sections: [
+        {
+          heading: "Two kinds of interest",
+          text: "After 10 years the gap is clear.",
+          visual: {
+            summary: "Compound interest ends 128.89 pounds ahead after 10 years.",
+            columns: ["Kind", "After 10 years"],
+            rows: [
+              ["Simple", "£1,500"],
+              ["Compound", "£1,628.89"],
+            ],
+          },
+        },
+      ],
+      example: {
+        text: "£1,000 at 5%.",
+        visual: {
+          summary: "The balance grows faster each year.",
+          workedOutFrom: "A = P(1 + r)^t, P = £1,000, r = 5%",
+          xLabel: "Year",
+          yLabel: "Balance (£)",
+          xValues: ["Start", "Year 1", 2],
+          series: [{ name: "Compound" }],
+        },
+      },
+    },
+  };
+
+  const translatedWith = (
+    row: string[],
+    exampleVisual: Partial<(typeof withVisuals)["content"]["example"]["visual"]> = {},
+    sectionText = "十年后差距很明显。",
+  ) => ({
+    content: {
+      sections: [
+        {
+          heading: "两种利息",
+          text: sectionText,
+          visual: {
+            summary: "10 年后复利多出 128.89 英镑。",
+            columns: ["种类", "10 年后"],
+            rows: [["单利", "£1,500"], row],
+          },
+        },
+      ],
+      example: {
+        text: "1,000 英镑，利率 5%。",
+        visual: {
+          summary: "余额每年增长得更快。",
+          workedOutFrom: "A = P(1 + r)^t，P = £1,000，r = 5%",
+          xLabel: "年份",
+          yLabel: "余额（£）",
+          xValues: ["开始", "第 1 年", 2],
+          series: [{ name: "复利" }],
+          ...exampleVisual,
+        },
+      },
+    },
+  });
+
+  it("accepts a Visual's words translated with every number kept, however its digits are grouped or written", () => {
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"]))).toBeNull();
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "1628.890 英镑"]))).toBeNull();
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£１,６２８.８９"]))).toBeNull();
+  });
+
+  it("rejects a number in a Visual changed, dropped or added, naming where", () => {
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,629"]))).toBe(
+      "content.sections[0].visual.rows[1][1] must keep the number 1628.89 exactly as it is.",
+    );
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { workedOutFrom: "复利公式" }))).toBe(
+      "content.example.visual.workedOutFrom must keep the number 1 exactly as it is.",
+    );
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { xLabel: "第 1 年起" }))).toBe(
+      "content.example.visual.xLabel has a number the original hasn't: 1.",
+    );
+  });
+
+  it("keeps a number in its own text: one moved to another cell is changed", () => {
+    expect(numbersProblem(withVisuals, translatedWith(["复利 £1,628.89", ""]))).toBe(
+      "content.sections[0].visual.rows[1][0] has a number the original hasn't: 1628.89.",
+    );
+  });
+
+  it("leaves the numbers in a Lesson's own text to the translation", () => {
+    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], {}, "差距在十年后很明显。"))).toBeNull();
+    expect(numbersProblem(lesson, lesson)).toBeNull();
   });
 });

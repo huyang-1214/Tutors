@@ -1,17 +1,33 @@
 // The Learn Tutor: one method per step, in Learn's own Claude conversation with the Learn instruction file. Each new
 // conversation starts with `/teach `, which loads the teach skill (it can't be listed in the SDK's skills).
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { readAsItIs } from "../../shared/fileTypes";
 import { ideaStandingOf } from "../../shared/grillLimits";
-import type {
-  GlossaryTerm,
-  GrillProgress,
-  KeyIdea,
-  Language,
-  Lesson,
-  LessonContent,
-  QuizQuestion,
-  SideQuestion,
+import {
+  maxChartPoints,
+  maxChartSeries,
+  maxDiagramSteps,
+  maxTableColumns,
+  maxTableRows,
+  type GlossaryTerm,
+  type GrillProgress,
+  type KeyIdea,
+  type Language,
+  type Lesson,
+  type LessonContent,
+  type QuizQuestion,
+  type Session,
+  type SideQuestion,
 } from "../../shared/schemas";
+import {
+  lessonVisualsProblem,
+  visualWordLimits,
+  withoutBadVisuals,
+  type DocumentTexts,
+} from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
+import { isInside, orNullIfMissing } from "../files";
 import { learnInstructions } from "./instructions";
 import {
   conversationRequest,
@@ -104,6 +120,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, ...call }) {
       const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
+      const documentTexts = await documentTextsOf(session, call.sessionFolder);
       const {
         reply,
         sdkSessionId: conversation,
@@ -124,6 +141,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           grillStatusesLine(session.ideas, grill),
           `Teach ${idea.id}: ${idea.title}. ${idea.description}`,
           `Its source locations: ${JSON.stringify(idea.sources)}.`,
+          ...visualLines(),
           ...regenerateLines(regenerate),
           ...notesLines(session, [idea.id]),
           glossaryLine(session),
@@ -132,21 +150,15 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         replySchema: lessonReplySchema,
         ...stepBase(call),
         checkReply: quizProblem,
-        softCheckReply: choiceWordsProblem,
+        softCheckReply: (written) => choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
       });
-      const { quiz, newGlossaryTerms, ...content } = reply;
-      return {
-        content,
-        quiz,
-        writtenIn,
-        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
-        sdkSessionId: conversation,
-      };
+      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
     async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, ...call }) {
       const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
+      const documentTexts = await documentTextsOf(session, call.sessionFolder);
       const {
         reply,
         sdkSessionId: conversation,
@@ -167,6 +179,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
           "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
           'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+          ...visualLines(),
           ...regenerateLines(regenerate),
           ...notesLines(session, ideaIds),
           glossaryLine(session),
@@ -175,16 +188,9 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         replySchema: reviewLessonReplySchema,
         ...stepBase(call),
         checkReply: (reply) => reviewProblem(reply, ideaIds) ?? quizProblem(reply),
-        softCheckReply: choiceWordsProblem,
+        softCheckReply: (written) => choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
       });
-      const { quiz, newGlossaryTerms, ...content } = reply;
-      return {
-        content,
-        quiz,
-        writtenIn,
-        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
-        sdkSessionId: conversation,
-      };
+      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
     // Runs as the lesson or review lesson step, with their checks, plus the soft check that the point is marked.
@@ -208,12 +214,16 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
             ]
           : []),
         "Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.",
+        ...visualLines(),
         ...notesLines(session, ideaIds),
         glossaryLine(session),
       ].join("\n");
+      const documentTexts = await documentTextsOf(session, call.sessionFolder);
       const common = {
         prompt,
         ...stepBase(call),
+        softCheckReply: (written: LessonContent & Pick<LessonReply, "quiz">) =>
+          unmarkedProblem(written) ?? choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
       const {
@@ -232,7 +242,6 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
             },
             replySchema: lessonRewriteReplySchema,
             checkReply: quizProblem,
-            softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
           })
         : await callStep(runner, {
             ...common,
@@ -246,16 +255,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
             },
             replySchema: reviewLessonRewriteReplySchema,
             checkReply: (written) => reviewProblem(written, ideaIds) ?? quizProblem(written),
-            softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
           });
-      const { quiz, newGlossaryTerms, ...content } = reply;
-      return {
-        content,
-        quiz,
-        writtenIn,
-        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
-        sdkSessionId: conversation,
-      };
+      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
     async answerSideQuestion({ question, ideaIds, ...call }) {
@@ -285,6 +286,54 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       };
     },
   };
+}
+
+// What every Lesson step gives back: the reply's content, with each Visual still breaking a rule after the one retry
+// dropped (the soft check accepts the reply then), and its Quiz and new terms.
+function lessonWritten(
+  reply: LessonContent & Pick<LessonReply, "quiz" | "newGlossaryTerms">,
+  writtenIn: Language,
+  sdkSessionId: string,
+  documentTexts: DocumentTexts,
+): LessonWritten {
+  const { quiz, newGlossaryTerms, ...content } = withoutBadVisuals(reply, documentTexts);
+  return {
+    content,
+    quiz,
+    writtenIn,
+    newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
+    sdkSessionId,
+  };
+}
+
+// Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, or the copy
+// itself for one read as plain text. A PDF has none, nor has a file that is missing or lies outside the Session folder.
+async function documentTextsOf(session: Session, sessionFolder: string): Promise<DocumentTexts> {
+  const folder = resolve(sessionFolder);
+  const texts = new Map<string, string>();
+  for (const { name, type, path, extractedPath } of session.files) {
+    const textPath = extractedPath ?? (readAsItIs(type) === "text" ? path : undefined);
+    if (textPath === undefined) continue;
+    const resolved = resolve(folder, textPath);
+    if (!isInside(folder, resolved)) continue;
+    const text = await orNullIfMissing(readFile(resolved, "utf8"));
+    if (text !== null) texts.set(name, text);
+  }
+  return texts;
+}
+
+// When and how to add a Visual (ADR 0007), in the lesson, review lesson and rewrite prompts: the kinds with their
+// limits, the numbers rule, and the summary and sources every Visual carries.
+function visualLines(): string[] {
+  const words = visualWordLimits;
+  return [
+    "Visuals: give a section or the example a visual only where it makes the idea clearer than words can (a comparison, numbers that change or compare, a process or cycle), at most one each, shown after its text. Most sections need none.",
+    `- table: columns (2 to ${maxTableColumns} header labels) and rows (1 to ${maxTableRows}, one cell per column); a cell is short text (at most ${words.cell} words), a number, $…$ maths or a glossary term.`,
+    `- chart: chartKind line (numbers that change) or bar (quantities compared); xLabel and yLabel say what is measured, with units (at most ${words.chartLabel} words each); xValues (at most ${maxChartPoints}); series (1 to ${maxChartSeries}, each a name and one number per x value).`,
+    `- diagram: steps in order (2 to ${maxDiagramSteps}, each a label of at most ${words.stepLabel} words and an optional note of at most ${words.stepNote}); loops: true when the last step leads back to the first. No branches.`,
+    'Every number in a visual must be in a document it cites; for numbers you worked out from them, say how in workedOutFrom (e.g. "A = P(1 + r)^t, P = £1,000, r = 5%").',
+    `Give each visual a summary (one sentence of at most ${words.summary} words on what it shows) and its sources.`,
+  ];
 }
 
 // Asked for on Regenerate (guide §3.6), which also runs in a fresh conversation.

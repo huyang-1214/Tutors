@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import {
+  createTestApp,
+  gatedReply,
+  lessonVisualLines,
+  postSession,
+  readView,
+  sendCommand,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -91,6 +99,7 @@ describe("the first Lesson", () => {
         "Grill statuses: Grill hasn't questioned the learner yet.",
         "Teach i1: Idea 1. What idea 1 says.",
         'Its source locations: [{"file":"water.pdf","page":1}].',
+        ...lessonVisualLines,
         "Glossary so far: Evaporation. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
         "Return the lesson JSON.",
       ].join("\n"),

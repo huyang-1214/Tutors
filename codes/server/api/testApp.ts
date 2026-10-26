@@ -178,6 +178,16 @@ export function writeTranscripts(projectsFolder: string, conversationIds: string
   }
 }
 
+// What the lesson, review lesson and rewrite prompts say of Visuals (ADR 0007), line by line.
+export const lessonVisualLines = [
+  "Visuals: give a section or the example a visual only where it makes the idea clearer than words can (a comparison, numbers that change or compare, a process or cycle), at most one each, shown after its text. Most sections need none.",
+  "- table: columns (2 to 8 header labels) and rows (1 to 20, one cell per column); a cell is short text (at most 20 words), a number, $…$ maths or a glossary term.",
+  "- chart: chartKind line (numbers that change) or bar (quantities compared); xLabel and yLabel say what is measured, with units (at most 10 words each); xValues (at most 40); series (1 to 4, each a name and one number per x value).",
+  "- diagram: steps in order (2 to 8, each a label of at most 6 words and an optional note of at most 15); loops: true when the last step leads back to the first. No branches.",
+  'Every number in a visual must be in a document it cites; for numbers you worked out from them, say how in workedOutFrom (e.g. "A = P(1 + r)^t, P = £1,000, r = 5%").',
+  "Give each visual a summary (one sentence of at most 40 words on what it shows) and its sources.",
+];
+
 // Reads server-sent events one at a time from a streamed response.
 export function readEvents(response: Response): {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- events are checked field by field
