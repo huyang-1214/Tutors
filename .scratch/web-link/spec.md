@@ -90,7 +90,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 
 ### Modules
 
-- **WebFetcher** (new seam, like OfficePdfExporter): `get(url) → { finalUrl, status, contentType, bytes }` or a fetch problem; enforces http/https, refuses this computer's addresses (after resolving the name), the timeout, size cap and redirect limit, and sends the User-Agent. Real (Node's fetch) in the app; a fake site (a table of addresses → responses) in tests.
+- **WebFetcher** (new seam, like OfficePdfExporter): `get(url) → { finalUrl, status, contentType, bytes }` or a fetch problem; enforces http/https, refuses this computer's addresses (after resolving the name), the timeout, size cap and redirect limit, and sends the User-Agent. Real (Node's http/https, connecting only to the addresses checked) in the app; a fake site (a table of addresses → responses) in tests.
 - **Crawler** (new, pure apart from the WebFetcher and a clock/pause): given a link and a limit, reads robots.txt, walks pages breadth-first within scope, extracts links from HTML, fetches supported linked files, dedupes by content hash, records failures, reports progress, honours cancellation, and returns the found items (address, final address, title, type, bytes or problem).
 - **HTML conversion** (existing converter): main-text extraction, title heading, image alt text, declared encoding; needs a real HTML parser as a direct dependency; the converter version is bumped so cached HTML text is rebuilt.
 - **Fetched-pages store** (new, in the cache folder): keeps fetched originals by content hash with address and title; answers "already fetched" for a hash.

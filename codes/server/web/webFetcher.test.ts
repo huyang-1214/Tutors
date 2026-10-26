@@ -1,5 +1,16 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { createFakeSiteFetcher, userAgent, type WebFetchResult, type WebResponse } from "./webFetcher";
+import {
+  createFakeSiteFetcher,
+  createWebFetcher,
+  nodeNetwork,
+  pinnedLookup,
+  userAgent,
+  type Network,
+  type WebFetchResult,
+  type WebResponse,
+} from "./webFetcher";
 
 const text = (result: WebFetchResult): string => new TextDecoder().decode((result as WebResponse).bytes);
 
@@ -170,6 +181,94 @@ describe("WebFetcher", () => {
     expect(await fetcher.get("https://x.com/declared")).toEqual({ problem: { kind: "tooLarge", megabytes: 1 } });
     expect(await fetcher.get("https://x.com/streamed")).toEqual({ problem: { kind: "tooLarge", megabytes: 1 } });
     expect(await fetcher.get("https://x.com/fits")).toMatchObject({ status: 200 });
+  });
+
+  describe("connecting only to the address checked", () => {
+    // A name whose answer changes between lookups, as a rebinding attack's does: public first, this computer next.
+    const rebinding = (): { network: Network; resolved: string[]; connectedTo: string[][] } => {
+      const answers = [["93.184.216.34"], ["127.0.0.1"]];
+      const resolved: string[] = [];
+      const connectedTo: string[][] = [];
+      const network: Network = {
+        async request(url, { addresses }) {
+          connectedTo.push(addresses);
+          if (url.pathname === "/hop") return new Response(null, { status: 302, headers: { location: "/end" } });
+          return new Response("ok", { status: 200 });
+        },
+        async resolve(hostname) {
+          resolved.push(hostname);
+          return answers[Math.min(resolved.length - 1, answers.length - 1)]!;
+        },
+        ownAddresses: () => [],
+      };
+      return { network, resolved, connectedTo };
+    };
+
+    it("resolves the name once and connects to the addresses it checked", async () => {
+      const { network, resolved, connectedTo } = rebinding();
+      expect(await createWebFetcher(network).get("https://rebind.example/")).toMatchObject({ status: 200 });
+      expect(resolved).toEqual(["rebind.example"]);
+      expect(connectedTo).toEqual([["93.184.216.34"]]);
+    });
+
+    it("checks each redirect hop's addresses the same way", async () => {
+      const { network, connectedTo } = rebinding();
+      expect(await createWebFetcher(network).get("https://rebind.example/hop")).toEqual({
+        problem: { kind: "thisComputer" },
+      });
+      expect(connectedTo).toEqual([["93.184.216.34"]]);
+    });
+
+    it("connects to an address written in the link without resolving it", async () => {
+      const { network, resolved, connectedTo } = rebinding();
+      await createWebFetcher(network).get("http://[2001:db8::5]:8080/");
+      expect(resolved).toEqual([]);
+      expect(connectedTo).toEqual([["2001:db8::5"]]);
+    });
+
+    it("answers Node's lookup with only the addresses checked, whatever the name", () => {
+      const lookup = pinnedLookup(["93.184.216.34", "2001:db8::5"]);
+      const answers: unknown[] = [];
+      lookup("rebind.example", { all: true }, (error, address) => answers.push([error, address]));
+      lookup("rebind.example", {}, (error, address, family) => answers.push([error, address, family]));
+      lookup("rebind.example", { family: 6 }, (error, address, family) => answers.push([error, address, family]));
+      lookup("rebind.example", { family: 4, all: true }, (error, address) => answers.push([error, address]));
+      expect(answers).toEqual([
+        [
+          null,
+          [
+            { address: "93.184.216.34", family: 4 },
+            { address: "2001:db8::5", family: 6 },
+          ],
+        ],
+        [null, "93.184.216.34", 4],
+        [null, "2001:db8::5", 6],
+        [null, [{ address: "93.184.216.34", family: 4 }]],
+      ]);
+    });
+
+    it("makes Node's request to the pinned address, keeping the name in the Host header", async () => {
+      // A local server stands in for the site: the name doesn't resolve at all, so only the pinned address reaches it.
+      const server = createServer((request, response) => {
+        response.setHeader("content-type", "text/plain");
+        response.setHeader("etag", '"v1"');
+        response.end(`host ${request.headers.host} agent ${request.headers["user-agent"]}`);
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const { port } = server.address() as AddressInfo;
+      try {
+        const response = await nodeNetwork.request(new URL(`http://site.invalid:${port}/page`), {
+          headers: { "user-agent": userAgent },
+          signal: AbortSignal.timeout(5000),
+          addresses: ["127.0.0.1"],
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get("etag")).toBe('"v1"');
+        expect(await response.text()).toBe(`host site.invalid:${port} agent ${userAgent}`);
+      } finally {
+        server.close();
+      }
+    });
   });
 
   it("rejects with the caller's reason when the caller cancels", async () => {

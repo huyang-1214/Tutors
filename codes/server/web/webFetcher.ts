@@ -1,11 +1,15 @@
 // The WebFetcher seam: gets one web address for the Crawler. Only http and https, never this computer (localhost,
 // loopback, the machine's own addresses, checked after resolving the name and again at each redirect), with a time
-// limit, a size cap and a redirect limit, and our User-Agent. Private network addresses are allowed, for an intranet
-// wiki. The rules are the same for both adapters; only the network under them differs: Node's fetch and name
-// resolution in the app, a table of addresses → responses (the fake site) in tests.
+// limit, a size cap and a redirect limit, and our User-Agent. Each hop connects only to the addresses checked for it.
+// Private network addresses are allowed, for an intranet wiki. The rules are the same for both adapters; only the
+// network under them differs: Node's http and https and name resolution in the app, a table of addresses → responses
+// (the fake site) in tests.
 import { lookup } from "node:dns/promises";
-import { isIP, isIPv4 } from "node:net";
+import http, { type IncomingMessage } from "node:http";
+import https from "node:https";
+import { isIP, isIPv4, type LookupFunction } from "node:net";
 import { networkInterfaces } from "node:os";
+import { Readable } from "node:stream";
 import type { WebProblem } from "../../shared/schemas";
 
 export const userAgent = "Learn & Grill (personal study tool)";
@@ -36,9 +40,13 @@ export interface WebFetcher {
 }
 
 // What the WebFetcher's rules run on: one request with no redirect followed, name resolution, and this machine's own
-// addresses.
+// addresses. A request connects only to `addresses`, the ones the WebFetcher resolved and checked for its host: a
+// name resolved again could answer differently (DNS rebinding). The host name still goes in the Host header and TLS.
 export type Network = {
-  request(url: URL, init: { headers: Record<string, string>; signal: AbortSignal }): Promise<Response>;
+  request(
+    url: URL,
+    init: { headers: Record<string, string>; signal: AbortSignal; addresses: string[] },
+  ): Promise<Response>;
   resolve(hostname: string): Promise<string[]>;
   ownAddresses(): string[];
 };
@@ -48,30 +56,32 @@ const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 export function createWebFetcher(network: Network, limits: WebFetchLimits = defaultWebFetchLimits): WebFetcher {
   const problem = (problem: WebProblem): WebFetchResult => ({ problem });
 
-  // Why this address may not be fetched, or null when it may.
-  const refusalOf = async (url: URL, signal: AbortSignal): Promise<WebProblem | null> => {
-    if (url.protocol !== "http:" && url.protocol !== "https:") return { kind: "notHttp" };
+  // The addresses this address's host resolves to, all of them allowed; or why it may not be fetched.
+  const checkedAddresses = async (url: URL, signal: AbortSignal): Promise<string[] | { problem: WebProblem }> => {
+    if (url.protocol !== "http:" && url.protocol !== "https:") return { problem: { kind: "notHttp" } };
     const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    if (host === "localhost" || host.endsWith(".localhost")) return { kind: "thisComputer" };
+    if (host === "localhost" || host.endsWith(".localhost")) return { problem: { kind: "thisComputer" } };
     let addresses: string[];
     try {
       addresses = isIP(host) === 0 ? await untilAborted(network.resolve(host), signal) : [host];
     } catch (error) {
       if (signal.aborted) throw error;
-      return { kind: "unreachable" };
+      return { problem: { kind: "unreachable" } };
     }
-    if (addresses.length === 0) return { kind: "unreachable" };
+    if (addresses.length === 0) return { problem: { kind: "unreachable" } };
     const own = new Set(network.ownAddresses().map(canonicalAddress));
     const onThisComputer = addresses.map(canonicalAddress).some((address) => isLoopback(address) || own.has(address));
-    return onThisComputer ? { kind: "thisComputer" } : null;
+    return onThisComputer ? { problem: { kind: "thisComputer" } } : addresses;
   };
 
   const follow = async (start: URL, signal: AbortSignal, options: WebGetOptions): Promise<WebFetchResult> => {
     let url = start;
     for (let redirects = 0; ; redirects++) {
-      const refusal = (await refusalOf(url, signal)) ?? (redirects > 0 ? (options.checkRedirect?.(url) ?? null) : null);
+      const addresses = await checkedAddresses(url, signal);
+      if ("problem" in addresses) return addresses;
+      const refusal = redirects > 0 ? (options.checkRedirect?.(url) ?? null) : null;
       if (refusal !== null) return problem(refusal);
-      const response = await network.request(url, { headers: { "user-agent": userAgent }, signal });
+      const response = await network.request(url, { headers: { "user-agent": userAgent }, signal, addresses });
       const next = redirectTarget(response, url);
       if (next !== null) {
         await response.body?.cancel();
@@ -114,19 +124,66 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
   };
 }
 
-// Node's fetch, told not to follow redirects (the WebFetcher checks each), and the system's name resolution.
+// Node's http and https modules, which never follow a redirect (the WebFetcher checks each), connecting through
+// `pinnedLookup` so a request reaches only the addresses checked; the system's name resolution.
+export const nodeNetwork: Network = {
+  request: (url, { headers, signal, addresses }) =>
+    new Promise((resolve, reject) => {
+      const client = url.protocol === "https:" ? https : http;
+      const request = client.request(url, { headers, signal, lookup: pinnedLookup(addresses) }, (incoming) => {
+        try {
+          resolve(responseOf(incoming));
+        } catch (error) {
+          incoming.destroy();
+          reject(error);
+        }
+      });
+      request.on("error", reject);
+      request.end();
+    }),
+  resolve: async (hostname) => (await lookup(hostname, { all: true })).map((entry) => entry.address),
+  ownAddresses: () =>
+    Object.values(networkInterfaces())
+      .flat()
+      .flatMap((info) => (info === undefined ? [] : [info.address])),
+};
+
 export function createNodeWebFetcher(limits: WebFetchLimits = defaultWebFetchLimits): WebFetcher {
-  return createWebFetcher(
-    {
-      request: (url, init) => fetch(url, { ...init, redirect: "manual" }),
-      resolve: async (hostname) => (await lookup(hostname, { all: true })).map((entry) => entry.address),
-      ownAddresses: () =>
-        Object.values(networkInterfaces())
-          .flat()
-          .flatMap((info) => (info === undefined ? [] : [info.address])),
-    },
-    limits,
-  );
+  return createWebFetcher(nodeNetwork, limits);
+}
+
+// A name lookup for Node's sockets that answers with `addresses` whatever the name. The socket still uses the host
+// name for TLS (SNI and the certificate check), as the request's Host header does.
+export function pinnedLookup(addresses: string[]): LookupFunction {
+  const entries = addresses.map((address) => ({ address, family: isIPv4(address) ? 4 : 6 }));
+  return (_hostname, options, callback) => {
+    const wanted =
+      options.family === 4 || options.family === 6
+        ? entries.filter(({ family }) => family === options.family)
+        : entries;
+    const [first] = wanted;
+    if (first === undefined) {
+      callback(Object.assign(new Error("No checked address of the family asked for."), { code: "ENOTFOUND" }), "");
+    } else if (options.all === true) callback(null, wanted);
+    else callback(null, first.address, first.family);
+  };
+}
+
+// Statuses whose response has no body.
+const nullBodyStatuses = new Set([101, 204, 205, 304]);
+
+// A Node response as a fetch `Response`, its body streamed.
+function responseOf(incoming: IncomingMessage): Response {
+  const status = incoming.statusCode ?? 0;
+  const headers = new Headers();
+  for (let index = 0; index + 1 < incoming.rawHeaders.length; index += 2) {
+    headers.append(incoming.rawHeaders[index]!, incoming.rawHeaders[index + 1]!);
+  }
+  if (nullBodyStatuses.has(status)) {
+    incoming.resume();
+    return new Response(null, { status, headers });
+  }
+  return new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status, headers });
 }
 
 // Where a redirect response sends the request (without a fragment), or null when the response isn't one.
