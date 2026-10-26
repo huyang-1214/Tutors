@@ -8,7 +8,7 @@
 // pause.
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
-import type { DocumentType, Validators, WebProblem } from "../../shared/schemas";
+import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import { defaultMaxPages, maxMaxPages, urlExtension } from "../../shared/webLinks";
 import { charsetOfContentType } from "../ingest/converters";
 import type { FetchedPagesStore } from "./fetchedPages";
@@ -53,9 +53,7 @@ export type CrawlItem =
 
 // How the crawl ended: it ran out of pages, reached the limit with more left, was cancelled, or was refused before
 // fetching any page (an invalid link, robots.txt disallowing the link's path or unreadable).
-export type CrawlResult =
-  | { end: "done" | "stoppedAtLimit" | "cancelled"; items: CrawlItem[] }
-  | { end: "refused"; refusal: WebProblem; items: [] };
+export type CrawlResult = { end: CrawlEnd; items: CrawlItem[] } | { end: "refused"; refusal: WebProblem; items: [] };
 
 // Reported before each item is fetched: how many items were found so far, and the address being fetched.
 export type CrawlProgress = { found: number; fetching: string };

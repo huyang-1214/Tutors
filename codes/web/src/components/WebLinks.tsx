@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   crawlViewSchema,
+  type CrawlEnd,
   type CrawlView,
   type FetchedItem,
   type FoundItem,
@@ -13,16 +14,14 @@ import { useProblemOf, useStrings } from "../language";
 // A found item on the form, ticked to become a Document at Start.
 type FoundPage = FoundItem & { ticked: boolean };
 
+// A crawl that ended with its items, as the server tells it.
+type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
+
 // A Web link the form holds: a Copy's, not found again yet (`ended` null), or one whose crawl ended with its items.
 export type WebLink = {
   key: number;
   url: string;
-  ended: {
-    state: "done" | "stoppedAtLimit" | "cancelled";
-    maxPages: number;
-    items: FoundPage[];
-    duplicates: number;
-  } | null;
+  ended: (Pick<EndedCrawl, "state" | "maxPages" | "duplicates"> & { items: FoundPage[] }) | null;
 };
 
 // The crawl being followed; `crawlId` is null until the server has started it.

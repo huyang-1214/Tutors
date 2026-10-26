@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CopyPrefill, CrawlView, FoundItem } from "../../../shared/schemas";
+import type { CopyPrefill, CrawlEnd, CrawlView, FoundItem } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
 import { NewSessionForm } from "./NewSessionForm";
 
@@ -310,12 +310,7 @@ describe("a Web link on the new-Session form", () => {
     found,
     fetching,
   });
-  const ended = (
-    state: "done" | "stoppedAtLimit" | "cancelled",
-    items: FoundItem[],
-    url = guide,
-    duplicates = 0,
-  ): CrawlView => ({
+  const ended = (state: CrawlEnd, items: FoundItem[], url = guide, duplicates = 0): CrawlView => ({
     id: `crawl ${url}`,
     url,
     maxPages: 50,

@@ -5,7 +5,15 @@
 // the Language when they are read.
 import { randomUUID } from "node:crypto";
 import { documentTypeOf, extensionOf } from "../../shared/fileTypes";
-import type { CrawlRequest, CrawlView, DocumentType, FoundItem, Language, WebProblem } from "../../shared/schemas";
+import type {
+  CrawlEnd,
+  CrawlRequest,
+  CrawlView,
+  DocumentType,
+  FoundItem,
+  Language,
+  WebProblem,
+} from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
 import { minReadableWords } from "../../shared/webLinks";
 import { countWords } from "../../shared/words";
@@ -29,9 +37,7 @@ export type Crawls = {
 type Found = Omit<FoundItem, "problem"> & { problem?: WebProblem };
 
 // How a crawl ended; a refusal of null is a crawl the app itself failed.
-type Ended =
-  | { state: "done" | "stoppedAtLimit" | "cancelled"; items: Found[]; duplicates: number }
-  | { state: "refused"; refusal: WebProblem | null };
+type Ended = { state: CrawlEnd; items: Found[]; duplicates: number } | { state: "refused"; refusal: WebProblem | null };
 
 type Job = {
   id: string;

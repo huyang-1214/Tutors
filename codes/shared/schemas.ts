@@ -613,11 +613,14 @@ export type FoundItem = z.infer<typeof foundItemSchema>;
 // cancelled) and how many items were left out because an earlier one had their content (`duplicates`: the limit
 // counts them too); or refused before any page was fetched, with the reason worded in the Language.
 const crawlFields = { id: z.string(), url: z.string(), maxPages: z.number() };
+// How a crawl that fetched pages ended: it ran out of pages, reached the limit with more left, or was cancelled.
+export const crawlEndSchema = z.enum(["done", "stoppedAtLimit", "cancelled"]);
+export type CrawlEnd = z.infer<typeof crawlEndSchema>;
 export const crawlViewSchema = z.discriminatedUnion("state", [
   z.object({ ...crawlFields, state: z.literal("running"), found: z.number(), fetching: z.string().nullable() }),
   z.object({
     ...crawlFields,
-    state: z.enum(["done", "stoppedAtLimit", "cancelled"]),
+    state: crawlEndSchema,
     items: z.array(foundItemSchema),
     duplicates: z.number().int().nonnegative(),
   }),
