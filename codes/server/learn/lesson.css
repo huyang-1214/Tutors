@@ -8,6 +8,10 @@
   --line: #d9d4c7;
   --accent: #b5470b;
   --soft: #f3efe4;
+  /* A Visual's series, after the accent. */
+  --visual-2: #1864ab;
+  --visual-3: #2b8a3e;
+  --visual-4: #6741d9;
   color-scheme: light dark;
 }
 
@@ -19,6 +23,9 @@
     --line: #343a44;
     --accent: #f08a4b;
     --soft: #20252d;
+    --visual-2: #4dabf7;
+    --visual-3: #69db7c;
+    --visual-4: #b197fc;
   }
 }
 
@@ -115,6 +122,111 @@ summary {
   cursor: pointer;
 }
 
+/* A Visual (shared/visualRenderer.ts), as in the app: a table that scrolls sideways in its wrapper, or a drawing that
+   scales to the width it has, drawn in currentColor; each series takes its colour here, and keeps its dashes, markers
+   and fill patterns on paper. */
+.visual {
+  margin: 1.25rem 0;
+}
+
+.visual-scroll {
+  overflow-x: auto;
+}
+
+.visual table {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.visual th,
+.visual td {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.visual thead th {
+  background: var(--soft);
+}
+
+.visual td.number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.visual-drawing {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+}
+
+.visual-grid {
+  opacity: 0.15;
+}
+
+.visual-x-tick,
+.visual-y-tick,
+.visual-step-note {
+  fill: var(--muted);
+}
+
+.visual-axis-label {
+  font-weight: bold;
+}
+
+.visual-box {
+  fill: var(--bg);
+}
+
+.visual-s1 {
+  color: var(--accent);
+}
+
+.visual-s2 {
+  color: var(--visual-2);
+}
+
+.visual-s3 {
+  color: var(--visual-3);
+}
+
+.visual-s4 {
+  color: var(--visual-4);
+}
+
+.visual-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.visual-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.visual-numbers table {
+  margin-top: 0.4rem;
+}
+
+.visual figcaption {
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.visual figcaption p {
+  margin: 0;
+}
+
 /* A reference sheet: each Lesson's entries, the label above its line. */
 dl {
   margin: 0.5rem 0 0;
@@ -191,5 +303,29 @@ footer {
 
   section {
     break-inside: avoid;
+  }
+
+  .visual {
+    break-inside: avoid;
+  }
+
+  .visual-scroll {
+    overflow: visible;
+  }
+
+  .visual th,
+  .visual td {
+    border-color: #000;
+  }
+
+  .visual-s1,
+  .visual-s2,
+  .visual-s3,
+  .visual-s4 {
+    color: #000;
+  }
+
+  .visual-box {
+    fill: none;
   }
 }

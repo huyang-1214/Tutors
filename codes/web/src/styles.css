@@ -14,6 +14,10 @@
   --part: #c88a04;
   --bad: #c92a2a;
   --soft: #fff4e6;
+  /* A Visual's series, after the accent. */
+  --visual-2: #1971c2;
+  --visual-3: #2b8a3e;
+  --visual-4: #7048e8;
 
   display: flex;
   min-height: 100vh;
@@ -34,6 +38,9 @@
   --part: #ffd43b;
   --bad: #ff6b6b;
   --soft: #2d2218;
+  --visual-2: #4dabf7;
+  --visual-3: #69db7c;
+  --visual-4: #b197fc;
 
   color-scheme: dark;
 }
@@ -758,6 +765,146 @@ button {
   margin-top: 24px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
+}
+
+/* A Visual (shared/visualRenderer.ts): a table that scrolls sideways in its wrapper, or a drawing that scales to the
+   width it has, drawn in currentColor; each series takes its colour here, and keeps its dashes, markers and fill
+   patterns in black and white. The same rules are in the saved pages' lesson.css. */
+.visual {
+  margin: 16px 0;
+}
+
+.visual-scroll {
+  overflow-x: auto;
+}
+
+.visual table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.visual th,
+.visual td {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.visual thead th {
+  background: var(--soft);
+}
+
+.visual td.number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.visual-drawing {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+}
+
+.visual-grid {
+  opacity: 0.15;
+}
+
+.visual-x-tick,
+.visual-y-tick,
+.visual-step-note {
+  fill: var(--muted);
+}
+
+.visual-axis-label {
+  font-weight: 600;
+}
+
+.visual-box {
+  fill: var(--panel);
+}
+
+.visual-s1 {
+  color: var(--accent);
+}
+
+.visual-s2 {
+  color: var(--visual-2);
+}
+
+.visual-s3 {
+  color: var(--visual-3);
+}
+
+.visual-s4 {
+  color: var(--visual-4);
+}
+
+.visual-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+
+.visual-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.visual-numbers {
+  margin-top: 8px;
+}
+
+.visual-numbers summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.visual-numbers table {
+  margin-top: 6px;
+}
+
+.visual figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.visual figcaption p {
+  margin: 0;
+}
+
+@media print {
+  .visual {
+    break-inside: avoid;
+  }
+
+  .visual-scroll {
+    overflow: visible;
+  }
+
+  .visual th,
+  .visual td {
+    border-color: #000;
+  }
+
+  .visual-s1,
+  .visual-s2,
+  .visual-s3,
+  .visual-s4 {
+    color: #000;
+  }
+
+  .visual-box {
+    fill: none;
+  }
 }
 
 .round-side h3 {

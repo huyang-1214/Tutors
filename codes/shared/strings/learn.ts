@@ -43,6 +43,11 @@ const en = {
     regenerateConfirm: "Write this lesson again in a fresh conversation, with your notes? Its quiz answers reset.",
     regenerateConfirmButton: "↻ Regenerate",
   },
+  // A Lesson's Visuals: the fold-out table under a chart, and the note before how its numbers were worked out.
+  visual: {
+    showTheNumbers: "Show the numbers",
+    workedOutFrom: "Worked out from: ",
+  },
   quiz: {
     heading: "Quiz",
     selectAll: " (select all that apply)",
@@ -103,6 +108,10 @@ const zh: LearnStrings = {
     regenerateTitle: "按照你给 Claude 的备注，根据文档重写这一课",
     regenerateConfirm: "在新的对话中按你的备注重写这一课？测验答案将清空。",
     regenerateConfirmButton: "↻ 重新生成",
+  },
+  visual: {
+    showTheNumbers: "显示数据",
+    workedOutFrom: "计算依据：",
   },
   quiz: {
     heading: "测验",
