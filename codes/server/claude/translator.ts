@@ -120,7 +120,7 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
       },
       translateLessonReplySchema,
       [
-        "Each quiz question's correctIndexes say which of its choices are right: keep every choice in its place.",
+        correctIndexesLine("quiz question"),
         ...(hasVisual ? ["Keep every number in a visual exactly as it is, in digits: translate only its words."] : []),
       ],
     );
@@ -143,9 +143,7 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
         ),
       },
       translateRoundReplySchema,
-      hasChoices
-        ? ["Each question's correctIndexes say which of its choices are right: keep every choice in its place."]
-        : [],
+      hasChoices ? [correctIndexesLine("question")] : [],
     );
     return [[round.unit, roundTextSchema.parse(reply)]];
   },
@@ -168,6 +166,11 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
     return [[summary.unit, reply]];
   },
 };
+
+// Why a Quiz question's or a choice Question's correct indexes are sent with its `choices`.
+function correctIndexesLine(question: string): string {
+  return `Each ${question}'s correctIndexes say which of its choices are right: keep every choice in its place.`;
+}
 
 // The table's entry for a kind. Given a piece's own kind, it takes that piece.
 function requestFor<K extends PieceKind>(kind: K): PieceRequest<K> {
