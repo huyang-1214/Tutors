@@ -195,14 +195,17 @@ export type Question = z.infer<typeof questionSchema>;
 
 export const roundKindSchema = z.enum(["normal", "final"]);
 
-// A Round's Questions' text, Hints and feedback, each Question named by its id. The learner's Answer and the quote are
-// never translated.
+// A Round's Questions' text, Hints and feedback, and a choice Question's options and explanation, each Question named
+// by its id. The learner's Answer (text or picks), the right options' indexes and the quote are never translated, so a
+// Translation keeps every option in its place.
 export const roundTextSchema = z.object({
   questions: z.array(
     z.object({
       id: z.string(),
       text: z.string().min(1),
       hints: z.array(z.string()),
+      choices: z.array(z.string().min(1)).optional(),
+      explanation: z.string().min(1).optional(),
       feedback: z.string().optional(),
       simplerFeedback: z.string().optional(),
     }),

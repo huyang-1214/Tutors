@@ -137,6 +137,8 @@ const en = {
     withTakeaway: (standing: string, takeaway: string): string => `${standing}: ${takeaway}`,
     question: (text: string): string => `**Question:** ${text}`,
     yourAnswer: (text: string): string => `**Your answer:** ${text}`,
+    // A choice Question's right options.
+    rightAnswer: (text: string): string => `**Right answer:** ${text}`,
     correction: (text: string): string => `**Correction:** ${text}`,
     source: (location: SourceLocation): string => `_Source_: ${summaryLocation.en(location)}`,
     noTerms: "No terms yet.",
@@ -213,6 +215,7 @@ const zh: ServerStrings = {
     withTakeaway: (standing, takeaway) => `${standing}：${takeaway}`,
     question: (text) => `**问题：** ${text}`,
     yourAnswer: (text) => `**你的回答：** ${text}`,
+    rightAnswer: (text) => `**正确答案：** ${text}`,
     correction: (text) => `**纠正：** ${text}`,
     source: (location) => `_来源_：${summaryLocation.zh(location)}`,
     noTerms: "还没有术语。",

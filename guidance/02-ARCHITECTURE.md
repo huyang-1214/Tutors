@@ -179,9 +179,13 @@ Session {
 }
 // ⟨T⟩ = writtenIn?: Language, translations?: { [other Language]?: <the record's text> } (ADR 0005). The text
 // shapes are the `…TextSchema`s: BriefingText { summary, simplerSummary? }, KeyIdeaText { title, description },
-// GlossaryTermText { term, definition }, RoundText { questions: { id, text, hints, feedback?, simplerFeedback? }[] },
-// SideQuestionText { answer, simpler? }, GrillSummaryText { overview, takeaways }, LessonText { content's texts,
-// quiz: { question, choices, explanation }[] }. rewordedByYou / editedByYou: the learner's words, never translated.
+// GlossaryTermText { term, definition }, RoundText { questions: { id, text, hints, choices?, explanation?, feedback?,
+// simplerFeedback? }[] }, SideQuestionText { answer, simpler? }, GrillSummaryText { overview, takeaways }, LessonText
+// { content's texts, quiz: { question, choices, explanation }[] }. rewordedByYou / editedByYou: the learner's words,
+// never translated. A Lesson's Quiz question and a Round's choice Question are sent to the translator with their
+// correctIndexes beside the choices, which must come back unchanged, so every choice keeps its place; correctIndexes,
+// picked / chosenIndexes and the quote stay on the original. A choice Question closing takes each Translation's own
+// explanation as that Translation's feedback, so the Round stays translated.
 GrillProgress {
   status: "briefing"|"active"|"final"|"finished", sdkSessionId?,
   ideaProgress: { ideaId, status: "unseen"|"missed"|"partial"|"understood", level: 1|2|3|4 }[]

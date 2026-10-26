@@ -16,6 +16,11 @@ export function isChoiceQuestion(question: Question): question is ChoiceQuestion
   return question.format === "single" || question.format === "multiple";
 }
 
+// A choice Question's options at the indexes, in the options' order: the ones picked, or the right ones, as text.
+export function optionsAt(question: ChoiceQuestion, indexes: readonly number[]): string[] {
+  return question.choices.filter((_choice, index) => indexes.includes(index));
+}
+
 // A Question is closed once it has Verdicts or a Give up.
 export function isQuestionClosed(question: Question): boolean {
   return question.verdicts !== undefined || question.gaveUp;

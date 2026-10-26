@@ -1,5 +1,11 @@
 import type { ReactElement } from "react";
-import { ideaStandingOf, wasQuestionMissed } from "../../../shared/grillLimits";
+import {
+  ideaStandingOf,
+  isChoiceQuestion,
+  optionsAt,
+  wasQuestionMissed,
+  type ChoiceQuestion,
+} from "../../../shared/grillLimits";
 import { statusIcons } from "../../../shared/levels";
 import type { GrillProgress, GrillSummary, Question, Session, SessionView } from "../../../shared/schemas";
 import type { GrillStrings } from "../../../shared/strings/grill";
@@ -151,6 +157,12 @@ function SummarySections({
               <MathText text={question.text} glossary={glossary} />
             </p>
             <p className="question-answer">{answerText(question, session, grillText)}</p>
+            {isChoiceQuestion(question) && (
+              <p>
+                {grillText.rightAnswerLabel}
+                <OptionsText question={question} indexes={question.correctIndexes} session={session} />
+              </p>
+            )}
             <Feedback question={question} session={session} busy={view.busy} send={send} />
           </article>
         ))
@@ -214,8 +226,26 @@ function titleOf(session: Session, ideaId: string): string {
   return session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
 }
 
-// A Give up shows as "— I don't know —", an open Question as "— not answered yet —".
+// A choice Answer shows the options picked. A Give up shows as "— I don't know —", an open Question as "— not answered
+// yet —".
 function answerText(question: Question, session: Session, grillText: GrillStrings): ReactElement | string {
   if (question.answer !== undefined) return <MathText text={question.answer} glossary={session.glossary} />;
+  if (isChoiceQuestion(question) && question.picked !== undefined) {
+    return <OptionsText question={question} indexes={question.picked} session={session} />;
+  }
   return question.gaveUp ? grillText.gaveUpAnswer : grillText.notAnsweredYet;
+}
+
+// A choice Question's options at the indexes, in one line.
+function OptionsText({
+  question,
+  indexes,
+  session,
+}: {
+  question: ChoiceQuestion;
+  indexes: readonly number[];
+  session: Session;
+}): ReactElement {
+  const { grill: grillText } = useStrings();
+  return <MathText text={optionsAt(question, indexes).join(grillText.optionSeparator)} glossary={session.glossary} />;
 }

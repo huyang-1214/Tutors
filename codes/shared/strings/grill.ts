@@ -57,6 +57,9 @@ const en = {
     `Round ${round}${final ? " · Final round" : ""} · ${questions} question${questions === 1 ? "" : "s"}`,
   hintsUsed: (count: number): string => ` · ${count} hint${count === 1 ? "" : "s"}`,
   notAnsweredYet: "— not answered yet —",
+  // A choice Question's Answer: the options picked, and under a mistake the right ones.
+  optionSeparator: "; ",
+  rightAnswerLabel: "Right answer: ",
 };
 
 const zh: GrillStrings = {
@@ -104,6 +107,8 @@ const zh: GrillStrings = {
   roundLine: (round, final, questions) => `第 ${round} 轮${final ? " · 最终轮" : ""} · ${questions} 道题`,
   hintsUsed: (count) => ` · ${count} 条提示`,
   notAnsweredYet: "—— 尚未作答 ——",
+  optionSeparator: "；",
+  rightAnswerLabel: "正确答案：",
 };
 
 export type GrillStrings = typeof en;

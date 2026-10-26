@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -307,6 +307,70 @@ describe("a Final round of choice Questions", () => {
     expect(view.grill.stage).toBe("finished");
     expect(view.grill.summary.overview).toBe("Well done.");
     expect(harness.runner.requestsFor("summarize")).toHaveLength(1);
+  });
+});
+
+describe("the Summary of choice Questions", () => {
+  it("shows the options picked as the Answer, and the right options under a mistake", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", multiple);
+    await makeChoiceQuestion(harness, id, "r1q2", single);
+    await sendCommand(harness, id, pick("r1q1", [0, 1]));
+    await sendCommand(harness, id, pick("r1q2", [1]));
+    await sendCommand(harness, id, { type: "answer", questionId: "r1q3", answer: "Snow." });
+    harness.setReply("summarize", (request) => ({
+      overview: "Revisit evaporation.",
+      takeaways: request.context.ideas.map(({ id: ideaId }) => ({ ideaId, takeaway: "Remember it." })),
+    }));
+
+    await sendCommand(harness, id, { type: "writeSummary" });
+
+    const summaryFile = readFileSync(join(harness.folders.sessionsFolder, id, "grill", "summary.md"), "utf8");
+    expect(summaryFile).toContain(
+      [
+        "## Mistakes and corrections",
+        "",
+        "### Round 1, Q1 · Evaporation",
+        "",
+        "**Question:** R1 Q1?",
+        "",
+        "**Your answer:** Heat from the sun; Salt in the sea",
+        "",
+        "**Right answer:** Heat from the sun; Warm air",
+        "",
+        "**Correction:** Heat from the sun and warm air both speed up evaporation.",
+        "",
+        "> The sun heats the sea and water rises as vapour.",
+        "",
+        "_Source_: water.pdf, page 1",
+        "",
+        "### Round 1, Q3 · Rain",
+        "",
+        "**Question:** R1 Q3?",
+        "",
+        "**Your answer:** Snow.",
+        "",
+        "**Correction:** Graded wrong.",
+      ].join("\n"),
+    );
+    expect(summaryFile).toContain(
+      [
+        "### Round 1 · 5 questions",
+        "",
+        "**Q1** (Warm-up · Evaporation): R1 Q1?",
+        "",
+        "Answer: Heat from the sun; Salt in the sea",
+        "",
+        "Not quite",
+        "",
+        "**Q2** (Warm-up · Condensation): R1 Q2?",
+        "",
+        "Answer: The sun",
+        "",
+        "Correct",
+      ].join("\n"),
+    );
   });
 });
 

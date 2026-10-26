@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GrillProgress, Question, SessionView } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
@@ -67,6 +67,29 @@ const progress = (stage: GrillProgress["stage"], extra: Partial<GrillProgress> =
   ...extra,
 });
 
+// A Multiple choice Question answered with one right option and one wrong.
+const wrongPicks: Question = {
+  id: "r1q1",
+  text: "What speeds up evaporation?",
+  ideaIds: ["i1"],
+  level: 2,
+  format: "multiple",
+  choices: ["Heat from the sun", "Salt in the sea", "Warm air", "Cold rocks"],
+  correctIndexes: [2, 0],
+  explanation: "Heat and warm air both help.",
+  quote: { text: "The sun heats the sea.", location },
+  picked: [0, 1],
+  hints: [],
+  gaveUp: false,
+  verdicts: [{ ideaId: "i1", verdict: "wrong" }],
+  feedback: "Heat and warm air both help.",
+};
+const withPicks = progress("finished", { rounds: [{ number: 1, kind: "normal", questions: [wrongPicks] }] });
+
+function renderSummary(view: SessionView) {
+  render(<SummaryScreen view={view} grill={view.grill!} send={async () => null} onBack={() => {}} />);
+}
+
 function renderSummaryInChinese(view: SessionView) {
   renderInChinese(<SummaryScreen view={view} grill={view.grill!} send={async () => null} onBack={() => {}} />);
 }
@@ -76,6 +99,23 @@ const heading = (name: string) => screen.getByRole("heading", { name });
 // Matches the element of the given tag whose whole text, rendered Claude text included, is `text`.
 const wholeText = (tag: string, text: string) => (_: string, element: Element | null) =>
   element?.tagName === tag && element.textContent === text;
+
+describe("a choice Question in the Summary", () => {
+  it("shows the options picked as the Answer, and the right options under the mistake", () => {
+    renderSummary(viewWith(withPicks));
+
+    // In the mistakes and in the history.
+    expect(screen.getAllByText("Heat from the sun; Salt in the sea")).toHaveLength(2);
+    screen.getByText(wholeText("P", "Right answer: Heat from the sun; Warm air"));
+  });
+
+  it("in Chinese", () => {
+    renderSummaryInChinese(viewWith(withPicks));
+
+    expect(screen.getAllByText("Heat from the sun；Salt in the sea")).toHaveLength(2);
+    screen.getByText(wholeText("P", "正确答案：Heat from the sun；Warm air"));
+  });
+});
 
 describe("the Summary in Chinese", () => {
   it("labels the Finished Summary's actions and sections", () => {
