@@ -1,8 +1,8 @@
 // The Briefing as both Modes start from it: the first Mode to start writes it; accepting it looks up the Key ideas the
 // learner added, whichever Mode accepts.
-import type { Language, Session } from "../../shared/schemas";
+import type { GlossaryTerm, Language, Session } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { overlaySession } from "../../shared/translations";
+import { overlaySession, shownTexts, withAddedText } from "../../shared/translations";
 import type { ModeSteps } from "../claude/modeSteps";
 import { mergeGlossary } from "../claude/stepCaller";
 import type { CommandContext } from "./service";
@@ -24,15 +24,30 @@ export async function writeBriefing(
     ...session,
     briefing: { summary: briefed.summary, writtenIn: briefed.writtenIn },
     ideas: briefed.ideas,
-    glossary: mergeGlossary(session.glossary, briefed.glossary),
+    glossary: glossaryWith(session.glossary, briefed.glossary),
   });
   return briefed.sdkSessionId;
 }
 
-// The Briefing with the simpler version of its summary; the summary and its Translations stay as they are.
-export function withSimplerSummary(session: Session, simpler: string): NonNullable<Session["briefing"]> {
-  if (session.briefing === undefined) throw new Error("The Briefing isn't written yet.");
-  return { ...session.briefing, simplerSummary: simpler };
+// New terms join the glossary unless it has the term already in any version (as written, or as shown in either
+// Language), compared case-insensitively.
+export function glossaryWith(glossary: readonly GlossaryTerm[], added: readonly GlossaryTerm[]): GlossaryTerm[] {
+  const key = (term: string) => term.trim().toLowerCase();
+  const known = new Set(glossary.flatMap((entry) => shownTexts("glossaryTerm", entry).map(({ term }) => key(term))));
+  const unknown = added.filter(({ term }) => !known.has(key(term)));
+  return mergeGlossary(glossary, unknown);
+}
+
+// The Briefing with the simpler version of its summary, written in the Language: kept on the Briefing's version in it
+// (see `withAddedText`), the summary as it is.
+export function withSimplerSummary(
+  session: Session,
+  simpler: string,
+  language: Language,
+): NonNullable<Session["briefing"]> {
+  const { briefing } = session;
+  if (briefing === undefined) throw new Error("The Briefing isn't written yet.");
+  return withAddedText("briefing", briefing, { ...briefing, simplerSummary: simpler }, language);
 }
 
 export type LookedUp = {

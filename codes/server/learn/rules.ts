@@ -22,8 +22,15 @@ export type LearnEvent =
   // The learner started learning from the Briefing: the Key ideas lock.
   | { type: "briefingAccepted" }
   | { type: "lessonWritten"; lesson: Lesson }
-  // A Lesson written again (Regenerate, Add to this lesson): it takes the old one's place, its Quiz unanswered.
-  | { type: "lessonRewritten"; lessonNumber: number; content: LessonContent; quiz: readonly QuizQuestion[] }
+  // A Lesson written again (Regenerate, Add to this lesson) in a Language: it takes the old one's place, its Quiz
+  // unanswered, and the old one's Translations go with it.
+  | {
+      type: "lessonRewritten";
+      lessonNumber: number;
+      content: LessonContent;
+      quiz: readonly QuizQuestion[];
+      writtenIn: Language;
+    }
   // The learner checked a Quiz question: the latest answer replaces any earlier one.
   | { type: "quizAnswered"; lessonNumber: number; questionIndex: number; chosenIndexes: number[] };
 
@@ -38,9 +45,14 @@ export function applyLearnEvent(learn: LearnProgress, ideas: readonly KeyIdea[],
       return { ...learn, lessons: [...learn.lessons, event.lesson] };
     case "lessonRewritten": {
       if (learn.stage !== "active") throw new LearnRuleError("Lessons can be written again only while Learn is going.");
-      const old = lessonToRewrite(learn, event.lessonNumber);
+      const { translations: _outOfDate, ...old } = lessonToRewrite(learn, event.lessonNumber);
       // Same number and page, so links to it and its Quiz's shuffle stay the same.
-      const lesson: Lesson = { ...old, content: event.content, quiz: shuffleQuiz(event.quiz, old.number) };
+      const lesson: Lesson = {
+        ...old,
+        content: event.content,
+        quiz: shuffleQuiz(event.quiz, old.number),
+        writtenIn: event.writtenIn,
+      };
       return { ...learn, lessons: learn.lessons.map((each) => (each.number === old.number ? lesson : each)) };
     }
     case "quizAnswered": {

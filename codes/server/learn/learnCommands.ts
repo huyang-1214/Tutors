@@ -11,11 +11,10 @@ import type {
   Session,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { overlayLearn, overlaySession } from "../../shared/translations";
+import { overlayLearn, overlaySession, withAddedText } from "../../shared/translations";
 import type { LearnTutor } from "../claude/learnTutor";
 import { LearnRuleError, RetryWithCommandError } from "../errors";
-import { mergeGlossary } from "../claude/stepCaller";
-import { lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
+import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 import {
@@ -34,11 +33,11 @@ export function createLearnCommands(
   language: () => Language,
 ): CommandHandler<LearnCommand> {
   const busy = () => stringsFor(language()).server.busy;
-  // The records as the learner sees them in the current Language: Claude's prompts are built from these, while every
-  // save goes to the originals.
+  // The records as the learner sees them in the current Language, which Claude is asked to write in: Claude's prompts
+  // are built from these, while every save goes to the originals (text Claude adds goes on the version in `language`).
   const shown = (session: Session, learn: LearnProgress) => {
     const shownIn = language();
-    return { session: overlaySession(session, shownIn), learn: overlayLearn(learn, shownIn) };
+    return { session: overlaySession(session, shownIn), learn: overlayLearn(learn, shownIn), language: shownIn };
   };
 
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
@@ -63,7 +62,7 @@ export function createLearnCommands(
     });
     const lesson = newLesson(learn, "idea", [idea.id], written, new Date().toISOString());
     const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-    await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
+    await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
     await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
   }
 
@@ -144,7 +143,7 @@ export function createLearnCommands(
         });
         const lesson = newLesson(learn, "review", group.ideaIds, written, new Date().toISOString());
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
+        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         return;
       }
@@ -175,8 +174,9 @@ export function createLearnCommands(
           lessonNumber: lesson.number,
           content: written.content,
           quiz: written.quiz,
+          writtenIn: written.writtenIn,
         });
-        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
+        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         return;
       }
@@ -218,8 +218,9 @@ export function createLearnCommands(
           lessonNumber: old.number,
           content: written.content,
           quiz: written.quiz,
+          writtenIn: written.writtenIn,
         });
-        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
+        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         if (learn.sdkSessionId !== undefined && learn.sdkSessionId !== written.sdkSessionId) {
           await store.deleteTranscript(sessionId, learn.sdkSessionId);
@@ -258,7 +259,7 @@ export function createLearnCommands(
           question,
           ideaIds: open?.ideaIds ?? [],
         });
-        await store.write({ ...session, glossary: mergeGlossary(session.glossary, answered.newGlossaryTerms) });
+        await store.write({ ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) });
         await store.writeLearn(sessionId, {
           ...learn,
           sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
@@ -329,13 +330,15 @@ export function createLearnCommands(
         switch (target.kind) {
           // The Briefing is shared with Grill.
           case "briefing":
-            await store.write({ ...session, briefing: withSimplerSummary(session, simplified.simpler) });
+            await store.write({ ...session, briefing: withSimplerSummary(session, simplified.simpler, seen.language) });
             break;
           case "sideAnswer":
             progress = {
               ...progress,
               sideQuestions: progress.sideQuestions.map((asked, index) =>
-                index === target.sideQuestionIndex ? { ...asked, simpler: simplified.simpler } : asked,
+                index === target.sideQuestionIndex
+                  ? withAddedText("sideQuestion", asked, { ...asked, simpler: simplified.simpler }, seen.language)
+                  : asked,
               ),
             };
             break;

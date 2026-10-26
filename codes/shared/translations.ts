@@ -9,6 +9,7 @@ import {
   glossaryTermTextSchema,
   grillSummaryTextSchema,
   keyIdeaTextSchema,
+  languageSchema,
   lessonTextSchema,
   roundTextSchema,
   sideQuestionTextSchema,
@@ -111,6 +112,71 @@ export function shownIn<K extends UnitKind>(kind: K, unit: Units[K], language: L
   const { writtenIn: _writtenIn, translations, ...original } = unit;
   const translation = languageOf(kind, unit) === language ? undefined : translations?.[language];
   return (translation === undefined ? original : overlaid(original, translation)) as Units[K];
+}
+
+// The unit's text as it is shown in each Language, its original's among them: what the learner may have seen, so the
+// commands that edit a Key idea or a glossary entry find it by any of these.
+export function shownTexts<K extends UnitKind>(kind: K, unit: Units[K]): UnitText<K>[] {
+  return languageSchema.options.map((language) => textOf(kind, shownIn(kind, unit, language)));
+}
+
+// The unit once Claude has added text to it in the Language: `after` is `before` with the addition made on the original
+// by the rules (a Hint, feedback, a simpler version). The addition belongs on the unit's version in the Language. When
+// that version is a Translation, it becomes the original, addition and all, and the old original becomes the
+// Translation into its own Language: the overlay and the rules take a unit's structure from the original, so the
+// addition must be there. Otherwise the addition stays on the original, which keeps the Language it was in. Either way,
+// every other version keeps only the texts whose original is unchanged: it lacks the addition, and any text the
+// addition replaced (an older simpler version), so it counts as missing until translated again.
+export function withAddedText<K extends UnitKind>(
+  kind: K,
+  before: Units[K],
+  after: Units[K],
+  language: Language,
+): Units[K] {
+  const beforeText = textOf(kind, before);
+  const afterText = textOf(kind, after);
+  if (JSON.stringify(beforeText) === JSON.stringify(afterText)) return after;
+  // What of a version still translates the unit, while that is still a text of the unit's shape.
+  const stillTranslating = (translation: Json) => {
+    const still = textSchemas[kind].safeParse(stillTranslates(beforeText, afterText, translation));
+    return still.success ? still.data : undefined;
+  };
+  const versions = (kept: [string, Json][]) => {
+    const whole = kept.filter(([, translation]) => translation !== undefined);
+    return whole.length === 0 ? {} : { translations: Object.fromEntries(whole) };
+  };
+  const writtenIn = languageOf(kind, before);
+  const { writtenIn: _writtenIn, translations, ...original } = after;
+  if (writtenIn !== language && hasVersionIn(kind, before, language)) {
+    return {
+      ...(overlaid(original, stillTranslating(translations?.[language])) as object),
+      writtenIn: language,
+      ...versions([[writtenIn, stillTranslating(beforeText)]]),
+    } as Units[K];
+  }
+  return {
+    ...original,
+    writtenIn,
+    ...versions(
+      Object.entries(translations ?? {}).map(([other, translation]) => [other, stillTranslating(translation)]),
+    ),
+  } as Units[K];
+}
+
+// Grill progress once Claude has added text in the Language to its Rounds or Ask Claude answers: `after` is `before`
+// with the additions made on the originals by the rules. Each changed unit is kept as `withAddedText` keeps it.
+export function grillWithAddedText(before: GrillProgress, after: GrillProgress, language: Language): GrillProgress {
+  return {
+    ...after,
+    rounds: after.rounds.map((round) => {
+      const was = before.rounds.find(({ number }) => number === round.number);
+      return was === undefined ? round : withAddedText("round", was, round, language);
+    }),
+    sideQuestions: after.sideQuestions.map((asked, index) => {
+      const was = before.sideQuestions[index];
+      return was === undefined ? asked : withAddedText("sideQuestion", was, asked, language);
+    }),
+  };
 }
 
 // The learner's own words are never translated: Key ideas they added or reworded, glossary entries they edited.
@@ -282,6 +348,34 @@ function covers(text: Json, translation: Json): boolean {
     );
   }
   return true;
+}
+
+// What of `translation`, a Translation of the text `before`, still translates `after`: the texts whose original is
+// unchanged. Array items are matched as the overlay matches them; from the first that no longer translates, the rest go,
+// so every item kept stays in its place.
+function stillTranslates(before: Json, after: Json, translation: Json): Json {
+  if (typeof before === "string") return before === after && typeof translation === "string" ? translation : undefined;
+  if (Array.isArray(translation)) {
+    if (!Array.isArray(before) || !Array.isArray(after)) return undefined;
+    const kept: Json[] = [];
+    for (const [index, item] of translation.entries()) {
+      const still = stillTranslates(counterpart(before, item, index), counterpart(after, item, index), item);
+      if (still === undefined) break;
+      kept.push(still);
+    }
+    return kept;
+  }
+  if (isRecord(translation)) {
+    if (!isRecord(before) || !isRecord(after)) return undefined;
+    return Object.fromEntries(
+      Object.entries(translation).flatMap(([key, value]) => {
+        if (identityKeys.includes(key)) return [[key, value]];
+        const still = stillTranslates(before[key], after[key], value);
+        return still === undefined ? [] : [[key, still]];
+      }),
+    );
+  }
+  return undefined;
 }
 
 // Every text in a unit's translatable text, ids left out.

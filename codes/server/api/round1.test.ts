@@ -56,6 +56,7 @@ describe("editing the Briefing", () => {
         title: "Clouds",
         description: "Vapour cools into clouds of droplets.",
         sources: [{ file: "water.pdf", page: 2 }],
+        rewordedByYou: true,
       },
       {
         id: "i1",

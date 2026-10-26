@@ -11,6 +11,7 @@ import {
 } from "../../shared/schemas";
 import { maxSessionNameLength } from "../../shared/sessionName";
 import { stringsFor } from "../../shared/strings";
+import { shownTexts } from "../../shared/translations";
 import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
@@ -48,13 +49,24 @@ export function createSharedCommands(store: SessionStore, language: () => Langua
         const term = command.newTerm.trim();
         const definition = command.definition.trim();
         if (term === "" || definition === "") throw new SessionRuleError("Give the term and its definition.");
-        // Terms are compared as the glossary merge compares them; a term may change only its case.
-        const taken = session.glossary.some((other, otherIndex) => otherIndex !== index && sameTerm(other.term, term));
+        // Terms are compared as the glossary merge compares them, in every version; a term may change only its case.
+        const taken = session.glossary.some(
+          (other, otherIndex) =>
+            otherIndex !== index && shownTexts("glossaryTerm", other).some((version) => sameTerm(version.term, term)),
+        );
         if (taken) throw new SessionRuleError(`“${term}” is already in the glossary.`);
+        const known = session.glossary[index] as GlossaryTerm;
+        // Saved as shown: still Claude's entry, in whichever version the learner saw.
+        const unchanged = shownTexts("glossaryTerm", known).some(
+          (version) => version.term === term && version.definition === definition,
+        );
+        if (unchanged) return;
+        // The learner's words now: never translated, so its Translations and Language go.
+        const { writtenIn: _writtenIn, translations: _translations, ...rest } = known;
         await store.write({
           ...session,
-          glossary: session.glossary.map((known, knownIndex) =>
-            knownIndex === index ? { ...known, term, definition } : known,
+          glossary: session.glossary.map((each, knownIndex) =>
+            knownIndex === index ? { ...rest, term, definition, editedByYou: true } : each,
           ),
         });
         return;
@@ -141,15 +153,20 @@ function noteIndexOf(notes: readonly Note[], noteId: string): number {
   return index;
 }
 
-// Where the glossary holds the term, named exactly as it stands, or a rule error.
+// Where the glossary holds the term, named exactly as it stands in any version (the learner may have seen a
+// Translation), or a rule error.
 function glossaryIndexOf(glossary: readonly GlossaryTerm[], term: string): number {
-  const index = glossary.findIndex((known) => known.term === term);
+  const index = glossary.findIndex((known) =>
+    shownTexts("glossaryTerm", known).some((version) => version.term === term),
+  );
   if (index === -1) throw new SessionRuleError(`There is no “${term}” in the glossary.`);
   return index;
 }
 
 // The ideas as sent, in that order. An idea keeps its sources; one without a known id is added, numbered after the
-// highest id so far. A blank title drops the idea. An added idea that is reworded is looked up again on Start.
+// highest id so far. A blank title drops the idea. An idea sent as it is shown in some Language (the web app sends
+// what the learner sees, translated or not) is unchanged. Claude's idea reworded becomes the learner's: never
+// translated, so its Translations and Language go. An added idea that is reworded is looked up again on Start.
 function editedIdeas(
   current: readonly KeyIdea[],
   edits: Extract<SharedCommand, { type: "updateBriefing" }>["ideas"],
@@ -163,10 +180,12 @@ function editedIdeas(
     if (known === undefined) {
       return [{ id: `i${++lastNumber}`, title, description, sources: [], addedByYou: true }];
     }
-    const reworded = title !== known.title || description !== known.description;
-    if (known.addedByYou === true && reworded) {
-      return [{ id: known.id, title, description, sources: [], addedByYou: true }];
-    }
-    return [{ ...known, title, description }];
+    const reworded = !shownTexts("idea", known).some(
+      (version) => version.title.trim() === title && version.description.trim() === description,
+    );
+    if (!reworded) return [known];
+    if (known.addedByYou === true) return [{ id: known.id, title, description, sources: [], addedByYou: true }];
+    const { writtenIn: _writtenIn, translations: _translations, ...rest } = known;
+    return [{ ...rest, title, description, rewordedByYou: true }];
   });
 }

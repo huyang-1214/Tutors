@@ -5,8 +5,10 @@ import {
   languageOf,
   missingPieces,
   overlayRecords,
+  shownIn,
   translationMinutes,
   translationOffer,
+  withAddedText,
   withTranslation,
   type SessionRecords,
 } from "./translations";
@@ -326,6 +328,74 @@ describe("missingPieces", () => {
         "zh",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("text Claude adds later", () => {
+  const roundInChinese = {
+    questions: [
+      { id: "r1q1", text: "[中文] 海为什么会上涨？", hints: ["[中文] 想想太阳。"], feedback: "[中文] 对一半。" },
+    ],
+  };
+  const hinted = (unit: Round, hint: string): Round => ({
+    ...unit,
+    questions: unit.questions.map((question) => ({ ...question, hints: [...question.hints, hint] })),
+  });
+
+  it("goes on the Translation into the Language when there is one, which becomes the original", () => {
+    const before = withTranslation(round(1), "zh", roundInChinese);
+
+    const after = withAddedText("round", before, hinted(before, "[中文] 想想雨。"), "zh");
+
+    expect(after.writtenIn).toBe("zh");
+    expect(after.questions[0]).toEqual({
+      ...round(1).questions[0],
+      text: "[中文] 海为什么会上涨？",
+      hints: ["[中文] 想想太阳。", "[中文] 想想雨。"],
+      feedback: "[中文] 对一半。",
+    });
+    // The old original is the English version, which lacks the Hint: missing in English, whole in Chinese.
+    expect(after.translations).toEqual({
+      en: {
+        questions: [
+          { id: "r1q1", text: "Why does the sea rise?", hints: ["Think of the sun."], feedback: "Half right." },
+        ],
+      },
+    });
+    expect(hasVersionIn("round", after, "zh")).toBe(true);
+    expect(hasVersionIn("round", after, "en")).toBe(false);
+    expect(shownIn("round", after, "en").questions[0]?.hints).toEqual(["Think of the sun.", "[中文] 想想雨。"]);
+  });
+
+  it("goes on the original when it is in the Language, and a replaced text drops from the other version", () => {
+    const before = withTranslation(
+      { question: "What is rain?", answer: "Water falling.", simpler: "Drops.", writtenIn: "en" as const },
+      "zh",
+      { answer: "[中文] 落下的水。", simpler: "[中文] 水滴。" },
+    );
+
+    const after = withAddedText("sideQuestion", before, { ...before, simpler: "Water drops." }, "en");
+
+    expect(after).toMatchObject({ answer: "Water falling.", simpler: "Water drops.", writtenIn: "en" });
+    expect(after.translations).toEqual({ zh: { answer: "[中文] 落下的水。" } });
+    expect(hasVersionIn("sideQuestion", after, "zh")).toBe(false);
+  });
+
+  it("goes on the original when there is no version in the Language, which keeps the original's language", () => {
+    const { writtenIn: _writtenIn, ...unrecorded } = round(1);
+
+    const after = withAddedText("round", unrecorded, hinted(unrecorded, "[中文] 想想雨。"), "zh");
+
+    expect(after.questions[0]?.hints).toEqual(["Think of the sun.", "[中文] 想想雨。"]);
+    // Detection would now find a Han character: the record keeps the English it was judged to be in.
+    expect(after.writtenIn).toBe("en");
+    expect(hasVersionIn("round", after, "zh")).toBe(false);
+  });
+
+  it("leaves a unit whose text is unchanged as it is", () => {
+    const before = withTranslation(round(1), "zh", roundInChinese);
+    const after = { ...before, questions: before.questions.map((question) => ({ ...question, gaveUp: true })) };
+    expect(withAddedText("round", before, after, "zh")).toEqual(after);
   });
 });
 

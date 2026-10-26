@@ -138,7 +138,12 @@ describe("starting Grill over mid-Round", () => {
     expect(view.error).toBeNull();
     expect(view.grill).toEqual(cleanBriefing);
     expect(view.session.glossary).toEqual([
-      { term: "Water vapour", definition: "Water as a gas.", source: { file: "water.pdf", page: 1 } },
+      {
+        term: "Water vapour",
+        definition: "Water as a gas.",
+        source: { file: "water.pdf", page: 1 },
+        editedByYou: true,
+      },
       { term: "Sun", definition: "The star we orbit." },
     ]);
     expect(harness.runner.requestsFor("hint")).toHaveLength(0);

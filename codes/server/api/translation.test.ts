@@ -228,8 +228,15 @@ describe("prompts", () => {
     const [grading] = harness.runner.requestsFor("grade");
     expect(grading?.prompt).toContain("[中文] 第 r1q1 题？");
     expect(grading?.context.question).toBe("[中文] 第 r1q1 题？");
-    const saved = JSON.parse(folderFile(harness, "grill/grill.json")).rounds[0].questions[0];
-    expect(saved).toMatchObject({ text: "Question 1 of round 1?", answer: "The sun.", feedback: "Half right." });
+    // The feedback, written in Chinese, went on the Round's Chinese version, which is now its original (ticket 05); the
+    // English one is kept as its Translation.
+    const [round] = JSON.parse(folderFile(harness, "grill/grill.json")).rounds;
+    expect(round.questions[0]).toMatchObject({
+      text: "[中文] 第 r1q1 题？",
+      answer: "The sun.",
+      feedback: "Half right.",
+    });
+    expect(round.translations.en.questions[0].text).toBe("Question 1 of round 1?");
   });
 
   it("name the Lessons done so far, and the Key ideas, as the learner sees them", async () => {

@@ -202,7 +202,12 @@ describe("editing the Session glossary", () => {
     expect(response.status).toBe(200);
     const view = await response.json();
     expect(view.session.glossary).toEqual([
-      { term: "Water vapour", definition: "Water as an invisible gas.", source: { file: "water.pdf", page: 1 } },
+      {
+        term: "Water vapour",
+        definition: "Water as an invisible gas.",
+        source: { file: "water.pdf", page: 1 },
+        editedByYou: true,
+      },
       { term: "Cloud", definition: "Water drops floating in the air." },
     ]);
     harness.restart();
