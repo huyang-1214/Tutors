@@ -40,17 +40,24 @@ export function renderVisual(
   );
 }
 
-// A header row and the rows under it, in a wrapper that scrolls sideways when the table is wider than the Lesson.
-// Numbers are right-aligned.
+// A header row and the rows under it. Numbers are right-aligned.
 function table(columns: readonly string[], rows: readonly (readonly string[])[], cell: (text: string) => string) {
-  const head = columns.map((column) => `<th scope="col">${cell(column)}</th>`).join("");
-  const body = rows
-    .map(
+  return scrollingTable(
+    columns.map((column) => `<th scope="col">${cell(column)}</th>`),
+    rows.map(
       (row) =>
         `<tr>${row.map((text) => `<td${isNumericCell(text) ? ' class="number"' : ""}>${cell(text)}</td>`).join("")}</tr>`,
-    )
-    .join("");
-  return `<div class="visual-scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    ),
+  );
+}
+
+// A table, given its header cells and its rows as HTML, in a wrapper that scrolls sideways when the table is wider
+// than the Lesson.
+function scrollingTable(headCells: readonly string[], rows: readonly string[]): string {
+  return (
+    `<div class="visual-scroll"><table><thead><tr>${headCells.join("")}</tr></thead>` +
+    `<tbody>${rows.join("")}</tbody></table></div>`
+  );
 }
 
 // The drawing's coordinate space: a fixed width, its height as the content needs.
@@ -171,25 +178,23 @@ function legend(visual: Chart, fill: (index: number) => string): string {
 
 // The chart's exact numbers, folded away: a row per x value, a column per series.
 function numbers(visual: Chart, strings: VisualStrings): string {
-  const head = [visual.xLabel, ...visual.series.map(({ name }) => name)]
-    .map((label) => `<th scope="col">${escapeHtml(label)}</th>`)
-    .join("");
-  const body = visual.xValues
-    .map(
-      (xValue, at) =>
-        `<tr><th scope="row">${escapeHtml(String(xValue))}</th>` +
-        visual.series
-          .map(({ values }) => {
-            const value = values[at];
-            return `<td class="number">${value === undefined ? "" : formatNumber(value)}</td>`;
-          })
-          .join("") +
-        "</tr>",
-    )
-    .join("");
+  const head = [visual.xLabel, ...visual.series.map(({ name }) => name)].map(
+    (label) => `<th scope="col">${escapeHtml(label)}</th>`,
+  );
+  const body = visual.xValues.map(
+    (xValue, at) =>
+      `<tr><th scope="row">${escapeHtml(String(xValue))}</th>` +
+      visual.series
+        .map(({ values }) => {
+          const value = values[at];
+          return `<td class="number">${value === undefined ? "" : formatNumber(value)}</td>`;
+        })
+        .join("") +
+      "</tr>",
+  );
   return (
     `<details class="visual-numbers"><summary>${escapeHtml(strings.showTheNumbers)}</summary>` +
-    `<div class="visual-scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`
+    `${scrollingTable(head, body)}</details>`
   );
 }
 
