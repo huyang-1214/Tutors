@@ -31,15 +31,18 @@ export function createSdkRunner(): ClaudeRunner {
 }
 
 function baseOptions(request: RequestBase): Options {
+  // A one-off call (translation) has everything it needs in its prompt, and leaves no conversation behind.
+  const oneOff = request.mode === null;
   return {
     cwd: request.sessionFolder,
     model: request.model,
     effort: request.effort,
     ...(request.sdkSessionId === undefined ? {} : { resume: request.sdkSessionId }),
+    ...(oneOff ? { persistSession: false } : {}),
     settingSources: ["user"],
-    skills: skillsByMode[request.mode],
-    tools: ["Read"],
-    allowedTools: ["Read"],
+    skills: request.mode === null ? [] : skillsByMode[request.mode],
+    tools: oneOff ? [] : ["Read"],
+    allowedTools: oneOff ? [] : ["Read"],
     permissionMode: "dontAsk",
     // Without this, the learner's MCP tools are still offered to Claude despite `tools` (spike finding 1).
     strictMcpConfig: true,

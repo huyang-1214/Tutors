@@ -4,6 +4,8 @@ import type { Language } from "../../shared/schemas";
 
 export const grillInstructions = readFileSync(new URL("./grillInstructions.md", import.meta.url), "utf8");
 export const learnInstructions = readFileSync(new URL("./learnInstructions.md", import.meta.url), "utf8");
+// The translate step's, outside both Modes (ticket translation-02).
+export const translationInstructions = readFileSync(new URL("./translationInstructions.md", import.meta.url), "utf8");
 
 // The Language instruction for 中文, copied exactly from the spec. The prompts stay English; this alone says what
 // Claude writes in.

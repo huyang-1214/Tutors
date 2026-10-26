@@ -50,7 +50,8 @@ export async function callStep<S extends ClaudeStep, R>(
     const result = await runner.run({ ...request, prompt, sdkSessionId, effort: claudeEffort } as ClaudeRequest);
     // A cancelled call's reply is never used, nor retried.
     call.signal?.throwIfAborted();
-    sdkSessionId = result.sdkSessionId;
+    // A one-off call (no Mode) keeps no conversation, so its retry starts afresh too.
+    if (call.mode !== null) sdkSessionId = result.sdkSessionId;
 
     const parsed = call.replySchema.safeParse(result.output);
     let problem: string | null;
@@ -59,7 +60,9 @@ export async function callStep<S extends ClaudeStep, R>(
       problem = checkReply?.(reply) ?? null;
       if (problem === null) {
         const quality = softCheckReply?.(reply) ?? null;
-        if (quality === null || attempt === 2) return { reply, sdkSessionId, writtenIn: call.language };
+        if (quality === null || attempt === 2) {
+          return { reply, sdkSessionId: result.sdkSessionId, writtenIn: call.language };
+        }
         problem = quality;
       }
     } else {
@@ -69,7 +72,8 @@ export async function callStep<S extends ClaudeStep, R>(
     }
 
     if (attempt === 2) throw new ClaudeReplyError(`Claude's ${call.step} reply was invalid twice: ${problem}`);
-    // The retry continues the conversation the first attempt started, so the step prompt alone is enough.
+    // The retry continues the conversation the first attempt started, so the step prompt alone is enough; a one-off
+    // step's prompt carries everything anyway.
     prompt = `${call.prompt}\n\nYour previous reply was rejected: ${problem}\nReply again with valid JSON for this step.`;
   }
 }

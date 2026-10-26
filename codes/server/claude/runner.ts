@@ -4,7 +4,9 @@ import { z } from "zod";
 import { maxHints } from "../../shared/grillLimits";
 import {
   ideaStatusSchema,
+  languageSchema,
   levelSchema,
+  modeSchema,
   roundKindSchema,
   sourceLocationSchema,
   type Language,
@@ -88,13 +90,27 @@ export const stepContextSchemas = {
     // Set when the Review lesson is rewritten with a Side question's answer worked in ("Add to this lesson").
     addingAnswerTo: z.string().optional(),
   }),
+  translate: z.object({
+    piece: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("briefing") }),
+      z.object({ kind: z.literal("lesson"), lessonNumber: z.number().int().positive() }),
+      z.object({ kind: z.literal("round"), roundNumber: z.number().int().positive() }),
+      z.object({ kind: z.literal("sideQuestions"), mode: modeSchema }),
+      z.object({ kind: z.literal("summary") }),
+    ]),
+    // The Language translated into, and the piece's text as sent, whose shape the reply keeps.
+    target: languageSchema,
+    text: z.record(z.string(), z.unknown()),
+  }),
 };
 
 export type ClaudeStep = keyof typeof stepContextSchemas;
 export type StepContext<S extends ClaudeStep> = z.infer<(typeof stepContextSchemas)[S]>;
 
 export type RequestBase = {
-  mode: Mode;
+  // The Mode whose Claude conversation the call is in; null for a one-off call outside both (the translate step),
+  // which resumes nothing, keeps no conversation and has no skills or tools.
+  mode: Mode | null;
   // The Session folder: Claude's working directory, which also keys its conversation transcripts.
   sessionFolder: string;
   model: Model;
@@ -122,7 +138,7 @@ export type ClaudeRequest = { [S in ClaudeStep]: StepRequest<S> }[ClaudeStep];
 
 export type ClaudeReply = { output: unknown; sdkSessionId: string };
 
-export type CompactRequest = RequestBase & { sdkSessionId: string };
+export type CompactRequest = RequestBase & { mode: Mode; sdkSessionId: string };
 
 export interface ClaudeRunner {
   run(request: ClaudeRequest): Promise<ClaudeReply>;
