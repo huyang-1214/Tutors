@@ -27,6 +27,7 @@ import { createSessionStore, type SessionStore } from "./sessions/store";
 import { createTranslateSession } from "./sessions/translateSession";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
 import { createSettingsStore } from "./settings/settingsStore";
+import type { WebFetcher } from "./web/webFetcher";
 
 export type AppFolders = {
   // The default Sessions folder, listed alone until the learner adds another.
@@ -42,6 +43,10 @@ export type AppDeps = {
   folders: AppFolders;
   runner: ClaudeRunner;
   exporter: OfficePdfExporter;
+  // Fetches a Web link's pages, for the Crawler.
+  webFetcher: WebFetcher;
+  // The Crawler's pause between requests: 1 s by default, 0 in tests.
+  crawlPauseMs?: number;
   folderPicker: FolderPicker;
   // Set when the environment fixes the Sessions folder.
   sessionsFolderLock?: SessionsFolderLock;

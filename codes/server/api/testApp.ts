@@ -1,6 +1,6 @@
 // The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
-// the fake Office exporter and the fake folder picker. Those sit outside the app, so they survive restart() like the
-// folders do.
+// the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms) and the fake folder picker.
+// Those sit outside the app, so they survive restart() like the folders do.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,6 +17,7 @@ import {
 } from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
+import { createFakeSiteFetcher, type FakeSiteFetcher } from "../web/webFetcher";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
 
@@ -24,6 +25,9 @@ export type TestApp = {
   request(path: string, init?: RequestInit): Promise<Response>;
   runner: ScriptedRunner;
   exporter: FakeOfficePdfExporter;
+  // The fake WebFetcher: set `web.site.pages[address]` to what the fake site answers; `web.requests` lists what was
+  // fetched.
+  web: FakeSiteFetcher;
   // Stands in for the Windows folder picker: set `next` to what the learner chooses.
   folderPicker: FakeFolderPicker;
   folders: AppFolders;
@@ -61,12 +65,15 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     (request) => compact(request),
   );
   const exporter = createFakeOfficePdfExporter();
+  const web = createFakeSiteFetcher();
   const folderPicker = createFakeFolderPicker();
   const build = (): App =>
     createApp({
       folders,
       runner,
       exporter,
+      webFetcher: web,
+      crawlPauseMs: 0,
       folderPicker,
       sessionsFolderLock: sessionsFolderLock(options.env ?? {}),
       webRoot: options.webRoot,
@@ -77,6 +84,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     request: async (path, init) => app.hono.request(path, init),
     runner,
     exporter,
+    web,
     folderPicker,
     folders,
     setReply(step, reply) {

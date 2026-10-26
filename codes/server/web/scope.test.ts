@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { extractLinks } from "./links";
+import { normalisedAddress, scopeOf } from "./scope";
+
+describe("a Web link's scope", () => {
+  const scope = scopeOf(new URL("https://x.com/guide/intro.html"));
+
+  it("is the link's path up to and including its last /", () => {
+    expect(scope.pathPrefix).toBe("/guide/");
+    expect(scopeOf(new URL("https://x.com/guide/")).pathPrefix).toBe("/guide/");
+    expect(scopeOf(new URL("https://x.com/guide")).pathPrefix).toBe("/");
+    expect(scopeOf(new URL("https://x.com")).pathPrefix).toBe("/");
+  });
+
+  it("holds pages on the same scheme, host and port under that path", () => {
+    expect(scope.contains(new URL("https://x.com/guide/"))).toBe(true);
+    expect(scope.contains(new URL("https://x.com/guide/part/two.html?page=2"))).toBe(true);
+    expect(scope.contains(new URL("https://X.COM:443/guide/a.html"))).toBe(true);
+  });
+
+  it("leaves out other paths, schemes, hosts and ports", () => {
+    expect(scope.contains(new URL("https://x.com/guidebook/a.html"))).toBe(false);
+    expect(scope.contains(new URL("https://x.com/guide"))).toBe(false);
+    expect(scope.contains(new URL("https://x.com/other/a.html"))).toBe(false);
+    expect(scope.contains(new URL("http://x.com/guide/a.html"))).toBe(false);
+    expect(scope.contains(new URL("https://www.x.com/guide/a.html"))).toBe(false);
+    expect(scope.contains(new URL("https://x.com:8443/guide/a.html"))).toBe(false);
+  });
+});
+
+describe("normalising a link", () => {
+  const base = "https://x.com/guide/intro.html";
+
+  it("resolves relative links and drops the fragment, keeping the query", () => {
+    expect(normalisedAddress("part2.html#top", base)).toBe("https://x.com/guide/part2.html");
+    expect(normalisedAddress("../about.html", base)).toBe("https://x.com/about.html");
+    expect(normalisedAddress("/guide/?page=2#x", base)).toBe("https://x.com/guide/?page=2");
+    expect(normalisedAddress("//X.com:443/guide/a.html", base)).toBe("https://x.com/guide/a.html");
+  });
+
+  it("refuses links that aren't http or https, and nonsense", () => {
+    expect(normalisedAddress("mailto:me@x.com", base)).toBeNull();
+    expect(normalisedAddress("javascript:void(0)", base)).toBeNull();
+    expect(normalisedAddress("http://[nonsense", base)).toBeNull();
+  });
+});
+
+describe("extracting links from a page", () => {
+  const base = "https://x.com/guide/intro.html";
+
+  it("finds every <a href> and <area href> in order, resolved and without fragments", () => {
+    const html = `<p><a href="part2.html">Two</a> <A HREF='part3.html#s'>Three</A>
+      <a class="x" href=part4.html>Four</a> <area href="map.html"> <a name="anchor">none</a>
+      <a href="#top">top</a></p>`;
+    expect(extractLinks(html, base)).toEqual([
+      "https://x.com/guide/part2.html",
+      "https://x.com/guide/part3.html",
+      "https://x.com/guide/part4.html",
+      "https://x.com/guide/map.html",
+      "https://x.com/guide/intro.html",
+    ]);
+  });
+
+  it("decodes entities in the address and honours <base href>", () => {
+    const html = `<head><base href="https://x.com/guide/v2/"></head><a href="page?a=1&amp;b=2">p</a>`;
+    expect(extractLinks(html, base)).toEqual(["https://x.com/guide/v2/page?a=1&b=2"]);
+  });
+
+  it("skips links in comments and scripts, and links that aren't http or https", () => {
+    const html = `<!-- <a href="old.html"> --><script>var s = '<a href="js.html">';</script>
+      <a href="mailto:me@x.com">mail</a><a href="new.html">new</a>`;
+    expect(extractLinks(html, base)).toEqual(["https://x.com/guide/new.html"]);
+  });
+});

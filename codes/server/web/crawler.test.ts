@@ -1,0 +1,420 @@
+import { describe, expect, it } from "vitest";
+import { createCrawler, type CrawlItem, type CrawlOptions, type CrawlProgress } from "./crawler";
+import { createFakeSiteFetcher, type FakePage, type FakeSite, type WebFetchLimits } from "./webFetcher";
+
+const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
+const robots = (rules: string): FakePage => ({ contentType: "text/plain", body: rules });
+
+function crawlOf(site: FakeSite, limits?: WebFetchLimits, pauseMs = 0) {
+  const fetcher = createFakeSiteFetcher(site, limits);
+  const crawler = createCrawler({ fetcher, pauseMs });
+  return {
+    fetcher,
+    crawl: (link: string, options?: CrawlOptions) => crawler.crawl(link, options),
+    requested: () => fetcher.requests.map((request) => request.url),
+  };
+}
+
+const addresses = (items: CrawlItem[]): string[] => items.map((item) => item.address);
+const text = (item: CrawlItem | undefined): string =>
+  item?.kind === "fetched" ? new TextDecoder().decode(item.bytes) : `(${item?.kind})`;
+
+describe("Crawler", () => {
+  describe("scope", () => {
+    const site: FakeSite = {
+      pages: {
+        "https://x.com/robots.txt": robots(""),
+        "https://x.com/guide/intro.html": html(
+          `<a href="a.html">A</a> <a href="b/c.html#part">C</a> <a href="../other.html">Other</a>
+           <a href="https://other.com/guide/x.html">Other site</a> <a href="http://x.com/guide/a.html">http</a>
+           <a href="https://x.com:8443/guide/a.html">port</a> <a href="/guide/a.html#top">A again</a>
+           <a href="/guidebook/">Guidebook</a> <a href="a.html?page=2">A page 2</a>`,
+        ),
+        "https://x.com/guide/a.html": html(`<a href="deep/d.html">D</a> <a href="intro.html">Back</a>`),
+        "https://x.com/guide/b/c.html": html(`<a href="../intro.html#top">Back</a>`),
+        "https://x.com/guide/a.html?page=2": html(`page 2`),
+        "https://x.com/guide/deep/d.html": html(`deep`),
+      },
+    };
+
+    it("walks breadth-first from the link through the pages under its path on the same site", async () => {
+      const { crawl, requested } = crawlOf(site);
+      const result = await crawl("https://x.com/guide/intro.html#start");
+      expect(result.end).toBe("done");
+      expect(addresses(result.items)).toEqual([
+        "https://x.com/guide/intro.html",
+        "https://x.com/guide/a.html",
+        "https://x.com/guide/b/c.html",
+        "https://x.com/guide/a.html?page=2",
+        "https://x.com/guide/deep/d.html",
+      ]);
+      expect(requested()).toEqual(["https://x.com/robots.txt", ...addresses(result.items)]);
+      expect(result.items[0]).toMatchObject({
+        kind: "fetched",
+        finalAddress: "https://x.com/guide/intro.html",
+        type: "html",
+        contentType: "text/html; charset=utf-8",
+      });
+      expect(text(result.items.at(-1))).toBe("<html>deep</html>");
+    });
+
+    it("covers the whole site for a link to its root", async () => {
+      const { crawl } = crawlOf({
+        pages: {
+          "https://x.com/": html(`<a href="/guide/a.html">A</a> <a href="https://other.com/">Other</a>`),
+          "https://x.com/guide/a.html": html(`A`),
+        },
+      });
+      expect(addresses((await crawl("https://x.com")).items)).toEqual(["https://x.com/", "https://x.com/guide/a.html"]);
+    });
+  });
+
+  describe("linked files", () => {
+    const site: FakeSite = {
+      pages: {
+        "https://x.com/guide/": html(
+          `<a href="manual.pdf">PDF</a> <a href="notes.txt">Notes</a> <a href="get?id=3">Download</a>
+           <a href="slides.pptx">Slides</a> <a href="photo.png">Photo</a> <a href="all.zip">Zip</a>
+           <a href="feed">Feed</a> <a href="readme.md">Readme</a> <a href="page.php">PHP page</a>`,
+        ),
+        "https://x.com/guide/manual.pdf": { contentType: "application/octet-stream", body: "%PDF-1.4 manual" },
+        "https://x.com/guide/notes.txt": { contentType: "text/plain", body: `<a href="hidden.html">not a link</a>` },
+        "https://x.com/guide/get?id=3": { contentType: "application/pdf", body: "%PDF-1.4 download" },
+        "https://x.com/guide/slides.pptx": {
+          contentType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          body: "PK slides",
+        },
+        "https://x.com/guide/feed": { contentType: "application/rss+xml", body: "<rss/>" },
+        "https://x.com/guide/readme.md": { contentType: "text/plain; charset=utf-8", body: "# Readme" },
+        "https://x.com/guide/page.php": html(`php page`),
+        "https://x.com/guide/hidden.html": html(`hidden`),
+      },
+    };
+
+    it("fetches the supported files the pages link to, typed by extension or content type, following links in HTML only", async () => {
+      const { crawl, requested } = crawlOf(site);
+      const { items } = await crawl("https://x.com/guide/");
+      expect(items.map((item) => [item.address, item.kind === "fetched" ? item.type : item.kind])).toEqual([
+        ["https://x.com/guide/", "html"],
+        ["https://x.com/guide/manual.pdf", "pdf"],
+        ["https://x.com/guide/notes.txt", "txt"],
+        ["https://x.com/guide/get?id=3", "pdf"],
+        ["https://x.com/guide/slides.pptx", "pptx"],
+        ["https://x.com/guide/feed", "failed"],
+        ["https://x.com/guide/readme.md", "md"],
+        ["https://x.com/guide/page.php", "html"],
+      ]);
+      expect(items[5]).toMatchObject({ problem: { kind: "unsupportedType", contentType: "application/rss+xml" } });
+      expect(requested()).not.toContain("https://x.com/guide/photo.png");
+      expect(requested()).not.toContain("https://x.com/guide/all.zip");
+      expect(requested()).not.toContain("https://x.com/guide/hidden.html");
+    });
+  });
+
+  describe("robots.txt", () => {
+    const pages = {
+      "https://x.com/guide/": html(`<a href="a.html">A</a> <a href="private/p.html">P</a> <a href="b.html">B</a>`),
+      "https://x.com/guide/a.html": html(`A`),
+      "https://x.com/guide/private/p.html": html(`P`),
+      "https://x.com/guide/b.html": html(`B`),
+    };
+
+    it("is read first, and the pages it disallows aren't fetched", async () => {
+      const { crawl, requested } = crawlOf({
+        pages: { ...pages, "https://x.com/robots.txt": robots("User-agent: *\nDisallow: /guide/private/\n") },
+      });
+      const result = await crawl("https://x.com/guide/");
+      expect(result.end).toBe("done");
+      expect(addresses(result.items)).toEqual([
+        "https://x.com/guide/",
+        "https://x.com/guide/a.html",
+        "https://x.com/guide/b.html",
+      ]);
+      expect(requested()[0]).toBe("https://x.com/robots.txt");
+    });
+
+    it("refuses the crawl when it disallows the link's own path", async () => {
+      const { crawl, requested } = crawlOf({
+        pages: { ...pages, "https://x.com/robots.txt": robots("User-agent: *\nDisallow: /\n") },
+      });
+      expect(await crawl("https://x.com/guide/")).toEqual({
+        end: "refused",
+        refusal: { kind: "robotsDisallowed" },
+        items: [],
+      });
+      expect(requested()).toEqual(["https://x.com/robots.txt"]);
+    });
+
+    it("follows the rules for our own User-agent over `*`", async () => {
+      const { crawl } = crawlOf({
+        pages: {
+          ...pages,
+          "https://x.com/robots.txt": robots(
+            "User-agent: *\nDisallow: /\n\nUser-agent: Learn & Grill\nDisallow: /guide/b\n",
+          ),
+        },
+      });
+      expect(addresses((await crawl("https://x.com/guide/")).items)).toEqual([
+        "https://x.com/guide/",
+        "https://x.com/guide/a.html",
+        "https://x.com/guide/private/p.html",
+      ]);
+    });
+
+    it("allows everything when the site has none", async () => {
+      const { crawl } = crawlOf({ pages });
+      expect((await crawl("https://x.com/guide/")).items).toHaveLength(4);
+    });
+
+    it("refuses the crawl when it can't be read", async () => {
+      const unreachable = crawlOf({ pages: { ...pages, "https://x.com/robots.txt": { unreachable: true } } });
+      expect(await unreachable.crawl("https://x.com/guide/")).toEqual({
+        end: "refused",
+        refusal: { kind: "unreachable" },
+        items: [],
+      });
+      const failing = crawlOf({ pages: { ...pages, "https://x.com/robots.txt": { status: 503, body: "busy" } } });
+      expect(await failing.crawl("https://x.com/guide/")).toMatchObject({
+        end: "refused",
+        refusal: { kind: "status", status: 503 },
+      });
+    });
+  });
+
+  describe("refused links", () => {
+    it("refuses a link that isn't an http or https address, or is on this computer, fetching nothing", async () => {
+      const { crawl, requested } = crawlOf({ pages: {} });
+      expect(await crawl("not a link")).toEqual({ end: "refused", refusal: { kind: "invalidLink" }, items: [] });
+      expect(await crawl("ftp://x.com/guide/")).toEqual({ end: "refused", refusal: { kind: "notHttp" }, items: [] });
+      expect(await crawl("http://localhost:4317/")).toEqual({
+        end: "refused",
+        refusal: { kind: "thisComputer" },
+        items: [],
+      });
+      expect(requested()).toEqual([]);
+    });
+  });
+
+  describe("redirects", () => {
+    it("keeps a page redirected within the scope under its final address, and ends one redirected out of it with its problem", async () => {
+      const { crawl, requested } = crawlOf({
+        pages: {
+          "https://x.com/guide/": html(
+            `<a href="old.html">Old</a> <a href="moved.html">Moved</a> <a href="secret-link.html">S</a> <a href="new.html">New</a>`,
+          ),
+          "https://x.com/guide/old.html": { status: 301, location: "/guide/new.html" },
+          "https://x.com/guide/moved.html": { status: 302, location: "https://x.com/elsewhere/page.html" },
+          "https://x.com/guide/secret-link.html": { status: 302, location: "/guide/secret/s.html" },
+          "https://x.com/guide/new.html": html(`<a href="old.html">old</a> new`),
+          "https://x.com/robots.txt": robots("User-agent: *\nDisallow: /guide/secret/\n"),
+        },
+      });
+      const { items } = await crawl("https://x.com/guide/");
+      expect(items).toHaveLength(4);
+      expect(items[1]).toMatchObject({
+        kind: "fetched",
+        address: "https://x.com/guide/old.html",
+        finalAddress: "https://x.com/guide/new.html",
+      });
+      expect(items[2]).toMatchObject({
+        kind: "failed",
+        address: "https://x.com/guide/moved.html",
+        problem: { kind: "movedOutsidePath", to: "https://x.com/elsewhere/page.html" },
+      });
+      expect(items[3]).toMatchObject({
+        kind: "failed",
+        address: "https://x.com/guide/secret-link.html",
+        problem: { kind: "robotsDisallowed" },
+      });
+      // new.html was reached through old.html's redirect, so its own link isn't fetched again.
+      expect(requested()).not.toContain("https://x.com/elsewhere/page.html");
+      expect(requested()).not.toContain("https://x.com/guide/secret/s.html");
+      expect(requested().filter((address) => address === "https://x.com/guide/new.html")).toHaveLength(1);
+    });
+
+    it("ends the link itself with its problem when it redirects out of its path", async () => {
+      const { crawl } = crawlOf({
+        pages: { "http://x.com/guide/": { status: 301, location: "https://x.com/guide/" } },
+      });
+      expect(await crawl("http://x.com/guide/")).toMatchObject({
+        end: "done",
+        items: [{ kind: "failed", problem: { kind: "movedOutsidePath", to: "https://x.com/guide/" } }],
+      });
+    });
+  });
+
+  describe("the limit", () => {
+    // A guide of `count` pages, the first linking to all the others.
+    const guide = (count: number): FakeSite => ({
+      pages: {
+        "https://x.com/guide/": html(
+          Array.from({ length: count - 1 }, (_, index) => `<a href="p${index + 1}.html">${index + 1}</a>`).join(" "),
+        ),
+        ...Object.fromEntries(
+          Array.from({ length: count - 1 }, (_, index) => [
+            `https://x.com/guide/p${index + 1}.html`,
+            html(`page ${index + 1}`),
+          ]),
+        ),
+      },
+    });
+
+    it("stops at 50 by default, saying it stopped at the limit", async () => {
+      const { crawl, requested } = crawlOf(guide(60));
+      const result = await crawl("https://x.com/guide/");
+      expect(result.end).toBe("stoppedAtLimit");
+      expect(result.items).toHaveLength(50);
+      expect(requested()).toHaveLength(51);
+    });
+
+    it("can be raised up to 200, never above", async () => {
+      const raised = crawlOf(guide(120));
+      expect(await raised.crawl("https://x.com/guide/", { maxPages: 100 })).toMatchObject({ end: "stoppedAtLimit" });
+      const capped = crawlOf(guide(210));
+      const result = await capped.crawl("https://x.com/guide/", { maxPages: 500 });
+      expect(result.items).toHaveLength(200);
+      expect(result.end).toBe("stoppedAtLimit");
+    });
+
+    it("isn't reported when the pages run out exactly at it", async () => {
+      const { crawl } = crawlOf(guide(5));
+      expect(await crawl("https://x.com/guide/", { maxPages: 5 })).toMatchObject({ end: "done" });
+    });
+  });
+
+  describe("politeness, progress and cancelling", () => {
+    const site: FakeSite = {
+      pages: {
+        "https://x.com/guide/": html(`<a href="a.html">A</a> <a href="b.html">B</a> <a href="c.html">C</a>`),
+        "https://x.com/guide/a.html": html(`A`),
+        "https://x.com/guide/b.html": html(`B`),
+        "https://x.com/guide/c.html": html(`C`),
+      },
+    };
+
+    it("makes one request at a time, pausing between them", async () => {
+      const { crawl, fetcher } = crawlOf(site, undefined, 25);
+      await crawl("https://x.com/guide/");
+      expect(fetcher.maxInFlight).toBe(1);
+      const times = fetcher.requests.map((request) => request.at);
+      expect(times).toHaveLength(5);
+      for (let index = 1; index < times.length; index++) {
+        expect(times[index]! - times[index - 1]!).toBeGreaterThanOrEqual(20);
+      }
+    });
+
+    it("reports progress before each item: how many were found so far and what is being fetched", async () => {
+      const { crawl } = crawlOf(site);
+      const progress: CrawlProgress[] = [];
+      await crawl("https://x.com/guide/", { onProgress: (report) => progress.push(report) });
+      expect(progress).toEqual([
+        { found: 0, fetching: "https://x.com/guide/" },
+        { found: 1, fetching: "https://x.com/guide/a.html" },
+        { found: 2, fetching: "https://x.com/guide/b.html" },
+        { found: 3, fetching: "https://x.com/guide/c.html" },
+      ]);
+    });
+
+    it("keeps what was found when cancelled between items", async () => {
+      const { crawl, requested } = crawlOf(site);
+      const controller = new AbortController();
+      const result = await crawl("https://x.com/guide/", {
+        signal: controller.signal,
+        onProgress: ({ found }) => {
+          if (found === 2) controller.abort();
+        },
+      });
+      expect(result.end).toBe("cancelled");
+      expect(addresses(result.items)).toEqual(["https://x.com/guide/", "https://x.com/guide/a.html"]);
+      expect(requested()).not.toContain("https://x.com/guide/c.html");
+    });
+
+    it("keeps what was found when cancelled during a fetch, dropping the item being fetched", async () => {
+      const { crawl } = crawlOf({
+        pages: { ...site.pages, "https://x.com/guide/b.html": { hang: true } },
+      });
+      const controller = new AbortController();
+      const crawling = crawl("https://x.com/guide/", {
+        signal: controller.signal,
+        onProgress: ({ fetching }) => {
+          if (fetching.endsWith("b.html")) setTimeout(() => controller.abort(), 10);
+        },
+      });
+      const result = await crawling;
+      expect(result.end).toBe("cancelled");
+      expect(addresses(result.items)).toEqual(["https://x.com/guide/", "https://x.com/guide/a.html"]);
+    });
+
+    it("stops pausing as soon as it is cancelled", async () => {
+      const { crawl } = crawlOf(site, undefined, 60_000);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 10);
+      const result = await crawl("https://x.com/guide/", { signal: controller.signal });
+      expect(result).toEqual({ end: "cancelled", items: [] });
+    });
+  });
+
+  describe("duplicates and failures", () => {
+    it("keeps identical content once, marking the copies as duplicates of the first", async () => {
+      const { crawl, requested } = crawlOf({
+        pages: {
+          "https://x.com/guide/": html(`<a href="a.html">A</a> <a href="index.html">Index</a>`),
+          "https://x.com/guide/a.html": html(`<a href="from-a.html">from A</a>`),
+          "https://x.com/guide/index.html": html(`<a href="a.html">A</a> <a href="index.html">Index</a>`),
+        },
+      });
+      const { items } = await crawl("https://x.com/guide/");
+      expect(items).toHaveLength(4);
+      const [first, , copy] = items;
+      expect(copy).toMatchObject({
+        kind: "duplicate",
+        address: "https://x.com/guide/index.html",
+        duplicateOf: "https://x.com/guide/",
+      });
+      expect(first?.kind === "fetched" && copy?.kind === "duplicate" && copy.sha256 === first.sha256).toBe(true);
+      expect(first?.kind === "fetched" && first.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(requested()).toContain("https://x.com/guide/from-a.html");
+    });
+
+    it("records each failure with its problem and carries on", async () => {
+      const { crawl } = crawlOf(
+        {
+          pages: {
+            "https://x.com/guide/": html(
+              `<a href="missing.html">404</a> <a href="slow.html">slow</a> <a href="big.pdf">big</a> <a href="down.html">down</a> <a href="ok.html">ok</a>`,
+            ),
+            "https://x.com/guide/slow.html": { hang: true },
+            "https://x.com/guide/big.pdf": { contentType: "application/pdf", body: new Uint8Array(2048) },
+            "https://x.com/guide/down.html": { unreachable: true },
+            "https://x.com/guide/ok.html": html(`ok`),
+          },
+        },
+        { timeoutMs: 30, maxBytes: 1024, maxRedirects: 5 },
+      );
+      const { end, items } = await crawl("https://x.com/guide/");
+      expect(end).toBe("done");
+      expect(items.slice(1)).toEqual([
+        {
+          kind: "failed",
+          address: "https://x.com/guide/missing.html",
+          type: "html",
+          problem: { kind: "status", status: 404 },
+        },
+        {
+          kind: "failed",
+          address: "https://x.com/guide/slow.html",
+          type: "html",
+          problem: { kind: "timeout", seconds: 0.03 },
+        },
+        {
+          kind: "failed",
+          address: "https://x.com/guide/big.pdf",
+          type: "pdf",
+          problem: { kind: "tooLarge", megabytes: 1024 / (1024 * 1024) },
+        },
+        { kind: "failed", address: "https://x.com/guide/down.html", type: "html", problem: { kind: "unreachable" } },
+        expect.objectContaining({ kind: "fetched", address: "https://x.com/guide/ok.html" }),
+      ]);
+    });
+  });
+});

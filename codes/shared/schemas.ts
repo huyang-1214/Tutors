@@ -550,6 +550,26 @@ export type DocumentCheck = z.infer<typeof documentCheckSchema>;
 export const documentChecksSchema = z.object({ files: z.array(documentCheckSchema) });
 export type DocumentChecks = z.infer<typeof documentChecksSchema>;
 
+// Why a Web link's page or linked file wasn't fetched, or why its crawl was refused: the WebFetcher's own problems
+// (an address that isn't http or https, or is on this computer; no answer; too slow, too large, too many redirects),
+// the Crawler's (a redirect leaving the scope or into what robots.txt disallows; an error status; a type no Document
+// has), and a link that isn't an address at all. The server strings word each in the Language.
+export const webProblemSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("invalidLink") }),
+  z.object({ kind: z.literal("notHttp") }),
+  z.object({ kind: z.literal("thisComputer") }),
+  z.object({ kind: z.literal("unreachable") }),
+  z.object({ kind: z.literal("timeout"), seconds: z.number() }),
+  z.object({ kind: z.literal("tooLarge"), megabytes: z.number() }),
+  z.object({ kind: z.literal("tooManyRedirects"), limit: z.number() }),
+  // `to`: the address it was redirected to.
+  z.object({ kind: z.literal("movedOutsidePath"), to: z.string() }),
+  z.object({ kind: z.literal("robotsDisallowed") }),
+  z.object({ kind: z.literal("status"), status: z.number() }),
+  z.object({ kind: z.literal("unsupportedType"), contentType: z.string() }),
+]);
+export type WebProblem = z.infer<typeof webProblemSchema>;
+
 // What the Restore dialog lists: the Sessions deleted with their folder kept, most recently removed first.
 export const removedSessionsSchema = z.object({ sessions: z.array(sessionListItemSchema) });
 export type RemovedSessions = z.infer<typeof removedSessionsSchema>;

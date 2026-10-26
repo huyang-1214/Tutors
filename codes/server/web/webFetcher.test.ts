@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import { createFakeSiteFetcher, userAgent, type WebFetchResult, type WebResponse } from "./webFetcher";
+
+const text = (result: WebFetchResult): string => new TextDecoder().decode((result as WebResponse).bytes);
+
+describe("WebFetcher", () => {
+  it("gets a page with its final address, status, content type and bytes, sending our User-Agent", async () => {
+    const fetcher = createFakeSiteFetcher({
+      pages: { "https://x.com/guide/": { contentType: "text/html; charset=utf-8", body: "<p>Hello</p>" } },
+    });
+    const result = await fetcher.get("https://x.com/guide/");
+    expect(result).toMatchObject({
+      finalUrl: "https://x.com/guide/",
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+    });
+    expect(text(result)).toBe("<p>Hello</p>");
+    expect(fetcher.requests.map((request) => request.userAgent)).toEqual([userAgent]);
+    expect(userAgent).toBe("Learn & Grill (personal study tool)");
+  });
+
+  it("answers an error status as a response, not a problem", async () => {
+    const fetcher = createFakeSiteFetcher({ pages: {} });
+    const result = await fetcher.get("https://x.com/missing.html");
+    expect(result).toMatchObject({ finalUrl: "https://x.com/missing.html", status: 404 });
+  });
+
+  it("only gets http and https addresses", async () => {
+    const fetcher = createFakeSiteFetcher({ pages: {} });
+    for (const address of ["file:///C:/secret.txt", "ftp://x.com/a.txt", "data:text/plain,hi"]) {
+      expect(await fetcher.get(address)).toEqual({ problem: { kind: "notHttp" } });
+    }
+    expect(await fetcher.get("not an address")).toEqual({ problem: { kind: "invalidLink" } });
+    expect(fetcher.requests).toEqual([]);
+  });
+
+  describe("this computer's addresses", () => {
+    const fetcher = createFakeSiteFetcher({
+      pages: {},
+      addresses: {
+        "loopback.example": ["127.0.0.1"],
+        "loopback6.example": ["::1"],
+        "mapped.example": ["::ffff:127.0.0.1"],
+        "mine.example": ["192.168.1.20"],
+        "mine6.example": ["fe80::1234"],
+        "mixed.example": ["93.184.216.34", "127.0.0.2"],
+        "intranet.example": ["192.168.1.30"],
+        "wiki.corp": ["10.1.2.3"],
+      },
+      ownAddresses: ["192.168.1.20", "fe80::1234%7"],
+    });
+
+    it("refuses localhost, loopback and the machine's own addresses, after resolving the name", async () => {
+      for (const address of [
+        "http://localhost:4317/api/sessions",
+        "http://LOCALHOST/",
+        "http://app.localhost/",
+        "http://127.0.0.1/",
+        "http://127.1/",
+        "http://2130706433/",
+        "http://0.0.0.0/",
+        "http://[::1]:4317/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::]/",
+        "http://192.168.1.20/",
+        "http://loopback.example/",
+        "http://loopback6.example/",
+        "http://mapped.example/",
+        "http://mine.example/",
+        "http://mine6.example/",
+        "http://mixed.example/",
+      ]) {
+        expect(await fetcher.get(address), address).toEqual({ problem: { kind: "thisComputer" } });
+      }
+      expect(fetcher.requests).toEqual([]);
+    });
+
+    it("allows private network addresses", async () => {
+      expect(await fetcher.get("http://intranet.example/")).toMatchObject({ status: 404 });
+      expect(await fetcher.get("http://wiki.corp/")).toMatchObject({ status: 404 });
+      expect(await fetcher.get("http://10.0.0.5/")).toMatchObject({ status: 404 });
+    });
+  });
+
+  it("counts a name that doesn't resolve, or a site that doesn't answer, as unreachable", async () => {
+    const fetcher = createFakeSiteFetcher({
+      pages: { "https://down.example/": { unreachable: true } },
+      addresses: { "nowhere.example": [] },
+    });
+    expect(await fetcher.get("https://nowhere.example/")).toEqual({ problem: { kind: "unreachable" } });
+    expect(await fetcher.get("https://down.example/")).toEqual({ problem: { kind: "unreachable" } });
+  });
+
+  describe("redirects", () => {
+    const hops = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `https://x.com/hop${index}`,
+          { status: 301, location: `/hop${index + 1}` },
+        ]),
+      );
+
+    it("follows up to 5, giving the final address", async () => {
+      const fetcher = createFakeSiteFetcher({
+        pages: { ...hops(5), "https://x.com/hop5": { contentType: "text/html", body: "end" } },
+      });
+      const result = await fetcher.get("https://x.com/hop0");
+      expect(result).toMatchObject({ finalUrl: "https://x.com/hop5", status: 200 });
+      expect(text(result)).toBe("end");
+    });
+
+    it("gives up after 5", async () => {
+      const fetcher = createFakeSiteFetcher({ pages: { ...hops(6), "https://x.com/hop6": { body: "end" } } });
+      expect(await fetcher.get("https://x.com/hop0")).toEqual({ problem: { kind: "tooManyRedirects", limit: 5 } });
+      expect(fetcher.requests).toHaveLength(6);
+    });
+
+    it("refuses a redirect to this computer or away from http and https, without following it", async () => {
+      const fetcher = createFakeSiteFetcher({
+        pages: {
+          "https://x.com/a": { status: 302, location: "http://127.0.0.1:4317/api/sessions" },
+          "https://x.com/b": { status: 307, location: "file:///C:/secret.txt" },
+        },
+      });
+      expect(await fetcher.get("https://x.com/a")).toEqual({ problem: { kind: "thisComputer" } });
+      expect(await fetcher.get("https://x.com/b")).toEqual({ problem: { kind: "notHttp" } });
+      expect(fetcher.requests.map((request) => request.url)).toEqual(["https://x.com/a", "https://x.com/b"]);
+    });
+
+    it("asks the caller about each redirect, ending with the caller's problem when it refuses one", async () => {
+      const fetcher = createFakeSiteFetcher({
+        pages: { "https://x.com/guide/old": { status: 301, location: "https://x.com/elsewhere/new" } },
+      });
+      const result = await fetcher.get("https://x.com/guide/old", {
+        checkRedirect: (to) => (to.pathname.startsWith("/guide/") ? null : { kind: "movedOutsidePath", to: to.href }),
+      });
+      expect(result).toEqual({ problem: { kind: "movedOutsidePath", to: "https://x.com/elsewhere/new" } });
+      expect(fetcher.requests).toHaveLength(1);
+    });
+  });
+
+  it("gives up on a page that takes longer than the timeout", async () => {
+    const fetcher = createFakeSiteFetcher(
+      { pages: { "https://x.com/slow": { hang: true } } },
+      { timeoutMs: 30, maxBytes: 1000, maxRedirects: 5 },
+    );
+    expect(await fetcher.get("https://x.com/slow")).toEqual({ problem: { kind: "timeout", seconds: 0.03 } });
+  });
+
+  it("has a 20-second timeout, a 10 MB cap and 5 redirects by default", async () => {
+    const fetcher = createFakeSiteFetcher({
+      pages: { "https://x.com/big": { body: new Uint8Array(10 * 1024 * 1024 + 1) } },
+    });
+    expect(fetcher.limits).toEqual({ timeoutMs: 20_000, maxBytes: 10 * 1024 * 1024, maxRedirects: 5 });
+    expect(await fetcher.get("https://x.com/big")).toEqual({ problem: { kind: "tooLarge", megabytes: 10 } });
+  });
+
+  it("stops reading a body past the cap, whether or not its length is declared", async () => {
+    const limits = { timeoutMs: 1000, maxBytes: 1024 * 1024, maxRedirects: 5 };
+    const fetcher = createFakeSiteFetcher(
+      {
+        pages: {
+          "https://x.com/declared": { body: "small", headers: { "content-length": String(2 * 1024 * 1024) } },
+          "https://x.com/streamed": { body: new Uint8Array(1024 * 1024 + 1), undeclaredLength: true },
+          "https://x.com/fits": { body: new Uint8Array(1024 * 1024) },
+        },
+      },
+      limits,
+    );
+    expect(await fetcher.get("https://x.com/declared")).toEqual({ problem: { kind: "tooLarge", megabytes: 1 } });
+    expect(await fetcher.get("https://x.com/streamed")).toEqual({ problem: { kind: "tooLarge", megabytes: 1 } });
+    expect(await fetcher.get("https://x.com/fits")).toMatchObject({ status: 200 });
+  });
+
+  it("rejects with the caller's reason when the caller cancels", async () => {
+    const fetcher = createFakeSiteFetcher({ pages: { "https://x.com/slow": { hang: true } } });
+    const controller = new AbortController();
+    const result = fetcher.get("https://x.com/slow", { signal: controller.signal });
+    controller.abort(new Error("cancelled"));
+    await expect(result).rejects.toThrow("cancelled");
+  });
+});
