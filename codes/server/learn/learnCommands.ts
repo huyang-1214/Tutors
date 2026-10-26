@@ -61,6 +61,7 @@ export function createLearnCommands(
       lessonNumber: nextLessonNumber(learn),
       lessonsDone: seen.learn.lessons,
       grill: await store.readGrill(sessionId),
+      documentTexts: await store.readDocumentTexts(sessionId),
     });
     const lesson = newLesson(learn, "idea", [idea.id], written, new Date().toISOString());
     const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
@@ -142,6 +143,7 @@ export function createLearnCommands(
           lessonNumber,
           number: group.number,
           of: group.of,
+          documentTexts: await store.readDocumentTexts(sessionId),
         });
         const lesson = newLesson(learn, "review", group.ideaIds, written, new Date().toISOString());
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
@@ -170,6 +172,7 @@ export function createLearnCommands(
           lesson: lessonToRewrite(seen.learn, lesson.number),
           asked: seen.learn.sideQuestions[command.sideQuestionIndex] ?? asked,
           ...(lesson.kind === "review" ? { reviewPlace: reviewPlace(learn, session.ideas, lesson) } : {}),
+          documentTexts: await store.readDocumentTexts(sessionId),
         });
         const progress = applyLearnEvent(learn, session.ideas, {
           type: "lessonRewritten",
@@ -199,6 +202,7 @@ export function createLearnCommands(
           sdkSessionId: undefined,
           lessonNumber: old.number,
           regenerate: true,
+          documentTexts: await store.readDocumentTexts(sessionId),
         };
         context.setBusy(busy().writingLessonAgain);
         const written =

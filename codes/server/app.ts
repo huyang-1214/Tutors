@@ -106,10 +106,10 @@ function openSessionsFolder(
   // The Language Setting, read when each Claude call is made and each text for the learner is written.
   language: () => Language,
 ): OpenSessionsFolder {
-  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language);
+  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language, pdfTexts);
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
-  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language, pdfTexts), language);
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
   const translate = createTranslateSession(store, createTranslator(deps.runner), language);
   const service = createSessionService(
     store,

@@ -5,7 +5,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Lesson, Session } from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
-import { createPdfTexts } from "../ingest/pdfText";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
 import { briefReplySchema, lessonReplySchema } from "./replySchemas";
@@ -160,19 +159,21 @@ describe("SDK ClaudeRunner (live)", () => {
       notes: [],
     };
 
-    const written = await createLearnTutor(createSdkRunner(), () => "en", createPdfTexts(sessionFolder)).writeLesson({
+    const documentTexts = new Map([["savings.md", text]]);
+    const written = await createLearnTutor(createSdkRunner(), () => "en").writeLesson({
       session,
       sessionFolder: visualsFolder,
       idea,
       lessonNumber: 1,
       lessonsDone: [],
       grill: null,
+      documentTexts,
     });
 
     const { content } = written;
     const visuals = [...content.sections, content.example].flatMap(({ visual }) => visual ?? []);
     expect(visuals.length).toBeGreaterThan(0);
-    expect(lessonVisualsProblem(content, new Map([["savings.md", text]]))).toBeNull();
+    expect(lessonVisualsProblem(content, documentTexts)).toBeNull();
   });
 
   // Ticket language-02: the Language instruction on the real system prompt, through the Grill Tutor's Briefing.

@@ -1,5 +1,6 @@
 // SessionStore: the only module touching Session folders. Every record read or written is checked against the
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
+import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isConverted, readAsItIs } from "../../shared/fileTypes";
@@ -28,6 +29,7 @@ import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from ".
 import { stringsFor } from "../../shared/strings";
 import type { NameRuleStrings } from "../../shared/strings/home";
 import { overlayGrill, overlayLearn, overlaySession, type SessionRecords } from "../../shared/translations";
+import type { DocumentTexts } from "../../shared/visualChecks";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -45,6 +47,7 @@ import {
   writeTextAtomically,
 } from "../files";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
+import type { PdfTexts } from "../ingest/pdfText";
 import { renderLearnFiles } from "../learn/lessonDocuments";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
@@ -111,6 +114,11 @@ export type SessionStore = {
   // request. Only PDF or plain text are viewed; any other original is a download, so no Document ever runs as a
   // web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
+  // Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, the copy
+  // itself for one read as plain text, or a PDF's text layer (read once and cached by content). A Word or PowerPoint
+  // Document's PDF export isn't read: its extracted text is used. A scanned or locked PDF has no text, nor has a file
+  // that is missing, lies outside the Session folder or isn't the content the Session lists.
+  readDocumentTexts(sessionId: string): Promise<DocumentTexts>;
   // Deletes the transcript of one of the Session's Claude conversations: `<id>.jsonl` and the `<id>/` folder beside
   // it, in Claude's projects folder for the Session folder. Every other conversation's stays.
   deleteTranscript(sessionId: string, sdkSessionId: string): Promise<void>;
@@ -137,12 +145,13 @@ const renderedInFile = "rendered.json";
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
 // saved pages are rendered, so their fixed text follows the Language from the next write on, and whenever a Session
-// name is checked, for the name rules' messages.
+// name is checked, for the name rules' messages. `pdfTexts` reads PDF Documents' text layers.
 export function createSessionStore(
   sessionsFolder: string,
   claudeConfigDir: string,
   ingest: Ingest,
   language: () => Language,
+  pdfTexts: PdfTexts,
 ): SessionStore {
   // The Session name rules' messages in the current Language, read when a name is checked.
   const nameRules = (): NameRuleStrings => stringsFor(language()).home.nameRules;
@@ -532,6 +541,25 @@ export function createSessionStore(
       return { bytes, contentType: "text/plain; charset=utf-8" };
     },
 
+    async readDocumentTexts(sessionId) {
+      const session = await read(sessionId);
+      const folder = sessionFolder(sessionId);
+      const texts = new Map<string, string>();
+      for (const { name, type, path, sha256, extractedPath } of session.files) {
+        const readAs = readAsItIs(type);
+        const textPath = extractedPath ?? (readAs === null ? undefined : path);
+        if (textPath === undefined) continue;
+        const resolved = resolve(folder, textPath);
+        if (!isInside(folder, resolved)) continue;
+        const text =
+          readAs === "pdf"
+            ? await pdfTexts.textOf(sha256, () => readListedContent(resolved, sha256))
+            : await orNullIfMissing(readFile(resolved, "utf8"));
+        if (text !== null && text.trim() !== "") texts.set(name, text);
+      }
+      return texts;
+    },
+
     async deleteTranscript(sessionId, sdkSessionId) {
       // The id comes from a record on disk: one that isn't a plain name could reach outside the projects folder.
       if (!/^[A-Za-z0-9_-]+$/.test(sdkSessionId)) return;
@@ -646,6 +674,13 @@ async function missingDocumentFile(folder: string, session: Session): Promise<st
     if (found === null || !found.isFile()) return path;
   }
   return null;
+}
+
+// The file's bytes, when they are the content the Session lists, so a changed copy is never cached under its hash.
+async function readListedContent(path: string, sha256: string): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await readFile(path));
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`${path} has changed.`);
+  return bytes;
 }
 
 // A damaged record is the server's problem, not a bad request.

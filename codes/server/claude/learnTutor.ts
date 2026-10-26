@@ -1,9 +1,5 @@
 // The Learn Tutor: one method per step, in Learn's own Claude conversation with the Learn instruction file. Each new
 // conversation starts with `/teach `, which loads the teach skill (it can't be listed in the SDK's skills).
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { readAsItIs } from "../../shared/fileTypes";
 import { ideaStandingOf } from "../../shared/grillLimits";
 import {
   maxChartPoints,
@@ -18,7 +14,6 @@ import {
   type Lesson,
   type LessonContent,
   type QuizQuestion,
-  type Session,
   type SideQuestion,
 } from "../../shared/schemas";
 import {
@@ -28,8 +23,6 @@ import {
   type DocumentTexts,
 } from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
-import { isInside, orNullIfMissing } from "../files";
-import type { PdfTexts } from "../ingest/pdfText";
 import { learnInstructions } from "./instructions";
 import {
   conversationRequest,
@@ -49,7 +42,7 @@ import {
   type ReviewLessonReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
-import { callStep, markedWrittenIn } from "./stepCaller";
+import { callStep, markedWrittenIn, type StepCall } from "./stepCaller";
 
 export type LearnSideAnswer = {
   // With the Language it was written in.
@@ -70,11 +63,14 @@ export type LessonWritten = {
   sdkSessionId: string;
 };
 
+// A Lesson step's call carries each Document's text, which the Visual checks hold its Visuals' numbers to.
+type LessonCall = ConversationCall & { documentTexts: DocumentTexts };
+
 // The Briefing, looking up added ideas, Simplify and Compact, in Learn's conversation, plus Learn's own steps.
 export type LearnTutor = ModeSteps & {
   // The Lesson on one Key idea, building on the Lessons written so far, taught where Grill found the learner weak.
   writeLesson(
-    call: ConversationCall & {
+    call: LessonCall & {
       idea: KeyIdea;
       lessonNumber: number;
       lessonsDone: readonly Lesson[];
@@ -85,7 +81,7 @@ export type LearnTutor = ModeSteps & {
   ): Promise<LessonWritten>;
   // A Review lesson connecting a group of ideas the learner has had Lessons on: Review lesson `number` of `of`.
   writeReviewLesson(
-    call: ConversationCall & {
+    call: LessonCall & {
       ideas: readonly KeyIdea[];
       lessonNumber: number;
       number: number;
@@ -96,7 +92,7 @@ export type LearnTutor = ModeSteps & {
   // A Lesson or Review lesson rewritten with a Side question's answer worked in, the sections carrying it marked, and
   // a new Quiz. `reviewPlace` is a Review lesson's place among the planned ones.
   rewriteLesson(
-    call: ConversationCall & { lesson: Lesson; asked: SideQuestion; reviewPlace?: { number: number; of: number } },
+    call: LessonCall & { lesson: Lesson; asked: SideQuestion; reviewPlace?: { number: number; of: number } },
   ): Promise<LessonWritten>;
   // An answer from the Documents, given in full: the Quiz is practice, so there is no answer to keep back.
   // `ideaIds` are the open Lesson's: the Notes pinned to them apply, with the unpinned ones.
@@ -107,8 +103,8 @@ export type LearnTutor = ModeSteps & {
 
 const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
 
-// `language` is read as each call is made. `pdfTexts` gives PDF Documents' text for the Visual checks.
-export function createLearnTutor(runner: ClaudeRunner, language: () => Language, pdfTexts: PdfTexts): LearnTutor {
+// `language` is read as each call is made.
+export function createLearnTutor(runner: ClaudeRunner, language: () => Language): LearnTutor {
   // What every Learn step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
     ...conversationRequest(learnSetup, language(), call),
@@ -116,18 +112,25 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
     freshContext: freshContext(call.session),
     newConversationCommand: learnSetup.newConversationCommand,
   });
+  // Every Lesson step: the Visual checks join its soft check, and each Visual still breaking them after the one retry
+  // is dropped from what it wrote.
+  const lessonStep = async <S extends "lesson" | "reviewLesson", R extends WrittenLesson>(
+    documentTexts: DocumentTexts,
+    call: StepCall<S, R>,
+  ): Promise<LessonWritten> => {
+    const { reply, sdkSessionId, writtenIn } = await callStep(runner, {
+      ...call,
+      softCheckReply: (written) => call.softCheckReply?.(written) ?? lessonVisualsProblem(written, documentTexts),
+    });
+    return lessonWritten(reply, writtenIn, sdkSessionId, documentTexts);
+  };
   return {
     ...createModeSteps(runner, learnSetup, language),
 
-    async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, ...call }) {
+    async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, documentTexts, ...call }) {
       const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
-      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
-      const {
-        reply,
-        sdkSessionId: conversation,
-        writtenIn,
-      } = await callStep(runner, {
+      return lessonStep(documentTexts, {
         step: "lesson",
         context: {
           lessonNumber,
@@ -152,20 +155,14 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
         replySchema: lessonReplySchema,
         ...stepBase(call),
         checkReply: quizProblem,
-        softCheckReply: (written) => choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
+        softCheckReply: choiceWordsProblem,
       });
-      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
-    async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, ...call }) {
+    async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, documentTexts, ...call }) {
       const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
-      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
-      const {
-        reply,
-        sdkSessionId: conversation,
-        writtenIn,
-      } = await callStep(runner, {
+      return lessonStep(documentTexts, {
         step: "reviewLesson",
         context: {
           lessonNumber,
@@ -190,13 +187,12 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
         replySchema: reviewLessonReplySchema,
         ...stepBase(call),
         checkReply: (reply) => reviewProblem(reply, ideaIds) ?? quizProblem(reply),
-        softCheckReply: (written) => choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
+        softCheckReply: choiceWordsProblem,
       });
-      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
     // Runs as the lesson or review lesson step, with their checks, plus the soft check that the point is marked.
-    async rewriteLesson({ lesson, asked, reviewPlace, ...call }) {
+    async rewriteLesson({ lesson, asked, reviewPlace, documentTexts, ...call }) {
       const { session } = call;
       const { ideaIds } = lesson;
       const prompt = [
@@ -220,20 +216,14 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
         ...notesLines(session, ideaIds),
         glossaryLine(session),
       ].join("\n");
-      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
       const common = {
         prompt,
         ...stepBase(call),
-        softCheckReply: (written: LessonContent & Pick<LessonReply, "quiz">) =>
-          unmarkedProblem(written) ?? choiceWordsProblem(written) ?? lessonVisualsProblem(written, documentTexts),
+        softCheckReply: (written: WrittenLesson) => unmarkedProblem(written) ?? choiceWordsProblem(written),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
-      const {
-        reply,
-        sdkSessionId: conversation,
-        writtenIn,
-      } = lesson.kind === "idea"
-        ? await callStep(runner, {
+      return lesson.kind === "idea"
+        ? lessonStep(documentTexts, {
             ...common,
             step: "lesson",
             context: {
@@ -245,7 +235,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
             replySchema: lessonRewriteReplySchema,
             checkReply: quizProblem,
           })
-        : await callStep(runner, {
+        : lessonStep(documentTexts, {
             ...common,
             step: "reviewLesson",
             context: {
@@ -258,7 +248,6 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
             replySchema: reviewLessonRewriteReplySchema,
             checkReply: (written) => reviewProblem(written, ideaIds) ?? quizProblem(written),
           });
-      return lessonWritten(reply, writtenIn, conversation, documentTexts);
     },
 
     async answerSideQuestion({ question, ideaIds, ...call }) {
@@ -290,10 +279,13 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
   };
 }
 
+// Any Lesson step's reply: a Lesson's content with its Quiz and new terms.
+type WrittenLesson = LessonContent & Pick<LessonReply, "quiz" | "newGlossaryTerms">;
+
 // What every Lesson step gives back: the reply's content, with each Visual still breaking a rule after the one retry
 // dropped (the soft check accepts the reply then), and its Quiz and new terms.
 function lessonWritten(
-  reply: LessonContent & Pick<LessonReply, "quiz" | "newGlossaryTerms">,
+  reply: WrittenLesson,
   writtenIn: Language,
   sdkSessionId: string,
   documentTexts: DocumentTexts,
@@ -306,35 +298,6 @@ function lessonWritten(
     newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
     sdkSessionId,
   };
-}
-
-// Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, the copy
-// itself for one read as plain text, or a PDF's text layer (read once and cached by content). A Word or PowerPoint
-// Document's PDF export isn't read: its extracted text is used. A scanned or locked PDF has no text, nor has a file
-// that is missing, lies outside the Session folder or isn't the content the Session lists.
-async function documentTextsOf(session: Session, sessionFolder: string, pdfTexts: PdfTexts): Promise<DocumentTexts> {
-  const folder = resolve(sessionFolder);
-  const texts = new Map<string, string>();
-  for (const { name, type, path, sha256, extractedPath } of session.files) {
-    const readAs = readAsItIs(type);
-    const textPath = extractedPath ?? (readAs === null ? undefined : path);
-    if (textPath === undefined) continue;
-    const resolved = resolve(folder, textPath);
-    if (!isInside(folder, resolved)) continue;
-    const text =
-      readAs === "pdf"
-        ? await pdfTexts.textOf(sha256, () => readListedContent(resolved, sha256))
-        : await orNullIfMissing(readFile(resolved, "utf8"));
-    if (text !== null && text.trim() !== "") texts.set(name, text);
-  }
-  return texts;
-}
-
-// The file's bytes, when they are the content the Session lists, so a changed copy is never cached under its hash.
-async function readListedContent(path: string, sha256: string): Promise<Uint8Array> {
-  const bytes = new Uint8Array(await readFile(path));
-  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`${path} has changed.`);
-  return bytes;
 }
 
 // When and how to add a Visual (ADR 0007), in the lesson, review lesson and rewrite prompts: the kinds with their
