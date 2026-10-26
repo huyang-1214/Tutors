@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LearnProgress, Lesson, Session, SourceLocation } from "../../shared/schemas";
+import type { LearnProgress, Lesson, Session, SourceLocation, Visual } from "../../shared/schemas";
 import { citationLink, renderLearnFiles, renderLessonPage } from "./lessonDocuments";
 
 const sha256 = "a".repeat(64);
@@ -152,6 +152,109 @@ describe("a saved page in Chinese", () => {
     expect(files.get("reference/how-it-all-fits.html")).toContain(
       '<h2><a href="../lessons/0002-review.html">复习课 1：Up and back down</a></h2>',
     );
+  });
+});
+
+describe("a Visual on a saved Lesson page", () => {
+  const table: Visual = {
+    kind: "table",
+    columns: ["Years", "Rate"],
+    rows: [
+      ["1", "$r = 5\\%$"],
+      ["10", "vapour"],
+    ],
+    summary: "The rate stays the same.",
+    sources: [{ file: "levels.xlsx", sheet: "2026" }],
+  };
+  const chart: Visual = {
+    kind: "chart",
+    chartKind: "line",
+    xLabel: "Year",
+    yLabel: "Amount (£)",
+    xValues: [0, 10],
+    series: [
+      { name: "Simple", values: [1000, 1500] },
+      { name: "Compound", values: [1000, 1628.89] },
+    ],
+    summary: "Compound interest pulls ahead.",
+    sources: [{ file: "water.pdf", page: 4 }],
+    workedOutFrom: "$A = P(1 + r)^t$",
+  };
+  const diagram: Visual = {
+    kind: "diagram",
+    steps: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Rain" }],
+    loops: true,
+    summary: "Water goes round.",
+    sources: [{ file: "notes.txt" }],
+  };
+  const withVisuals = lesson(1, "i1", {
+    sections: [
+      { heading: "The table", text: "Rates.", sources: [{ file: "water.pdf", page: 2 }], visual: table },
+      { heading: "The cycle", text: "Round it goes.", sources: [], visual: diagram },
+    ],
+    example: { text: "Ten years on.", source: { file: "Rain deck.pptx", slide: 3 }, visual: chart },
+  });
+
+  it("follows its section's text and citations, with its own citations under it", () => {
+    const page = renderLessonPage(session, learnWith([withVisuals]), withVisuals, "en");
+
+    expect(page).toContain(
+      '<p>Rates.</p><p class="sources"><a href="../../docs/water.pdf#page=2">📄 water, p.2</a></p><figure class="visual visual-table">',
+    );
+    expect(page).toContain(
+      '<p class="visual-summary">The rate stays the same.</p></figcaption></figure><p class="sources"><a href="../../docs/extracted/levels.xlsx.md">📄 levels, sheet 2026</a></p></section>',
+    );
+  });
+
+  it("draws each kind with no script, its maths as MathML and glossary terms in its cells", () => {
+    const page = renderLessonPage(session, learnWith([withVisuals]), withVisuals, "en");
+
+    expect(page).toContain('<th scope="col">Years</th>');
+    expect(page).toContain(
+      '<td><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi>',
+    );
+    expect(page).toContain('<td><abbr class="glossary-term" tabindex="0">vapour<span class="glossary-tip"');
+    expect(page).toMatch(
+      /<figure class="visual visual-diagram"><svg class="visual-drawing" [^>]*role="img" aria-label="Water goes round."/,
+    );
+    expect(page).toContain('class="visual-arrow visual-loop"');
+    expect(page).toContain('<p class="sources"><a href="../../docs/notes.txt">📄 notes</a></p></section>');
+    expect(page).toMatch(
+      /<figure class="visual visual-chart"><svg class="visual-drawing" [^>]*role="img" aria-label="Compound interest pulls ahead."/,
+    );
+    expect(page).toContain('<details class="visual-numbers"><summary>Show the numbers</summary>');
+    expect(page).toContain('<td class="number">1,628.89</td>');
+    expect(page).toMatch(
+      /<p class="visual-worked-out">Worked out from: <span class="katex"><math xmlns="http:\/\/www.w3.org\/1998\/Math\/MathML">/,
+    );
+    expect(page).toContain(
+      '</figure><p class="sources"><a href="../../docs/water.pdf#page=4">📄 water, p.4</a></p></section>',
+    );
+    expect(page).not.toContain("katex-html");
+    expect(page).not.toMatch(/<script|\son\w+=/i);
+  });
+
+  it("has its fixed text and citations in Chinese, and its own words and numbers as given", () => {
+    const page = renderLessonPage(session, learnWith([withVisuals]), withVisuals, "zh");
+
+    expect(page).toContain("<summary>显示数据</summary>");
+    expect(page).toContain('<p class="visual-worked-out">计算依据：');
+    expect(page).toContain('<a href="../../docs/water.pdf#page=4">📄 water，第 4 页</a>');
+    expect(page).toContain('<td class="number">1,628.89</td>');
+  });
+
+  it("leaves a Lesson with no Visual as it was", () => {
+    const page = renderLessonPage(session, learnWith([lesson(1, "i1")]), lesson(1, "i1"), "en");
+
+    expect(page).not.toContain("visual");
+  });
+
+  it("is styled by the saved pages' stylesheet, which scrolls wide tables, scales drawings and prints them", () => {
+    const css = renderLearnFiles(session, learnWith([]), "en").get("assets/lesson.css") ?? "";
+
+    expect(css).toMatch(/\.visual-scroll \{\s*overflow-x: auto;/);
+    expect(css).toMatch(/\.visual-drawing \{[^}]*width: 100%;[^}]*height: auto;/);
+    expect(css).toMatch(/@media print \{[\s\S]*\.visual \{\s*break-inside: avoid;/);
   });
 });
 

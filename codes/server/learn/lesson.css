@@ -227,6 +227,15 @@ summary {
   margin: 0;
 }
 
+/* A Visual's own citations sit right under it. */
+.visual:has(+ .sources) {
+  margin-bottom: 0.4rem;
+}
+
+.visual + .sources {
+  margin-top: 0;
+}
+
 /* A reference sheet: each Lesson's entries, the label above its line. */
 dl {
   margin: 0.5rem 0 0;
