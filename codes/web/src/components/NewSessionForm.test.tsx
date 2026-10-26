@@ -180,6 +180,7 @@ describe("converted documents on the new-Session form", () => {
         { name: "water-cycle.docx", sha256: xyz },
         { name: "notes.md", sha256: abc },
       ],
+      webLinks: [],
     };
     const posted: FormData[] = [];
 

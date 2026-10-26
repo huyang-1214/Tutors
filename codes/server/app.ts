@@ -30,7 +30,7 @@ import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock
 import { createSettingsStore } from "./settings/settingsStore";
 import { createCrawler } from "./web/crawler";
 import { createCrawls } from "./web/crawls";
-import { createFetchedPagesStore } from "./web/fetchedPages";
+import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
 import type { WebFetcher } from "./web/webFetcher";
 
 export type AppFolders = {
@@ -81,7 +81,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, ingest, () => control.list(), settings.language);
+      open = openSessionsFolder(folder, deps, ingest, fetchedPages, () => control.list(), settings.language);
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -115,11 +115,13 @@ function openSessionsFolder(
   folder: string,
   deps: AppDeps,
   ingest: Ingest,
+  // What crawls fetched, which Start makes Documents of.
+  fetchedPages: FetchedPagesStore,
   sessionsFolders: () => SessionsFolders,
   // The Language Setting, read when each Claude call is made and each text for the learner is written.
   language: () => Language,
 ): OpenSessionsFolder {
-  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language);
+  const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, fetchedPages, language);
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);

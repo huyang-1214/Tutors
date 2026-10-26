@@ -165,6 +165,8 @@ const en = {
         : enWebProblem(problem),
     // A crawl that stopped on a fault of the app's own.
     crawlFailed: "Something went wrong on the server while finding the pages.",
+    // Start was given a found item the fetched-pages store doesn't hold.
+    notFetched: (name: string): string => `${name} isn't among the fetched pages any more. Find the pages again.`,
   },
 };
 
@@ -230,6 +232,7 @@ const zh: ServerStrings = {
         ? "这个网站要求不要被抓取。要学习它的网页，可以在浏览器里保存（Ctrl+S），再把文件拖进来。"
         : zhWebProblem(problem),
     crawlFailed: "查找网页时服务器出了问题。",
+    notFetched: (name) => `${name} 已不在抓取过的网页里了。请重新查找网页。`,
   },
 };
 

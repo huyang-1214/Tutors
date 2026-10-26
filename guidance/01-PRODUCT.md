@@ -91,7 +91,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - **Add to this lesson:** from an Ask Claude answer, rewrite the Lesson with that point worked in; changed sections show "✚ added from your question"; the Quiz is rewritten (answers reset).
 - **Regenerate lesson:** write a Lesson again from the documents in a **fresh** Claude conversation (the old one had mistakes), with the Notes; Quiz answers reset. Learn continues in the new conversation.
 - **Notes for Claude:** add/edit/delete; optionally pinned to one Key idea. Used in every Lesson, Review lesson and Ask Claude answer written after (pinned notes only for that idea's Lesson and Reviews covering it). Where a note contradicts the cited page, Claude must say so.
-- **Saved files:** every Lesson is also a standalone HTML page in `learn/lessons/NNNN-<slug>.html`, plus reference sheets in `learn/reference/`, sharing `learn/assets/lesson.css`. They open offline (maths as MathML) and their citations link to the Document copies.
+- **Saved files:** every Lesson is also a standalone HTML page in `learn/lessons/NNNN-<slug>.html`, plus reference sheets in `learn/reference/`, sharing `learn/assets/lesson.css`. They open offline (maths as MathML) and their citations link to the Document copies; a web Document's citation links to its offline text and shows the address it was fetched from ("🌐 https://…").
 - **Start over (Learn):** deletes the whole `learn/` folder and Learn's transcript; back to the Briefing.
 - Each Lesson ends with "🔥 Grill me on this" (opens Grill on that Session).
 
@@ -107,4 +107,4 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 
 ## 1.4 Out of scope
 
-Sharing, hosting, multiple users, mobile, Edit session keeping progress (adding/removing Documents later; use Copy), research/web lookup, "ask the author" questionnaire, spaced repetition across Sessions.
+Sharing, hosting, multiple users, mobile, Edit session keeping progress (adding/removing Documents later; use Copy), research (Claude never searches the web itself; the learner may add pages from a link they give), "ask the author" questionnaire, spaced repetition across Sessions.

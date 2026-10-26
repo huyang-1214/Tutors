@@ -51,6 +51,7 @@ describe("the Copy prefill", () => {
         { name: "water-cycle.docx", sha256: wordSha256 },
         { name: "notes.md", sha256: notesSha256 },
       ],
+      webLinks: [],
     });
   });
 

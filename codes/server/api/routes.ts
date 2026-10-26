@@ -6,6 +6,7 @@ import { startCommandOf } from "../../shared/modes";
 import {
   documentCheckRequestSchema,
   documentViewSchema,
+  fetchedItemSchema,
   newSessionFieldsSchema,
   restoreRequestSchema,
   sessionCommandSchema,
@@ -15,6 +16,7 @@ import {
   type RemovedSessions,
   type SessionEvent,
   type SessionsFolders,
+  webAddressSchema,
 } from "../../shared/schemas";
 import {
   CrawlNotFoundError,
@@ -72,6 +74,8 @@ export function createRoutes(
       ),
       copiedFrom: fields.copiedFrom,
       keptFileNames: z.array(z.string()).parse(form.getAll("keptFileNames")),
+      fetchedItems: z.array(fetchedItemSchema).parse(form.getAll("fetchedItems").map(jsonOrNull)),
+      webLinks: z.array(webAddressSchema).parse(form.getAll("webLinks")),
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
     // A Session deleted while its Briefing is written is no failure.
@@ -180,6 +184,16 @@ export function answerError(error: Error, c: Context): Response {
   if (error instanceof ZodError) return c.json({ error: "Invalid request." }, 400);
   console.error(error);
   return c.json({ error: "Something went wrong on the server." }, 500);
+}
+
+// A form part's JSON, or null (as invalid as any wrong value) when it is a file or isn't JSON.
+function jsonOrNull(part: FormDataEntryValue): unknown {
+  if (typeof part !== "string") return null;
+  try {
+    return JSON.parse(part);
+  } catch {
+    return null;
+  }
 }
 
 // A Document is only ever viewed as a PDF or plain text, never sniffed into anything else; any other file downloads.

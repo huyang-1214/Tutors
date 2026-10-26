@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Language, Mode } from "../../shared/schemas";
+import type { FetchedItem, Language, Mode } from "../../shared/schemas";
 import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
@@ -116,12 +116,15 @@ export type NewSessionForm = {
   // A Copy: the original Session, and the names of its Documents the copy keeps.
   copiedFrom?: string;
   keptFileNames?: string[];
+  // Items a crawl found, by their id, with the name and address the form showed; and the Web links given.
+  fetchedItems?: FetchedItem[];
+  webLinks?: string[];
   // The Mode the form is on: it writes the Briefing. Grill by default.
   startWith?: Mode;
 };
 
-// Posts the new-Session form as the web app does: multipart, with the dropped files under "files" and a Copy's kept
-// Documents under "keptFileNames".
+// Posts the new-Session form as the web app does: multipart, with the dropped files under "files", a Copy's kept
+// Documents under "keptFileNames", each fetched item as JSON under "fetchedItems" and the Web links under "webLinks".
 export function postSession(
   app: TestApp,
   {
@@ -131,18 +134,39 @@ export function postSession(
     files,
     copiedFrom,
     keptFileNames = [],
+    fetchedItems = [],
+    webLinks = [],
     startWith = "grill",
   }: NewSessionForm,
 ): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", new File([file.content], file.name));
   for (const keptName of keptFileNames) form.append("keptFileNames", keptName);
+  for (const item of fetchedItems) form.append("fetchedItems", JSON.stringify(item));
+  for (const link of webLinks) form.append("webLinks", link);
   form.append("name", name);
   form.append("directions", directions);
   form.append("model", model);
   form.append("startWith", startWith);
   if (copiedFrom !== undefined) form.append("copiedFrom", copiedFrom);
   return app.request("/api/sessions", { method: "POST", body: form });
+}
+
+// Crawls a Web link as the form does, following its events to how it ended.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- views are checked field by field
+export async function crawlToEnd(app: TestApp, url: string): Promise<any> {
+  const response = await app.request("/api/crawls", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (response.status !== 201) throw new Error(`The crawl wasn't started (${response.status}).`);
+  const { id } = await response.json();
+  const events = readEvents(await app.request(`/api/crawls/${id}/events`));
+  let view = await events.next();
+  while (view.state === "running") view = await events.next();
+  await events.close();
+  return view;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- views are checked field by field

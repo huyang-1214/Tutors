@@ -12,8 +12,9 @@ import { createConversionCache, type CachedConversion } from "./conversionCache"
 import { convertToText } from "./converters";
 import type { OfficePdfExporter } from "./officePdfExporter";
 
-// `charset` is a fetched HTML page's encoding as its web server declared it.
-export type DroppedDocument = { fileName: string; bytes: Uint8Array; charset?: string };
+// A fetched page or linked file has the `address` it was fetched from and, for an HTML page, the `charset` its web
+// server declared.
+export type DroppedDocument = { fileName: string; bytes: Uint8Array; charset?: string; address?: string };
 
 // A checked and converted batch, not yet in any Session folder.
 export type IngestedBatch = {
@@ -149,7 +150,7 @@ function planDocuments(dropped: DroppedDocument[]): PlannedDocument[] {
   if (dropped.length === 0) throw new DocumentError("Add at least one document.");
   const usedNames = new Set<string>();
   const nameByHash = new Map<string, string>();
-  return dropped.map(({ fileName, bytes, charset }) => {
+  return dropped.map(({ fileName, bytes, charset, address }) => {
     const safeName = safeDocumentName(fileName);
     const type = documentTypeOf(safeName);
     if (type === null) throw new DocumentError(`${safeName} can't be used: ${unsupportedTypeProblem}.`);
@@ -160,7 +161,13 @@ function planDocuments(dropped: DroppedDocument[]): PlannedDocument[] {
     nameByHash.set(sha256, safeName);
     const name = unusedName(safeName, usedNames);
     usedNames.add(name.toLowerCase());
-    const document: SessionDocument = { name, type, path: `docs/${name}`, sha256 };
+    const document: SessionDocument = {
+      name,
+      type,
+      path: `docs/${name}`,
+      sha256,
+      ...(address === undefined ? {} : { address }),
+    };
     return charset === undefined ? { document, bytes } : { document, bytes, charset };
   });
 }

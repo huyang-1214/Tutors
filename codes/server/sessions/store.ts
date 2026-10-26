@@ -2,7 +2,7 @@
 // shared schema, every write is atomic (temp file, then rename) and every path stays inside the Sessions folder.
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { isConverted, readAsItIs } from "../../shared/fileTypes";
+import { documentTypeOf, extensionOf, isConverted, readAsItIs } from "../../shared/fileTypes";
 import { isLessonDone } from "../../shared/lessonProgress";
 import type { z } from "zod";
 import {
@@ -14,6 +14,7 @@ import {
   type CopyPrefill,
   type DamagedFolder,
   type DocumentView,
+  type FetchedItem,
   type GrillProgress,
   type Language,
   type LearnProgress,
@@ -44,8 +45,10 @@ import {
   writeJsonAtomically,
   writeTextAtomically,
 } from "../files";
+import { charsetOfContentType } from "../ingest/converters";
 import type { DroppedDocument, Ingest } from "../ingest/ingest";
 import { renderLearnFiles } from "../learn/lessonDocuments";
+import type { FetchedPagesStore } from "../web/fetchedPages";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -58,6 +61,10 @@ export type NewSession = {
   // Documents need the original.
   copiedFrom: string | undefined;
   keptFileNames: string[];
+  // A crawl's items to make Documents of, read from the fetched-pages store (never fetched again), and the Web links
+  // the learner gave.
+  fetchedItems: FetchedItem[];
+  webLinks: string[];
 };
 
 export type SessionStore = {
@@ -135,13 +142,14 @@ const learnFile = join(learnFolder, "learn.json");
 const renderedInFile = "rendered.json";
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
-// checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
-// saved pages are rendered, so their fixed text follows the Language from the next write on, and whenever a Session
-// name is checked, for the name rules' messages.
+// checks, converts and writes a new Session's Documents; `fetchedPages` holds the originals a crawl fetched. `language`
+// is read whenever the Summary file or Learn's saved pages are rendered, so their fixed text follows the Language from
+// the next write on, and whenever a Session name is checked, for the name rules' messages.
 export function createSessionStore(
   sessionsFolder: string,
   claudeConfigDir: string,
   ingest: Ingest,
+  fetchedPages: FetchedPagesStore,
   language: () => Language,
 ): SessionStore {
   // The Session name rules' messages in the current Language, read when a name is checked.
@@ -302,9 +310,28 @@ export function createSessionStore(
         if (document === undefined) throw new DocumentError(`${fileName} isn't a document of “${original.title}”.`);
         const path = resolve(folder, document.path);
         if (!isInside(folder, path)) throw new DocumentError(`${fileName} can't be copied.`);
-        return { fileName: document.name, bytes: new Uint8Array(await readFile(path)) };
+        const bytes = new Uint8Array(await readFile(path));
+        return document.address === undefined
+          ? { fileName: document.name, bytes }
+          : { fileName: document.name, bytes, address: document.address };
       }),
     );
+  };
+
+  // A crawl's items as Ingest takes them: each original as the crawl fetched it, read in the charset its server
+  // declared, under the name the form showed (given its type's extension when that name lacks it). An item the store
+  // doesn't hold is refused.
+  const fetchedDocuments = async (items: FetchedItem[]): Promise<DroppedDocument[]> => {
+    const documents: DroppedDocument[] = [];
+    for (const { id, name, address } of items) {
+      const stored = await fetchedPages.read(id);
+      if (stored === null) throw new DocumentError(stringsFor(language()).server.web.notFetched(name));
+      const { page, bytes } = stored;
+      const fileName = documentTypeOf(name) === page.type ? name : `${name}${extensionOf(page.type)}`;
+      const charset = charsetOfContentType(page.contentType);
+      documents.push(charset === undefined ? { fileName, bytes, address } : { fileName, bytes, address, charset });
+    }
+    return documents;
   };
 
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
@@ -441,7 +468,10 @@ export function createSessionStore(
         suggestedName: suggestCopyName(session.title, await existingFolderNames()),
         directions: session.directions,
         model: session.model,
-        files: session.files.map(({ name, sha256 }) => ({ name, sha256 })),
+        files: session.files.map(({ name, sha256, address }) =>
+          address === undefined ? { name, sha256 } : { name, sha256, address },
+        ),
+        webLinks: session.webLinks ?? [],
       };
     },
 
@@ -553,8 +583,10 @@ export function createSessionStore(
       const folder = sessionFolder(input.name);
       const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
       const kept = original === null ? [] : await keptDocuments(original, input.keptFileNames);
-      // Kept Documents go through Ingest like dropped ones, so the batch checks and the conversion cache apply.
-      const batch = await ingest.prepare([...kept, ...input.documents]);
+      const fetched = await fetchedDocuments(input.fetchedItems);
+      // Kept and fetched Documents go through Ingest like dropped ones, so the batch checks and the conversion cache
+      // apply.
+      const batch = await ingest.prepare([...kept, ...input.documents, ...fetched]);
       const now = new Date().toISOString();
       const session = sessionSchema.parse({
         id: input.name,
@@ -566,6 +598,7 @@ export function createSessionStore(
         ...(original === null ? {} : { copiedFrom: original.id }),
         startedWith: input.startedWith,
         files: batch.documents,
+        ...(input.webLinks.length === 0 ? {} : { webLinks: input.webLinks }),
       });
 
       await mkdir(sessionsFolder, { recursive: true });

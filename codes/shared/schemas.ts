@@ -16,6 +16,9 @@ export type Language = z.infer<typeof languageSchema>;
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
+// An http or https address: a Web link the learner gave, or where a web Document was fetched from.
+export const webAddressSchema = z.url({ protocol: /^https?$/ });
+
 export const sessionDocumentSchema = z.object({
   name: z.string().min(1),
   type: documentTypeSchema,
@@ -24,6 +27,8 @@ export const sessionDocumentSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   extractedPath: z.string().min(1).optional(),
   pdfExportPath: z.string().min(1).optional(),
+  // A web Document's: the address it was fetched from, after redirects.
+  address: webAddressSchema.optional(),
 });
 export type SessionDocument = z.infer<typeof sessionDocumentSchema>;
 
@@ -102,6 +107,8 @@ export const sessionSchema = z.object({
   startedWith: modeSchema.optional(),
   removedAt: z.iso.datetime().optional(),
   files: z.array(sessionDocumentSchema).min(1),
+  // The Web links the learner gave, as Copy prefills them; absent when none was.
+  webLinks: z.array(webAddressSchema).optional(),
   // Written once, by whichever Mode starts first.
   briefing: briefingTextSchema
     .extend({ writtenIn: languageSchema.optional(), translations: translationsOf(briefingTextSchema) })
@@ -638,7 +645,8 @@ export const restoreRequestSchema = z.union([
 export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 
 // The fields of the new-Session form, sent as multipart alongside the dropped files. A Copy also names the original
-// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps.
+// (`copiedFrom`) and, under repeated `keptFileNames` parts, the original's Documents it keeps. Repeated
+// `fetchedItems` parts (each a `fetchedItemSchema` as JSON) and `webLinks` parts carry what a Web link added.
 export const newSessionFieldsSchema = z.object({
   name: z.string(),
   directions: z.string(),
@@ -647,13 +655,20 @@ export const newSessionFieldsSchema = z.object({
   copiedFrom: z.string().optional(),
 });
 
-// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model and Documents (by
-// name and content hash, so the form can check them like dropped files), and a free name for the copy.
+// A found item the form sends at Start to become a Document: its id (content hash) in the fetched-pages store, and
+// the name and address the form showed for it.
+export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1), address: webAddressSchema });
+export type FetchedItem = z.infer<typeof fetchedItemSchema>;
+
+// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by
+// name and content hash, so the form can check them like dropped files; a web Document with its address) and Web
+// links, and a free name for the copy.
 export const copyPrefillSchema = z.object({
   copiedFrom: z.string(),
   suggestedName: z.string(),
   directions: z.string(),
   model: modelSchema,
-  files: z.array(documentRefSchema),
+  files: z.array(documentRefSchema.extend({ address: webAddressSchema.optional() })),
+  webLinks: z.array(webAddressSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;
