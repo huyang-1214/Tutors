@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LearnProgress, Lesson, Session, SourceLocation, Visual } from "../../shared/schemas";
 import { citationLink, renderLearnFiles, renderLessonPage } from "./lessonDocuments";
@@ -255,6 +257,17 @@ describe("a Visual on a saved Lesson page", () => {
     expect(css).toMatch(/\.visual-scroll \{\s*overflow-x: auto;/);
     expect(css).toMatch(/\.visual-drawing \{[^}]*width: 100%;[^}]*height: auto;/);
     expect(css).toMatch(/@media print \{[\s\S]*\.visual \{\s*break-inside: avoid;/);
+  });
+
+  it("colours a Visual's series as the app does, in the light and the dark theme", () => {
+    const savedCss = renderLearnFiles(session, learnWith([]), "en").get("assets/lesson.css") ?? "";
+    const appCss = readFileSync(join(import.meta.dirname, "..", "..", "web", "src", "styles.css"), "utf8");
+    // Each `--visual-N: value` in the order written: the light theme's, then the dark theme's.
+    const seriesColours = (css: string) =>
+      [...css.matchAll(/(--visual-\d+):\s*([^;]+);/g)].map(([, name, value]) => `${name}: ${value}`);
+
+    expect(seriesColours(savedCss)).toHaveLength(6);
+    expect(seriesColours(savedCss)).toEqual(seriesColours(appCss));
   });
 });
 

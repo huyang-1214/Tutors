@@ -8,7 +8,7 @@
   --line: #d9d4c7;
   --accent: #b5470b;
   --soft: #f3efe4;
-  /* A Visual's series, after the accent. */
+  /* A Visual's series, after the accent: the same as the app's (styles.css), which a test checks. */
   --visual-2: #1864ab;
   --visual-3: #2b8a3e;
   --visual-4: #6741d9;

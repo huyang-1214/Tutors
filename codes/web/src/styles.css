@@ -14,10 +14,10 @@
   --part: #c88a04;
   --bad: #c92a2a;
   --soft: #fff4e6;
-  /* A Visual's series, after the accent. */
-  --visual-2: #1971c2;
+  /* A Visual's series, after the accent: the same as the saved pages' (lesson.css), which a test checks. */
+  --visual-2: #1864ab;
   --visual-3: #2b8a3e;
-  --visual-4: #7048e8;
+  --visual-4: #6741d9;
 
   display: flex;
   min-height: 100vh;
