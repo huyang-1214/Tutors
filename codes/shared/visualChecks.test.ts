@@ -98,10 +98,19 @@ describe("the label check", () => {
     ).toBe("step 2's note has 16 words: keep it to 15.");
   });
 
-  it("counts each Han character as a word", () => {
-    expect(visualProblem({ ...diagram, steps: [{ label: "水汽凝结成云" }, { label: "降雨" }] }, documents)).toBeNull();
-    expect(visualProblem({ ...diagram, steps: [{ label: "水蒸气凝结成云" }, { label: "降雨" }] }, documents)).toBe(
-      "step 1's label has 7 words: keep it to 6.",
+  it("counts each Han character as half a word", () => {
+    const label = "海水受热蒸发成水汽升到空中"; // 13 characters
+    expect(
+      visualProblem({ ...diagram, steps: [{ label: label.slice(0, 12) }, { label: "降雨" }] }, documents),
+    ).toBeNull();
+    expect(visualProblem({ ...diagram, steps: [{ label }, { label: "降雨" }] }, documents)).toBe(
+      "step 1's label has 6.5 words, a Chinese character counting as half a word: keep it to 6.",
+    );
+    // The full stop is a word of its own.
+    const summary = "水".repeat(78);
+    expect(visualProblem({ ...diagram, summary: `${summary}。` }, documents)).toBeNull();
+    expect(visualProblem({ ...diagram, summary: `${summary}水。` }, documents)).toBe(
+      "the summary has 40.5 words, a Chinese character counting as half a word: keep it to 40.",
     );
   });
 

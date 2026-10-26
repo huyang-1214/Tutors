@@ -14,3 +14,9 @@ export function hasHan(text: string): boolean {
 export function countWords(text: string): number {
   return text.match(word)?.length ?? 0;
 }
+
+// As `countWords`, but a Han character is half a word: a Chinese word is mostly two characters, so a short limit set
+// in words holds about as much Chinese as English. For the Visual label limits only.
+export function countLabelWords(text: string): number {
+  return (text.match(word) ?? []).reduce((sum, token) => sum + (hanCharacter.test(token) ? 0.5 : 1), 0);
+}

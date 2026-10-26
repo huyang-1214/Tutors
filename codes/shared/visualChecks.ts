@@ -6,7 +6,7 @@
 // the Lesson kept.
 import type { z } from "zod";
 import { visualSchema, type Visual } from "./schemas";
-import { countWords } from "./words";
+import { countLabelWords, hasHan } from "./words";
 
 // Every Document of the Session by its name there (a location's `file`), with its text: "" for one with none (a
 // scanned PDF, a missing copy). A Visual may cite only these.
@@ -25,7 +25,8 @@ export type WithCheckedVisuals<L extends LessonWithVisuals> = Omit<L, "sections"
   example: Checked<L["example"]>;
 };
 
-// The most words in each label (`countWords`: a Han character is a word).
+// The most words in each label (`countLabelWords`: a Han character is half a word, so a Chinese step label may have
+// 12 characters and a summary 80).
 export const visualWordLimits = {
   summary: 40,
   // A table's header labels and cells.
@@ -172,8 +173,10 @@ function kindProblem(visual: Visual): string | null {
 }
 
 function wordsProblem(where: string, text: string, limit: number): string | null {
-  const words = countWords(text);
-  return words > limit ? `${where} has ${words} words: keep it to ${limit}.` : null;
+  const words = countLabelWords(text);
+  if (words <= limit) return null;
+  const counted = hasHan(text) ? ", a Chinese character counting as half a word" : "";
+  return `${where} has ${words} words${counted}: keep it to ${limit}.`;
 }
 
 // Without `workedOutFrom`, each chart value and numeric cell is in the text of a Document the Visual cites. A chart's
