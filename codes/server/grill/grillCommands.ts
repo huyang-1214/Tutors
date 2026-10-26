@@ -1,10 +1,10 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
-import { isQuestionClosed } from "../../shared/grillLimits";
-import type { GrillCommand, GrillProgress, Language, Session, SimplifyTarget } from "../../shared/schemas";
+import { isChoiceQuestion, isQuestionClosed, type ChoiceQuestion } from "../../shared/grillLimits";
+import type { GrillCommand, GrillProgress, Language, Question, Session, SimplifyTarget } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
 import { grillWithAdditionsIn } from "../../shared/translationAdditions";
-import { overlayGrill, overlaySession } from "../../shared/translations";
+import { languageOf, overlayGrill, overlaySession } from "../../shared/translations";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
@@ -74,6 +74,72 @@ export function createGrillCommands(
     await store.writeGrill(sessionId, { ...grill, summary: summarized.summary, sdkSessionId: summarized.sdkSessionId });
   }
 
+  type AnswerCommand = Extract<GrillCommand, { type: "answer" }>;
+  type Answered = { session: Session; grill: GrillProgress };
+
+  // Claude grades the written Answer to an Open answer Question, and the Verdicts are saved.
+  async function gradeAnswer(
+    sessionId: string,
+    grill: GrillProgress,
+    question: Question,
+    command: AnswerCommand,
+    context: CommandContext,
+  ): Promise<Answered> {
+    if (command.picked !== undefined) throw new GrillRuleError("That question takes a written answer.");
+    const answer = (command.answer ?? "").trim();
+    if (answer === "") throw new GrillRuleError("Write an answer first.");
+    const session = await store.read(sessionId);
+    context.setBusy(busy().grading);
+    const seen = shown(session, grill);
+    const graded = await tutor.grade({
+      session: seen.session,
+      sessionFolder: store.sessionFolder(sessionId),
+      signal: context.signal,
+      sdkSessionId: grill.sdkSessionId,
+      // As the learner saw it when answering.
+      question: questionToAnswer(seen.grill, question.id),
+      answer,
+    });
+    const progress = grillWithAdditionsIn(
+      grill,
+      applyGrillEvent(grill, session.ideas, {
+        type: "answerGraded",
+        questionId: question.id,
+        answer,
+        verdicts: graded.verdicts,
+        feedback: graded.feedback,
+        ...(graded.quote === undefined ? {} : { quote: graded.quote }),
+      }),
+      graded.writtenIn,
+    );
+    const saved = await store.write({ ...session, glossary: glossaryWith(session.glossary, graded.newGlossaryTerms) });
+    const answered = { ...progress, sdkSessionId: graded.sdkSessionId };
+    await store.writeGrill(sessionId, answered);
+    return { session: saved, grill: answered };
+  }
+
+  // The app checks the options picked on a choice Question, with no Claude call, and the Verdicts are saved.
+  async function checkPicks(
+    sessionId: string,
+    grill: GrillProgress,
+    question: ChoiceQuestion,
+    command: AnswerCommand,
+  ): Promise<Answered> {
+    if (command.answer !== undefined) throw new GrillRuleError("Pick from that question's options.");
+    const session = await store.read(sessionId);
+    const answered = withExplanationAsFeedback(
+      grill,
+      applyGrillEvent(grill, session.ideas, {
+        type: "choicesPicked",
+        questionId: question.id,
+        picked: command.picked ?? [],
+      }),
+      question.id,
+    );
+    await store.writeGrill(sessionId, answered);
+    return { session, grill: answered };
+  }
+
   return async (sessionId, command, context) => {
     switch (command.type) {
       case "start": {
@@ -135,42 +201,13 @@ export function createGrillCommands(
         const grill = await store.readGrill(sessionId);
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
         const question = questionToAnswer(grill, command.questionId);
-        const answer = command.answer.trim();
-        if (answer === "") throw new GrillRuleError("Write an answer first.");
-        const session = await store.read(sessionId);
-        context.setBusy(busy().grading);
-        const seen = shown(session, grill);
-        const graded = await tutor.grade({
-          session: seen.session,
-          sessionFolder: store.sessionFolder(sessionId),
-          signal: context.signal,
-          sdkSessionId: grill.sdkSessionId,
-          // As the learner saw it when answering.
-          question: questionToAnswer(seen.grill, question.id),
-          answer,
-        });
-        const progress = grillWithAdditionsIn(
-          grill,
-          applyGrillEvent(grill, session.ideas, {
-            type: "answerGraded",
-            questionId: question.id,
-            answer,
-            verdicts: graded.verdicts,
-            feedback: graded.feedback,
-            ...(graded.quote === undefined ? {} : { quote: graded.quote }),
-          }),
-          graded.writtenIn,
-        );
-        const saved = await store.write({
-          ...session,
-          glossary: glossaryWith(session.glossary, graded.newGlossaryTerms),
-        });
-        const answered = { ...progress, sdkSessionId: graded.sdkSessionId };
-        await store.writeGrill(sessionId, answered);
+        const answered = isChoiceQuestion(question)
+          ? await checkPicks(sessionId, grill, question, command)
+          : await gradeAnswer(sessionId, grill, question, command, context);
         // The Verdicts are saved first, so a Summary that fails never loses them, and Retry writes only the Summary.
-        if (answered.stage === "finished") {
+        if (answered.grill.stage === "finished") {
           try {
-            await writeSummary(sessionId, saved, answered, context);
+            await writeSummary(sessionId, answered.session, answered.grill, context);
           } catch (error) {
             throw new RetryWithCommandError({ type: "writeSummary" }, error);
           }
@@ -207,6 +244,17 @@ export function createGrillCommands(
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
         const question = questionToAnswer(grill, command.questionId);
         const session = await store.read(sessionId);
+        // A choice Question was written with its explanation and quote: no Claude call.
+        if (isChoiceQuestion(question)) {
+          const gaveUp = applyGrillEvent(grill, session.ideas, {
+            type: "gaveUp",
+            questionId: question.id,
+            explanation: question.explanation,
+            quote: question.quote,
+          });
+          await store.writeGrill(sessionId, withExplanationAsFeedback(grill, gaveUp, question.id));
+          return;
+        }
         context.setBusy(busy().explaining);
         const seen = shown(session, grill);
         const explained = await tutor.explain({
@@ -342,6 +390,14 @@ export function createGrillCommands(
       }
     }
   };
+}
+
+// Grill once a choice Question has closed with its explanation as feedback. The explanation is the Round's own text,
+// so the feedback is kept on the Round's original, in its Language; a Translation made before counts as missing until
+// translated again, as after feedback Claude writes.
+function withExplanationAsFeedback(before: GrillProgress, after: GrillProgress, questionId: string): GrillProgress {
+  const round = before.rounds.find(({ questions }) => questions.some(({ id }) => id === questionId));
+  return round === undefined ? after : grillWithAdditionsIn(before, after, languageOf("round", round));
 }
 
 // The text "Say that again, simpler" restates, or a rule error before any Claude call.

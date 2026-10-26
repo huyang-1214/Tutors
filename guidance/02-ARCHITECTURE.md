@@ -46,7 +46,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       schemas.ts             # every zod schema; types are z.infer'd, never hand-written
       sessionName.ts         # name rules + suggestions
       fileTypes.ts  locations.ts  ports.ts  toClaudeJsonSchema.ts
-      grillLimits.ts         # maxHints=3, running statuses, isQuestionClosed, wasQuestionMissed
+      grillLimits.ts         # maxHints=3, running statuses, isQuestionClosed, wasQuestionMissed, isChoiceQuestion
       modes.ts               # mode names, command-type map per mode, isBriefingEditable
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
       lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files); plainText
@@ -71,7 +71,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
                              # grillInstructions.md, learnInstructions.md,
                              # translator.ts (the translate step), translationChecks.ts (pure),
                              # translationInstructions.md
-      grill/                 # rules.ts (pure), grillCommands.ts
+      grill/                 # rules.ts (pure: also choiceVerdict, withChoicesShuffled), grillCommands.ts
+      shuffle.ts             # seeded option shuffles (shuffleChoices, seedOf), for Learn's Quiz and Grill
       learn/                 # rules.ts (pure), learnCommands.ts, lessonDocuments.ts (HTML files)
       sessions/              # store.ts, service.ts (queue), sharedCommands.ts, briefing.ts, markdown.ts,
                              # translateSession.ts (the translateSession command)
@@ -187,10 +188,17 @@ GrillProgress {
   sideQuestions: { question, answer, location?, isHint?, simpler?, ⟨T⟩ }[]
   summary?: { overview, takeaways: { ideaId, takeaway }[], ⟨T⟩ }
 }
-Question { id: "r2q3", text, ideaIds[≥1], level, answer?, hints: string[], gaveUp,
+Question { id: "r2q3", text, ideaIds[≥1], level, format?: "open"|"single"|"multiple",
+           choices?: string[3..5], correctIndexes?: number[≥1], explanation?,
+           answer?, picked?: number[≥1], hints: string[], gaveUp,
            verdicts?: { ideaId, verdict: "correct"|"partial"|"wrong"|"gave-up" }[],
            feedback?, simplerFeedback?, quote?: { text, location } }
            // closed = verdicts present or gaveUp
+           // format absent = Open answer (every Question saved before choice Questions): `answer` is the learner's text,
+           //   and it has no choices, correctIndexes, explanation or picked
+           // single / multiple = a choice Question: choices (in the app's shuffled order), correctIndexes, explanation
+           //   and quote are written with it; its Answer is `picked` (sorted indexes into choices); once closed,
+           //   feedback = explanation
 LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, lessons: Lesson[], sideQuestions: SideQuestion[] }
 Lesson { number, kind: "idea"|"review", ideaIds, createdAt, fileName,
          content: { title, whyItMatters,
@@ -295,7 +303,7 @@ Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted te
 
 ### Commands (`SessionCommand.type`)
 - **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`, `translateSession` (no arguments: translates every piece missing in the current Language, the Briefing first; refused with 409 when none is).
-- **Grill:** `start`, `acceptBriefing`, `answer {questionId, answer}`, `hint {questionId}`, `giveUp {questionId}`, `nextRound`, `sideQuestion {question}`, `simplify {target: {kind:"briefing"} | {kind:"feedback", questionId} | {kind:"sideAnswer", sideQuestionIndex}}`, `writeSummary`, `startOver`, `compact`, `clearSideQuestions`.
+- **Grill:** `start`, `acceptBriefing`, `answer {questionId, answer?, picked?}` (`answer`, the text, for an Open answer, graded by Claude; `picked`, option indexes, for a choice Question, checked by the app with no Claude call and no busy message: Single exactly one, Multiple at least one, each a valid option; the wrong one for the Question's format, or a closed Question, is a 409 rule error), `hint {questionId}`, `giveUp {questionId}` (on a choice Question no Claude call: its explanation is the feedback), `nextRound`, `sideQuestion {question}`, `simplify {target: {kind:"briefing"} | {kind:"feedback", questionId} | {kind:"sideAnswer", sideQuestionIndex}}`, `writeSummary`, `startOver`, `compact`, `clearSideQuestions`.
 - **Learn:** `learnStart`, `learnAcceptBriefing {ideaId?}`, `openLesson {ideaId?}`, `answerQuiz {lessonNumber, questionIndex, chosenIndexes}`, `openReviewLesson`, `learnSideQuestion {question}`, `learnSimplify {sideQuestionIndex}`, `regenerateLesson {lessonNumber}`, `addAnswerToLesson {lessonNumber, sideQuestionIndex}`, `learnStartOver`, `learnCompact`, `learnClearSideQuestions`.
 
 Busy messages: "Reading documents…", "Looking for your ideas in the documents…", "Building Round 1…" / "Building the next round…" / "Building the Final round…", "Grading…", "Thinking of a hint…", "Explaining…", "Asking Claude…", "Simplifying…", "Writing your summary…", "Compacting Claude's memory of this Grill…", "Writing your lesson…", "Writing your review lesson…", "Writing your lesson again…", "Rewriting your lesson with that answer…", "Translating N of M…" (piece N of the M missing).

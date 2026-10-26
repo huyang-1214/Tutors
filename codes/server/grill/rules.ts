@@ -1,8 +1,15 @@
 // Grill rules (guide §1.3), pure: what the next Round asks, and how an event changes Grill progress. Handlers run
 // them as a dry run before spending a Claude call. An event the progress doesn't allow throws a GrillRuleError.
-import { countedVerdict, isQuestionClosed, maxHints } from "../../shared/grillLimits";
+import {
+  countedVerdict,
+  isChoiceQuestion,
+  isQuestionClosed,
+  maxHints,
+  type ChoiceQuestion,
+} from "../../shared/grillLimits";
 import type { GrillProgress, IdeaStatus, Language, Level, Question, Round, Verdict } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
+import { seedOf, shuffleChoices } from "../shuffle";
 
 // Only the ids matter here, in Briefing order.
 export type IdeaRef = { readonly id: string };
@@ -26,6 +33,8 @@ export type GrillEvent =
       feedback: string;
       quote?: Question["quote"];
     }
+  // The learner picked options on an open choice Question: the app checks them, with no Claude call.
+  | { type: "choicesPicked"; questionId: string; picked: number[] }
   // Claude wrote the next Hint for an open Question.
   | { type: "hintGiven"; questionId: string; hint: string }
   // The learner said "I don't know" to an open Question, and Claude explained the answer.
@@ -119,6 +128,7 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
 
     case "answerGraded": {
       const question = questionToAnswer(progress, event.questionId);
+      if (isChoiceQuestion(question)) throw new GrillRuleError("Pick from that question's options.");
       const judged = event.verdicts.map(({ ideaId }) => ideaId);
       if (judged.length !== question.ideaIds.length || !question.ideaIds.every((id) => judged.includes(id))) {
         throw new GrillRuleError(`The answer needs one verdict for each of ${question.ideaIds.join(", ")}.`);
@@ -131,6 +141,26 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
         ...(event.quote === undefined ? {} : { quote: event.quote }),
       };
       return withQuestionClosed(progress, closed);
+    }
+
+    // One Verdict for every idea the Question tests, from the scoring rule; the explanation becomes the feedback, and
+    // the quote written with the Question stays its quote.
+    case "choicesPicked": {
+      const question = questionToAnswer(progress, event.questionId);
+      if (!isChoiceQuestion(question)) throw new GrillRuleError("That question takes a written answer.");
+      const picked = [...new Set(event.picked)].sort((a, b) => a - b);
+      if (picked.some((index) => index >= question.choices.length)) {
+        throw new GrillRuleError("That option isn't one of the question's.");
+      }
+      if (picked.length === 0) throw new GrillRuleError("Pick an option first.");
+      if (question.format === "single" && picked.length !== 1) throw new GrillRuleError("Pick one option.");
+      const verdict = choiceVerdict(question, picked);
+      return withQuestionClosed(progress, {
+        ...question,
+        picked,
+        verdicts: question.ideaIds.map((ideaId) => ({ ideaId, verdict })),
+        feedback: question.explanation,
+      });
     }
 
     case "hintGiven": {
@@ -224,6 +254,37 @@ function questionOf(progress: GrillProgress, questionId: string): Question {
   const question = progress.rounds.flatMap((round) => round.questions).find(({ id }) => id === questionId);
   if (question === undefined) throw new GrillRuleError(`There is no question ${questionId}.`);
   return question;
+}
+
+// A choice Answer's Verdict. Single choice: the right option is correct, any other wrong. Multiple choice: every right
+// option and nothing wrong is correct, some right options and nothing wrong partial, any wrong pick wrong.
+export function choiceVerdict(
+  question: Pick<ChoiceQuestion, "format" | "correctIndexes">,
+  picked: readonly number[],
+): GradedVerdict["verdict"] {
+  const chosen = new Set(picked);
+  if ([...chosen].some((index) => !question.correctIndexes.includes(index))) return "wrong";
+  if (question.correctIndexes.every((index) => chosen.has(index))) return "correct";
+  return question.format === "multiple" && chosen.size > 0 ? "partial" : "wrong";
+}
+
+// The Round with each choice Question's options shuffled as it is saved, its right options (and any picks) moved with
+// them. The seed is the Session's id and the Question's (which names the Round), so the order is the same every time.
+export function withChoicesShuffled(round: Round, sessionId: string): Round {
+  return {
+    ...round,
+    questions: round.questions.map((question) => {
+      if (!isChoiceQuestion(question)) return question;
+      const { choices, moved } = shuffleChoices(question.choices, seedOf(`${sessionId} ${question.id}`));
+      const inNewOrder = (indexes: readonly number[]) => indexes.map(moved).sort((a, b) => a - b);
+      return {
+        ...question,
+        choices,
+        correctIndexes: inNewOrder(question.correctIndexes),
+        ...(question.picked === undefined ? {} : { picked: inNewOrder(question.picked) }),
+      };
+    }),
+  };
 }
 
 // Correct → up a Level, partial → stay, wrong or gave-up → down a Level. Understood needs correct at Apply or above.

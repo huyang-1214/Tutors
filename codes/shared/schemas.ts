@@ -17,6 +17,10 @@ export const maxQuizLength = 8;
 export const defaultQuizLength = 4;
 export const quizLengthSchema = z.number().int().min(1).max(maxQuizLength);
 
+// A Grill Question's format: an Open answer, Single choice or Multiple choice.
+export const questionFormatSchema = z.enum(["open", "single", "multiple"]);
+export type QuestionFormat = z.infer<typeof questionFormatSchema>;
+
 // The Document types a Session accepts, in the order the drop box lists them.
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
@@ -145,21 +149,40 @@ export type IdeaStatus = z.infer<typeof ideaStatusSchema>;
 export const verdictSchema = z.enum(["correct", "partial", "wrong", "gave-up"]);
 export type Verdict = z.infer<typeof verdictSchema>;
 
-// A Question is closed once it has Verdicts or a Give up.
-export const questionSchema = z.object({
-  // `r<round>q<n>`
-  id: z.string().regex(/^r\d+q\d+$/),
-  text: z.string().min(1),
-  ideaIds: z.array(z.string()).min(1),
-  level: levelSchema,
-  answer: z.string().optional(),
-  hints: z.array(z.string()).default([]),
-  gaveUp: z.boolean().default(false),
-  verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
-  feedback: z.string().optional(),
-  simplerFeedback: z.string().optional(),
-  quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
-});
+// A Question is closed once it has Verdicts or a Give up. `format` is absent on an Open answer, as on every Question
+// saved before choice Questions, whose Answer is the learner's text (`answer`). A Single or Multiple choice Question is
+// written with its options (`choices`, in the order the app shuffled them into, so `correctIndexes` and `picked` count
+// in that order), an explanation and its quote; its Answer is the options `picked`, and once it is closed the
+// explanation is its feedback.
+export const questionSchema = z
+  .object({
+    // `r<round>q<n>`
+    id: z.string().regex(/^r\d+q\d+$/),
+    text: z.string().min(1),
+    ideaIds: z.array(z.string()).min(1),
+    level: levelSchema,
+    format: questionFormatSchema.optional(),
+    choices: z.array(z.string().min(1)).min(3).max(5).optional(),
+    correctIndexes: z.array(z.number().int().nonnegative()).min(1).optional(),
+    explanation: z.string().min(1).optional(),
+    answer: z.string().optional(),
+    picked: z.array(z.number().int().nonnegative()).min(1).optional(),
+    hints: z.array(z.string()).default([]),
+    gaveUp: z.boolean().default(false),
+    verdicts: z.array(z.object({ ideaId: z.string(), verdict: verdictSchema })).optional(),
+    feedback: z.string().optional(),
+    simplerFeedback: z.string().optional(),
+    quote: z.object({ text: z.string(), location: sourceLocationSchema }).optional(),
+  })
+  .refine(({ format = "open", choices, correctIndexes, explanation, picked, quote }) => {
+    if (format === "open") {
+      return [choices, correctIndexes, explanation, picked].every((part) => part === undefined);
+    }
+    if (choices === undefined || correctIndexes === undefined || explanation === undefined || quote === undefined) {
+      return false;
+    }
+    return [...correctIndexes, ...(picked ?? [])].every((index) => index < choices.length);
+  }, "An Open answer has no options; a choice Question has its options, the right ones, an explanation and a quote.");
 export type Question = z.infer<typeof questionSchema>;
 
 export const roundKindSchema = z.enum(["normal", "final"]);
@@ -441,7 +464,13 @@ export type SimplifyTarget = z.infer<typeof simplifyTargetSchema>;
 export const grillCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("start") }),
   z.object({ type: z.literal("acceptBriefing") }),
-  z.object({ type: z.literal("answer"), questionId: z.string(), answer: z.string() }),
+  // The Answer: the text written for an Open answer, or the options `picked` (indexes) on a choice Question.
+  z.object({
+    type: z.literal("answer"),
+    questionId: z.string(),
+    answer: z.string().optional(),
+    picked: z.array(z.number().int().nonnegative()).optional(),
+  }),
   z.object({ type: z.literal("hint"), questionId: z.string() }),
   z.object({ type: z.literal("giveUp"), questionId: z.string() }),
   z.object({ type: z.literal("nextRound") }),

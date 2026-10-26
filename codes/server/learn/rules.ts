@@ -17,6 +17,7 @@ import type {
   QuizQuestion,
 } from "../../shared/schemas";
 import { LearnRuleError } from "../errors";
+import { shuffleChoices } from "../shuffle";
 
 export type LearnEvent =
   // The learner started learning from the Briefing: the Key ideas lock.
@@ -180,33 +181,14 @@ const maxSlugLength = 60;
 // any answer are moved with them.
 export function shuffleQuiz(quiz: readonly QuizQuestion[], lessonNumber: number): QuizQuestion[] {
   return quiz.map((question, index) => {
-    const random = mulberry32(lessonNumber * 1000 + index);
-    // order[k] is the original index of the choice now at k.
-    const order = question.choices.map((_, k) => k);
-    for (let k = order.length - 1; k > 0; k--) {
-      const j = Math.floor(random() * (k + 1));
-      [order[k], order[j]] = [order[j] as number, order[k] as number];
-    }
-    const moved = (original: number) => order.indexOf(original);
+    const { choices, moved } = shuffleChoices(question.choices, lessonNumber * 1000 + index);
     return {
       ...question,
-      choices: order.map((original) => question.choices[original] as string),
+      choices,
       correctIndexes: question.correctIndexes.map(moved).sort((a, b) => a - b),
       ...(question.chosenIndexes === undefined
         ? {}
         : { chosenIndexes: question.chosenIndexes.map(moved).sort((a, b) => a - b) }),
     };
   });
-}
-
-// A small seeded generator (mulberry32), giving numbers in [0, 1).
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

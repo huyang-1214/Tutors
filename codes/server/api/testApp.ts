@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ChoiceQuestion } from "../../shared/grillLimits";
 import type { FetchedItem, Language, Mode } from "../../shared/schemas";
 import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
@@ -192,6 +193,31 @@ export async function answerEveryQuestion(app: TestApp, sessionId: string, lesso
     await sendCommand(app, sessionId, { type: "answerQuiz", lessonNumber, questionIndex, chosenIndexes });
     await app.whenIdle(sessionId);
   }
+}
+
+// A choice Question's own parts, as Claude writes them with it.
+export type ChoiceParts = Pick<ChoiceQuestion, "format" | "choices" | "correctIndexes" | "explanation" | "quote">;
+
+// Makes a saved Round's open Question a choice Question with these parts, as stored (the options already in the
+// order they are shown): how a test puts one in front of the learner without building a Round.
+export function makeChoiceQuestion(
+  app: TestApp,
+  sessionId: string,
+  questionId: string,
+  parts: ChoiceParts,
+): Promise<void> {
+  return app.changeRecords(sessionId, (records) => ({
+    ...records,
+    grill: records.grill && {
+      ...records.grill,
+      rounds: records.grill.rounds.map((round) => ({
+        ...round,
+        questions: round.questions.map((question) =>
+          question.id === questionId ? { ...question, ...parts } : question,
+        ),
+      })),
+    },
+  }));
 }
 
 // Saves the Language Setting as the Settings page does.

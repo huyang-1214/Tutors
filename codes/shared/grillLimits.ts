@@ -3,6 +3,19 @@ import type { GrillProgress, IdeaStatus, Level, Question, Verdict } from "./sche
 
 export const maxHints = 3;
 
+// A Single or Multiple choice Question, with the parts `questionSchema` holds every one of them to.
+export type ChoiceQuestion = Question & {
+  format: "single" | "multiple";
+  choices: string[];
+  correctIndexes: number[];
+  explanation: string;
+  quote: NonNullable<Question["quote"]>;
+};
+
+export function isChoiceQuestion(question: Question): question is ChoiceQuestion {
+  return question.format === "single" || question.format === "multiple";
+}
+
 // A Question is closed once it has Verdicts or a Give up.
 export function isQuestionClosed(question: Question): boolean {
   return question.verdicts !== undefined || question.gaveUp;

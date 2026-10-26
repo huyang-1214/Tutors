@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { GrillProgress, IdeaStatus, Level } from "../../shared/schemas";
+import type { GrillProgress, IdeaStatus, Level, Question, Round } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
-import { applyGrillEvent, planNextRound, questionToAnswer, questionToHint } from "./rules";
+import {
+  applyGrillEvent,
+  choiceVerdict,
+  planNextRound,
+  questionToAnswer,
+  questionToHint,
+  withChoicesShuffled,
+} from "./rules";
 
 const ideas = ["i1", "i2", "i3"].map((id) => ({ id }));
 
@@ -549,6 +556,176 @@ describe("giving up", () => {
     const answered = applyGrillEvent(askingAt(1), ideas, graded("correct"));
 
     expect(() => applyGrillEvent(answered, ideas, gaveUp)).toThrow(GrillRuleError);
+  });
+});
+
+describe("scoring a choice Answer", () => {
+  it.each<[string, "single" | "multiple", number[], number[], "correct" | "partial" | "wrong"]>([
+    ["the right option of a Single choice", "single", [2], [2], "correct"],
+    ["a wrong option of a Single choice", "single", [2], [0], "wrong"],
+    ["every right option of a Multiple choice and nothing wrong", "multiple", [0, 2, 3], [0, 2, 3], "correct"],
+    ["some right options of a Multiple choice and nothing wrong", "multiple", [0, 2, 3], [3, 0], "partial"],
+    ["every right option of a Multiple choice and a wrong one", "multiple", [0, 2], [0, 1, 2], "wrong"],
+    ["one right option of a Multiple choice and a wrong one", "multiple", [0, 2], [2, 4], "wrong"],
+    ["only wrong options of a Multiple choice", "multiple", [0, 2], [1, 3], "wrong"],
+  ])("gives %s %s", (_case, format, correctIndexes, picked, verdict) => {
+    expect(choiceVerdict({ format, correctIndexes }, picked)).toBe(verdict);
+  });
+});
+
+const choiceQuote = { text: "The sun heats the sea.", location: { file: "water.pdf", page: 1 } };
+
+// A choice Question's own parts: options A to E, B and D the right ones of a Multiple choice, B of a Single choice.
+const choiceParts = (format: "single" | "multiple") => ({
+  format,
+  choices: ["A", "B", "C", "D", "E"],
+  correctIndexes: format === "single" ? [1] : [1, 3],
+  explanation: "B and D are what the sun does.",
+  quote: choiceQuote,
+});
+
+// Grill in Round 1 with its one Question open as a choice Question, on i1 at the given Level, after the given Hints.
+function choiceAskingAt(format: "single" | "multiple", level: Level, hints: string[] = []): GrillProgress {
+  const progress = askingAt(level, hints);
+  return {
+    ...progress,
+    rounds: progress.rounds.map((round) => ({
+      ...round,
+      questions: round.questions.map((question) => ({ ...question, ...choiceParts(format) })),
+    })),
+  };
+}
+
+const picked = (...indexes: number[]) => ({ type: "choicesPicked" as const, questionId: "r1q1", picked: indexes });
+
+describe("answering a choice Question", () => {
+  it("closes it with the picks in order, the Verdict, the explanation as feedback and the stored quote", () => {
+    const progress = applyGrillEvent(choiceAskingAt("multiple", 2), ideas, picked(3, 1, 3));
+
+    expect(progress.rounds[0]?.questions[0]).toEqual({
+      id: "r1q1",
+      text: "Q",
+      ideaIds: ["i1"],
+      level: 2,
+      hints: [],
+      gaveUp: false,
+      ...choiceParts("multiple"),
+      picked: [1, 3],
+      verdicts: [{ ideaId: "i1", verdict: "correct" }],
+      feedback: "B and D are what the sun does.",
+    });
+  });
+
+  it.each<[string, "single" | "multiple", number[], Level, string[], IdeaStatus, Level]>([
+    ["a right Single choice at Warm-up", "single", [1], 1, [], "partial", 2],
+    ["a wrong Single choice at Explain", "single", [0], 2, [], "missed", 1],
+    ["a whole Multiple choice at Apply", "multiple", [1, 3], 3, [], "understood", 4],
+    ["a whole Multiple choice at Apply after a Hint", "multiple", [1, 3], 3, ["A nudge."], "partial", 3],
+    ["half a Multiple choice at Grill", "multiple", [3], 4, [], "partial", 4],
+    ["a Multiple choice with a wrong pick at Grill", "multiple", [1, 2, 3], 4, [], "missed", 3],
+  ])("moves the idea as a graded Answer does: %s leaves it %s at the next Level", (_case, ...rest) => {
+    const [format, indexes, level, hints, status, nextLevel] = rest;
+
+    const progress = applyGrillEvent(choiceAskingAt(format, level, hints), ideas, picked(...indexes));
+
+    expect(progress.ideaProgress).toEqual([
+      { ideaId: "i1", status, level: nextLevel },
+      { ideaId: "i2", status: "unseen", level: 1 },
+    ]);
+  });
+
+  it.each<[string, GrillProgress, number[]]>([
+    ["two picks on a Single choice", choiceAskingAt("single", 1), [1, 3]],
+    ["no pick on a Single choice", choiceAskingAt("single", 1), []],
+    ["no pick on a Multiple choice", choiceAskingAt("multiple", 1), []],
+    ["a pick past the last option", choiceAskingAt("multiple", 1), [1, 5]],
+    ["picks on an Open answer Question", askingAt(1), [0]],
+    ["picks on a closed choice Question", applyGrillEvent(choiceAskingAt("single", 1), ideas, picked(1)), [1]],
+  ])("refuses %s with a rule error", (_case, progress, indexes) => {
+    expect(() => applyGrillEvent(progress, ideas, picked(...indexes))).toThrow(GrillRuleError);
+  });
+
+  it("refuses a graded written Answer on a choice Question", () => {
+    expect(() => applyGrillEvent(choiceAskingAt("single", 1), ideas, graded("correct"))).toThrow(GrillRuleError);
+  });
+
+  it("gives every idea of a Final round Question its Verdict, failing them all on a partial one", () => {
+    const final = inFinalRound(4);
+    const withChoices: GrillProgress = {
+      ...final,
+      rounds: final.rounds.map((round) =>
+        round.kind === "normal"
+          ? round
+          : { ...round, questions: round.questions.map((question) => ({ ...question, ...choiceParts("multiple") })) },
+      ),
+    };
+
+    const passed = applyGrillEvent(withChoices, idsUpTo(4), { ...picked(1, 3), questionId: "r2q1" });
+    const failed = applyGrillEvent(passed, idsUpTo(4), { ...picked(3), questionId: "r2q2" });
+
+    expect(passed.rounds.at(-1)?.questions[0]?.verdicts).toEqual([
+      { ideaId: "i1", verdict: "correct" },
+      { ideaId: "i2", verdict: "correct" },
+    ]);
+    expect(failed.stage).toBe("active");
+    expect(failed.ideaProgress).toEqual([
+      { ideaId: "i1", status: "understood", level: 4 },
+      { ideaId: "i2", status: "understood", level: 4 },
+      { ideaId: "i3", status: "partial", level: 3 },
+      { ideaId: "i4", status: "partial", level: 3 },
+    ]);
+  });
+});
+
+describe("shuffling a Round's options", () => {
+  // A Round of five Multiple choice Questions on the same options, A and C right, and one Open answer.
+  const round: Round = {
+    number: 2,
+    kind: "normal",
+    questions: [
+      ...[1, 2, 3, 4, 5].map((n) => ({
+        id: `r2q${n}`,
+        text: `Q${n}`,
+        ideaIds: [`i${n}`],
+        level: 1 as const,
+        hints: [],
+        gaveUp: false,
+        format: "multiple" as const,
+        choices: ["A", "B", "C", "D", "E"],
+        correctIndexes: [0, 2],
+        explanation: "A and C.",
+        quote: choiceQuote,
+      })),
+    ],
+  };
+  const openQuestion = { id: "r2q5", text: "Open", ideaIds: ["i5"], level: 1 as const, hints: [], gaveUp: false };
+  const withOpen: Round = { ...round, questions: [...round.questions.slice(0, 4), openQuestion] };
+  const rightOptions = (question: Question) => question.correctIndexes?.map((index) => question.choices?.[index]);
+
+  it("keeps every option and moves the right indexes with them, leaving an Open answer as it is", () => {
+    const shuffled = withChoicesShuffled(withOpen, "Water cycle");
+
+    for (const question of shuffled.questions.slice(0, 4)) {
+      expect([...(question.choices ?? [])].sort()).toEqual(["A", "B", "C", "D", "E"]);
+      expect(rightOptions(question)?.sort()).toEqual(["A", "C"]);
+      expect(question.correctIndexes).toEqual([...(question.correctIndexes ?? [])].sort());
+    }
+    expect(shuffled.questions[4]).toEqual(openQuestion);
+  });
+
+  it("shuffles the same way every time, but differently per Session, Round and Question", () => {
+    const orders = (shuffled: Round) => shuffled.questions.map(({ choices }) => choices?.join(""));
+    const once = orders(withChoicesShuffled(round, "Water cycle"));
+
+    expect(orders(withChoicesShuffled(round, "Water cycle"))).toEqual(once);
+    expect(new Set(once).size).toBeGreaterThan(1);
+    expect(orders(withChoicesShuffled(round, "Rock cycle"))).not.toEqual(once);
+    const roundThree = {
+      ...round,
+      number: 3,
+      questions: round.questions.map((question) => ({ ...question, id: question.id.replace("r2", "r3") })),
+    };
+    expect(orders(withChoicesShuffled(roundThree, "Water cycle"))).not.toEqual(once);
   });
 });
 
