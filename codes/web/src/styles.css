@@ -881,6 +881,11 @@ button {
   margin: 0;
 }
 
+/* In a Lesson, a Visual's own sources sit right under it. */
+.lesson-visual .visual {
+  margin-bottom: 6px;
+}
+
 @media print {
   .visual {
     break-inside: avoid;

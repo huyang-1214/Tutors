@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { readAsItIs } from "../../shared/fileTypes";
 import { escapeHtml, renderMarkup } from "../../shared/lessonMarkup";
 import { ideaLessonOf, writtenReferenceSheets, type ReferenceSheet } from "../../shared/lessonProgress";
-import type { Language, LearnProgress, Lesson, Session, SourceLocation } from "../../shared/schemas";
+import type { Language, LearnProgress, Lesson, Session, SourceLocation, Visual } from "../../shared/schemas";
 import { languageTags, stringsFor } from "../../shared/strings";
+import { renderVisual } from "../../shared/visualRenderer";
 
 // `learn/`-relative path → file content.
 export type LearnFiles = Map<string, string>;
@@ -39,6 +40,11 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
     locations.length === 0
       ? ""
       : `<p class="sources">${locations.map((location) => citationLink(session, location, language)).join(" ")}</p>`;
+  // A section's or the Example's Visual, after its text and citations, with its own citations under it.
+  const visual = (shown: Visual | undefined) =>
+    shown === undefined
+      ? ""
+      : `${renderVisual(shown, session.glossary, language, { maths: "mathml" })}${sources(shown.sources)}`;
 
   const buildsOn = content.buildsOnIdeaIds.flatMap((ideaId) => {
     const built = ideaLessonOf(learn, ideaId);
@@ -64,9 +70,9 @@ export function renderLessonPage(session: Session, learn: LearnProgress, lesson:
     `<div class="why">${block(content.whyItMatters)}</div>`,
     ...content.sections.map(
       (section) =>
-        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ` <span class="added">${escapeHtml(learnText.lesson.addedPill)}</span>` : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}</section>`,
+        `<section><h2>${inline(section.heading)}${section.addedFromQuestion === true ? ` <span class="added">${escapeHtml(learnText.lesson.addedPill)}</span>` : ""}</h2>${connects(section.ideaIds)}${block(section.text)}${sources(section.sources)}${visual(section.visual)}</section>`,
     ),
-    `<section><h2>${escapeHtml(learnText.lesson.example)}</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}</section>`,
+    `<section><h2>${escapeHtml(learnText.lesson.example)}</h2>${block(content.example.text)}${sources(content.example.source === undefined ? [] : [content.example.source])}${visual(content.example.visual)}</section>`,
     `<section><h2>${escapeHtml(learnText.lesson.recap)}</h2><ul>${content.recap.map((line) => `<li>${inline(line)}</li>`).join("")}</ul></section>`,
     `<section class="quiz"><h2>${escapeHtml(learnText.quiz.heading)}</h2><ol>${lesson.quiz
       .map(

@@ -1,8 +1,9 @@
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import { ideaLessonOf } from "../../../shared/lessonProgress";
-import type { LearnProgress, Lesson, Session } from "../../../shared/schemas";
+import type { LearnProgress, Lesson, Session, Visual } from "../../../shared/schemas";
+import { renderVisual } from "../../../shared/visualRenderer";
 import { learnFilePath } from "../api";
-import { useStrings } from "../language";
+import { useLanguage, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 import { Quiz } from "./Quiz";
@@ -75,6 +76,7 @@ export function LessonView({
               <SourceLink key={sourceIndex} session={session} location={source} />
             ))}
           </div>
+          {section.visual !== undefined && <LessonVisual session={session} visual={section.visual} />}
         </section>
       ))}
       <section className="lesson-section">
@@ -85,6 +87,7 @@ export function LessonView({
             <SourceLink session={session} location={content.example.source} />
           </div>
         )}
+        {content.example.visual !== undefined && <LessonVisual session={session} visual={content.example.visual} />}
       </section>
       <section className="lesson-section">
         <h3>{lessonText.recap}</h3>
@@ -109,6 +112,24 @@ export function LessonView({
         {learn.stage === "active" && <Regenerate lesson={lesson} busy={busy} send={send} />}
       </footer>
     </article>
+  );
+}
+
+// A section's or the Example's Visual, after its text and sources: drawn by the shared renderer, as on the saved pages,
+// in the current Language, with its own sources under it.
+function LessonVisual({ session, visual }: { session: Session; visual: Visual }): ReactElement {
+  const [language] = useLanguage();
+  const { glossary } = session;
+  const html = useMemo(() => renderVisual(visual, glossary, language), [visual, glossary, language]);
+  return (
+    <>
+      <div className="lesson-visual" dangerouslySetInnerHTML={{ __html: html }} />
+      <div className="lesson-sources">
+        {visual.sources.map((source, sourceIndex) => (
+          <SourceLink key={sourceIndex} session={session} location={source} />
+        ))}
+      </div>
+    </>
   );
 }
 
