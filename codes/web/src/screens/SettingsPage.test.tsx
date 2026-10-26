@@ -187,7 +187,7 @@ describe("the Grill question formats row", () => {
   const ticks = () => ["Open answer", "Single choice", "Multiple choice"].map((name) => box(name).checked);
   const help =
     "Choice questions are checked instantly. At Apply and Grill level they're multiple choice or open answer, so guesses rarely count.";
-  const singleOnlyHelp = "With single choice only, a lucky guess can count.";
+  const singleOnlyHelp = "Choice questions are checked instantly. With single choice only, a lucky guess can count.";
 
   it("shows the saved formats ticked under the Quiz length, with its help", async () => {
     grillFormats = ["open", "multiple"];
@@ -236,7 +236,7 @@ describe("the Grill question formats row", () => {
     expect(ticks()).toEqual([true, false, true]);
   });
 
-  it("saves an untick, and warns about guesses once only Single choice is left", async () => {
+  it("saves an untick, and warns about guesses after the first sentence once only Single choice is left", async () => {
     grillFormats = ["open", "single"];
     const { user } = renderPage("en");
     await screen.findByRole("group", { name: "Grill question formats" });
@@ -276,6 +276,6 @@ describe("the Grill question formats row", () => {
     await vi.waitFor(() => expect(box("开放回答").disabled).toBe(false));
     await user.click(box("开放回答"));
 
-    await screen.findByText("只选单选题时，碰巧猜对也会算对。");
+    await screen.findByText("选择题会立即判分。只选单选题时，碰巧猜对也会算对。");
   });
 });

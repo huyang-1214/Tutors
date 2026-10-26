@@ -140,11 +140,7 @@ export function SettingsPage(): ReactElement {
               })}
             </div>
           </div>
-          <p className="muted">
-            {grillFormats.length === 1 && grillFormats[0] === "single"
-              ? strings.grillFormatsSingleOnlyHelp
-              : strings.grillFormatsHelp}
-          </p>
+          <p className="muted">{strings.grillFormatsHelp(grillFormats.length === 1 && grillFormats[0] === "single")}</p>
         </>
       )}
       {shownProblem !== null && <p className="problem">{shownProblem}</p>}

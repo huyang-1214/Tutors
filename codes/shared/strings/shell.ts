@@ -18,10 +18,9 @@ const en = {
   quizLengthHelp:
     "How many questions each new quiz has. Quizzes already written keep theirs until you regenerate the lesson.",
   grillFormatsRow: "Grill question formats",
-  grillFormatsHelp:
-    "Choice questions are checked instantly. At Apply and Grill level they're multiple choice or open answer, so guesses rarely count.",
-  // Shown instead of the help when Single choice is the only format ticked.
-  grillFormatsSingleOnlyHelp: "With single choice only, a lucky guess can count.",
+  // Its second sentence warns about guesses when Single choice is the only format ticked.
+  grillFormatsHelp: (singleOnly: boolean): string =>
+    `Choice questions are checked instantly. ${singleOnly ? "With single choice only, a lucky guess can count." : "At Apply and Grill level they're multiple choice or open answer, so guesses rarely count."}`,
 
   // What a failed request shows when no answer came.
   serverNoAnswer: "The server didn't respond.",
@@ -130,8 +129,8 @@ const zh: ShellStrings = {
   quizLengthRow: "每次测验的题数",
   quizLengthHelp: "每个新测验的题数。已经写好的测验保持原样，直到你重新生成那节课。",
   grillFormatsRow: "考问题型",
-  grillFormatsHelp: "选择题会立即判分。在应用级和考问级，题目是多选题或开放回答，所以靠猜很难算对。",
-  grillFormatsSingleOnlyHelp: "只选单选题时，碰巧猜对也会算对。",
+  grillFormatsHelp: (singleOnly) =>
+    `选择题会立即判分。${singleOnly ? "只选单选题时，碰巧猜对也会算对。" : "在应用级和考问级，题目是多选题或开放回答，所以靠猜很难算对。"}`,
 
   serverNoAnswer: "服务器没有响应。",
   cancel: "取消",
