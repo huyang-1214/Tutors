@@ -87,17 +87,28 @@ describe("a Round built with choice Questions", () => {
         ideaIds: [`i${index + 1}`],
         level: 1,
         format: "single",
-        explanation: "The sun's heat turns sea water into vapour.",
-        quote,
         hints: [],
         gaveUp: false,
       });
       expect([...question.choices].sort()).toEqual(["Sea salt", "The moon", "The sun", "Warm wind"]);
-      expect(question.correctIndexes.map((index: number) => question.choices[index])).toEqual(["The sun"]);
     }
     // Seeded per Question, so the orders differ from Claude's.
     expect(questions.some(({ choices }: { choices: string[] }) => choices[1] !== "The sun")).toBe(true);
-    expect(await readView(harness, id)).toEqual(view);
+
+    // "The sun" is still the right option wherever it moved, with the explanation and quote Claude wrote.
+    for (const question of questions) {
+      const picked = [question.choices.indexOf("The sun")];
+      const answered = await (
+        await sendCommand(harness, id, { type: "answer", questionId: question.id, picked })
+      ).json();
+      expect(answered.grill.rounds[0].questions.find(({ id: q }: { id: string }) => q === question.id)).toMatchObject({
+        picked,
+        correctIndexes: picked,
+        verdicts: [{ ideaId: question.ideaIds[0], verdict: "correct" }],
+        explanation: "The sun's heat turns sea water into vapour.",
+        quote,
+      });
+    }
 
     const requests = harness.runner.requestsFor("buildRound");
     expect(requests).toHaveLength(1);
@@ -114,12 +125,17 @@ describe("a Round built with choice Questions", () => {
 
     expect(view.error).toBeNull();
     for (const question of view.grill.rounds[0].questions) {
-      expect(question).toMatchObject({ format: "multiple", quote });
+      expect(question.format).toBe("multiple");
       expect([...question.choices].sort()).toEqual(["Cold rocks", "Sea salt", "Sun heat", "Warm air"]);
-      expect(question.correctIndexes.map((index: number) => question.choices[index]).sort()).toEqual([
-        "Sun heat",
-        "Warm air",
-      ]);
+      // Both right options picked, wherever they moved, is correct.
+      const picked = ["Sun heat", "Warm air"].map((text) => question.choices.indexOf(text));
+      const answered = await (
+        await sendCommand(harness, id, { type: "answer", questionId: question.id, picked })
+      ).json();
+      const closed = answered.grill.rounds[0].questions.find(({ id: q }: { id: string }) => q === question.id);
+      expect(closed.verdicts).toEqual([{ ideaId: question.ideaIds[0], verdict: "correct" }]);
+      expect(closed.correctIndexes).toEqual([...picked].sort((a, b) => a - b));
+      expect(closed.quote).toEqual(quote);
     }
   });
 
@@ -385,7 +401,9 @@ describe("fake Claude", () => {
       undefined,
       undefined,
     ]);
-    expect(questions[1].quote.location).toEqual({ file: "water.pdf", page: 2 });
+    // Its quote, shown once answered, cites its fake Document.
+    const answered = await (await sendCommand(harness, id, { type: "giveUp", questionId: "r1q2" })).json();
+    expect(answered.grill.rounds[0].questions[1].quote.location).toEqual({ file: "water.pdf", page: 2 });
   });
 });
 

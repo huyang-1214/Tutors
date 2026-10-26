@@ -1,6 +1,6 @@
 // The Grill Tutor: one method per step. It hides the prompts (guide §3.6), the Grill instruction file, the reply
 // schemas and checks, and everything the step caller does.
-import { countedVerdict, ideaStandingOf, isChoiceQuestion, maxHints } from "../../shared/grillLimits";
+import { countedVerdict, ideaStandingOf, isChoiceQuestion, maxHints, optionsAt } from "../../shared/grillLimits";
 import { levelNames } from "../../shared/levels";
 import { allowedFormatsAt } from "../../shared/questionFormats";
 import type {
@@ -389,7 +389,7 @@ function askedBeforeLines(ideaId: string, rounds: readonly Round[]): string[] {
       const asked = `Asked before on ${ideaId}: "${oneLine(question.text)}".`;
       const counted = countedVerdict(verdict, question);
       if (isChoiceQuestion(question) && question.picked !== undefined) {
-        const picked = question.picked.map((index) => `"${oneLine(question.choices[index] ?? "")}"`);
+        const picked = optionsAt(question, question.picked).map((option) => `"${oneLine(option)}"`);
         return [`${asked} Picked: ${picked.join(", ")} (${counted}).`];
       }
       const answer = question.answer === undefined ? "I don't know" : oneLine(question.answer);
