@@ -3,11 +3,9 @@
 import { isChoiceQuestion, isQuestionClosed } from "../../shared/grillLimits";
 import {
   languageSchema,
-  type ChoiceQuestion,
   type GrillCommand,
   type GrillProgress,
   type Language,
-  type Question,
   type Session,
   type SimplifyTarget,
 } from "../../shared/schemas";
@@ -23,6 +21,7 @@ import {
   applyGrillEvent,
   planNextRound,
   questionToAnswer,
+  questionToGrade,
   questionToHint,
   questionToSimplify,
   withChoicesShuffled,
@@ -88,19 +87,18 @@ export function createGrillCommands(
     await store.writeGrill(sessionId, { ...grill, summary: summarized.summary, sdkSessionId: summarized.sdkSessionId });
   }
 
-  type AnswerCommand = Extract<GrillCommand, { type: "answer" }>;
   type Answered = { session: Session; grill: GrillProgress };
 
   // Claude grades the written Answer to an Open answer Question, and the Verdicts are saved.
   async function gradeAnswer(
     sessionId: string,
     grill: GrillProgress,
-    question: Question,
-    command: AnswerCommand,
+    questionId: string,
+    written: string,
     context: CommandContext,
   ): Promise<Answered> {
-    if (command.picked !== undefined) throw new GrillRuleError("That question takes a written answer.");
-    const answer = (command.answer ?? "").trim();
+    const question = questionToGrade(grill, questionId);
+    const answer = written.trim();
     if (answer === "") throw new GrillRuleError("Write an answer first.");
     const session = await store.read(sessionId);
     context.setBusy(busy().grading);
@@ -136,19 +134,14 @@ export function createGrillCommands(
   async function checkPicks(
     sessionId: string,
     grill: GrillProgress,
-    question: ChoiceQuestion,
-    command: AnswerCommand,
+    questionId: string,
+    picked: number[],
   ): Promise<Answered> {
-    if (command.answer !== undefined) throw new GrillRuleError("Pick from that question's options.");
     const session = await store.read(sessionId);
     const answered = withExplanationAsFeedback(
       grill,
-      applyGrillEvent(grill, session.ideas, {
-        type: "choicesPicked",
-        questionId: question.id,
-        picked: command.picked ?? [],
-      }),
-      question.id,
+      applyGrillEvent(grill, session.ideas, { type: "choicesPicked", questionId, picked }),
+      questionId,
     );
     await store.writeGrill(sessionId, answered);
     return { session, grill: answered };
@@ -214,10 +207,12 @@ export function createGrillCommands(
       case "answer": {
         const grill = await store.readGrill(sessionId);
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
-        const question = questionToAnswer(grill, command.questionId);
-        const answered = isChoiceQuestion(question)
-          ? await checkPicks(sessionId, grill, question, command)
-          : await gradeAnswer(sessionId, grill, question, command, context);
+        // A written Answer goes to Claude, picks to the app's check: the rules refuse either on a Question of the
+        // other format, or one already closed.
+        const answered =
+          command.answer === undefined
+            ? await checkPicks(sessionId, grill, command.questionId, command.picked ?? [])
+            : await gradeAnswer(sessionId, grill, command.questionId, command.answer, context);
         // The Verdicts are saved first, so a Summary that fails never loses them, and Retry writes only the Summary.
         if (answered.grill.stage === "finished") {
           try {

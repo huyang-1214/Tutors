@@ -139,8 +139,7 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
     }
 
     case "answerGraded": {
-      const question = questionToAnswer(progress, event.questionId);
-      if (isChoiceQuestion(question)) throw new GrillRuleError("Pick from that question's options.");
+      const question = questionToGrade(progress, event.questionId);
       const judged = event.verdicts.map(({ ideaId }) => ideaId);
       if (judged.length !== question.ideaIds.length || !question.ideaIds.every((id) => judged.includes(id))) {
         throw new GrillRuleError(`The answer needs one verdict for each of ${question.ideaIds.join(", ")}.`);
@@ -158,8 +157,7 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
     // One Verdict for every idea the Question tests, from the scoring rule; the explanation becomes the feedback, and
     // the quote written with the Question stays its quote.
     case "choicesPicked": {
-      const question = questionToAnswer(progress, event.questionId);
-      if (!isChoiceQuestion(question)) throw new GrillRuleError("That question takes a written answer.");
+      const question = questionToPick(progress, event.questionId);
       const picked = [...event.picked].sort((a, b) => a - b);
       if (new Set(picked).size !== picked.length) throw new GrillRuleError("Pick each option only once.");
       if (picked.some((index) => index >= question.choices.length)) {
@@ -260,6 +258,20 @@ function withQuestion(progress: GrillProgress, question: Question): GrillProgres
 export function questionToAnswer(progress: GrillProgress, questionId: string): Question {
   const question = questionOf(progress, questionId);
   if (isQuestionClosed(question)) throw new GrillRuleError("That question is already answered.");
+  return question;
+}
+
+// The open Open answer Question with this id, or a rule error: only it takes a written Answer for Claude to grade.
+export function questionToGrade(progress: GrillProgress, questionId: string): Question {
+  const question = questionToAnswer(progress, questionId);
+  if (isChoiceQuestion(question)) throw new GrillRuleError("Pick from that question's options.");
+  return question;
+}
+
+// The open choice Question with this id, or a rule error: only it takes picked options.
+function questionToPick(progress: GrillProgress, questionId: string): ChoiceQuestion {
+  const question = questionToAnswer(progress, questionId);
+  if (!isChoiceQuestion(question)) throw new GrillRuleError("That question takes a written answer.");
   return question;
 }
 
