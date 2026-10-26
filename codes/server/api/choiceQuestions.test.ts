@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { sessionViewSchema } from "../../shared/schemas";
 import {
   createTestApp,
   makeChoiceQuestion,
@@ -73,6 +74,53 @@ const multiple: ChoiceParts = {
 };
 
 const pick = (questionId: string, picked: number[]) => ({ type: "answer", questionId, picked });
+
+describe("the Session view of a choice Question", () => {
+  it("leaves out the right options, the explanation and the quote until it is answered or given up", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", single);
+    await makeChoiceQuestion(harness, id, "r1q2", multiple);
+    await makeChoiceQuestion(harness, id, "r1q3", single);
+    await sendCommand(harness, id, pick("r1q2", [0]));
+    await sendCommand(harness, id, { type: "giveUp", questionId: "r1q3" });
+
+    const view = await readView(harness, id);
+
+    expect(sessionViewSchema.safeParse(view).success).toBe(true);
+    expect(view.grill.rounds[0].questions[0]).toEqual({
+      id: "r1q1",
+      text: "R1 Q1?",
+      ideaIds: ["i1"],
+      level: 1,
+      hints: [],
+      gaveUp: false,
+      format: "single",
+      choices: ["Wind", "The sun", "The moon", "Salt"],
+    });
+    expect(view.grill.rounds[0].questions[1]).toMatchObject({
+      correctIndexes: [0, 2],
+      explanation: multiple.explanation,
+      quote,
+    });
+    expect(view.grill.rounds[0].questions[2]).toMatchObject({
+      correctIndexes: [1],
+      explanation: single.explanation,
+      quote,
+    });
+  });
+
+  it("still checks the picks against the right options it left out", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", single);
+
+    const view = await (await sendCommand(harness, id, pick("r1q1", [1]))).json();
+
+    expect(sessionViewSchema.safeParse(view).success).toBe(true);
+    expect(view.grill.rounds[0].questions[0].verdicts).toEqual([{ ideaId: "i1", verdict: "correct" }]);
+  });
+});
 
 describe("answering a choice Question", () => {
   it("checks the picks at once with no Claude call, closing it with the explanation as feedback and its quote", async () => {
@@ -307,6 +355,70 @@ describe("a Final round of choice Questions", () => {
     expect(view.grill.stage).toBe("finished");
     expect(view.grill.summary.overview).toBe("Well done.");
     expect(harness.runner.requestsFor("summarize")).toHaveLength(1);
+  });
+});
+
+describe("the Summary of choice Questions", () => {
+  it("shows the options picked as the Answer, and the right options under a mistake", async () => {
+    harness = await createTestApp();
+    const id = await inRoundOne(harness);
+    await makeChoiceQuestion(harness, id, "r1q1", multiple);
+    await makeChoiceQuestion(harness, id, "r1q2", single);
+    await sendCommand(harness, id, pick("r1q1", [0, 1]));
+    await sendCommand(harness, id, pick("r1q2", [1]));
+    await sendCommand(harness, id, { type: "answer", questionId: "r1q3", answer: "Snow." });
+    harness.setReply("summarize", (request) => ({
+      overview: "Revisit evaporation.",
+      takeaways: request.context.ideas.map(({ id: ideaId }) => ({ ideaId, takeaway: "Remember it." })),
+    }));
+
+    await sendCommand(harness, id, { type: "writeSummary" });
+
+    const summaryFile = readFileSync(join(harness.folders.sessionsFolder, id, "grill", "summary.md"), "utf8");
+    expect(summaryFile).toContain(
+      [
+        "## Mistakes and corrections",
+        "",
+        "### Round 1, Q1 · Evaporation",
+        "",
+        "**Question:** R1 Q1?",
+        "",
+        "**Your answer:** Heat from the sun; Salt in the sea",
+        "",
+        "**Right answer:** Heat from the sun; Warm air",
+        "",
+        "**Correction:** Heat from the sun and warm air both speed up evaporation.",
+        "",
+        "> The sun heats the sea and water rises as vapour.",
+        "",
+        "_Source_: water.pdf, page 1",
+        "",
+        "### Round 1, Q3 · Rain",
+        "",
+        "**Question:** R1 Q3?",
+        "",
+        "**Your answer:** Snow.",
+        "",
+        "**Correction:** Graded wrong.",
+      ].join("\n"),
+    );
+    expect(summaryFile).toContain(
+      [
+        "### Round 1 · 5 questions",
+        "",
+        "**Q1** (Warm-up · Evaporation): R1 Q1?",
+        "",
+        "Answer: Heat from the sun; Salt in the sea",
+        "",
+        "Not quite",
+        "",
+        "**Q2** (Warm-up · Condensation): R1 Q2?",
+        "",
+        "Answer: The sun",
+        "",
+        "Correct",
+      ].join("\n"),
+    );
   });
 });
 

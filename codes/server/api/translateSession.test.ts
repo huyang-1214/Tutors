@@ -3,8 +3,17 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { StepRequest } from "../claude/runner";
-import { createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
-import { folderFile, id, lessonReply, quote, send, studiedInEnglish } from "./translationTestSupport";
+import {
+  createTestApp,
+  makeChoiceQuestion,
+  postSession,
+  readView,
+  sendCommand,
+  setLanguage,
+  type ChoiceParts,
+  type TestApp,
+} from "./testApp";
+import { folderFile, id, lessonReply, quote, savedRecord, send, studiedInEnglish } from "./translationTestSupport";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -465,6 +474,169 @@ describe("a Lesson's Visuals", () => {
     );
     const [lesson] = (await readView(harness, id)).learn.lessons;
     expect(lesson.content.sections[0].visual.rows[1]).toEqual(["[中文] Compound", "£1,628.89"]);
+  });
+});
+
+// Round 1 of a Session studied in English, r1q1 made Multiple choice (A and C right) and answered with A and B, r1q2
+// made Single choice and left open, and the Summary so far written.
+const multiple: ChoiceParts = {
+  format: "multiple",
+  choices: ["Heat from the sun", "Salt in the sea", "Warm air", "Cold rocks"],
+  correctIndexes: [0, 2],
+  explanation: "Heat and warm air both speed it up.",
+  quote,
+};
+const single: ChoiceParts = {
+  format: "single",
+  choices: ["Wind", "The sun", "The moon"],
+  correctIndexes: [1],
+  explanation: "The sun's heat lifts the water.",
+  quote,
+};
+
+async function studiedWithChoices(app: TestApp): Promise<void> {
+  await studiedInEnglish(app);
+  await makeChoiceQuestion(app, id, "r1q1", multiple);
+  await makeChoiceQuestion(app, id, "r1q2", single);
+  await send(app, { type: "answer", questionId: "r1q1", picked: [0, 1] });
+  await send(app, { type: "writeSummary" });
+}
+
+const roundRequest = (app: TestApp) =>
+  app.runner.requestsFor("translate").filter(({ context }) => context.piece.kind === "round");
+
+describe("a Round of choice Questions", () => {
+  it("is translated with its options and explanations, the picks marking the same options in either Language", async () => {
+    harness = await createTestApp();
+    await studiedWithChoices(harness);
+    await setLanguage(harness, "zh");
+
+    await send(harness, { type: "translateSession" });
+
+    const [request] = roundRequest(harness);
+    expect(request?.prompt).toContain(
+      "Each question's correctIndexes say which of its choices are right: keep every choice in its place.",
+    );
+    // The right options are sent beside the options; the picks and the quote are not.
+    expect(request?.context.text).toEqual({
+      questions: [
+        {
+          id: "r1q1",
+          text: "Question 1 of round 1?",
+          hints: [],
+          choices: multiple.choices,
+          correctIndexes: [0, 2],
+          explanation: "Heat and warm air both speed it up.",
+          feedback: "Heat and warm air both speed it up.",
+        },
+        {
+          id: "r1q2",
+          text: "Question 2 of round 1?",
+          hints: [],
+          choices: single.choices,
+          correctIndexes: [1],
+          explanation: "The sun's heat lifts the water.",
+        },
+        ...[3, 4, 5].map((n) => ({ id: `r1q${n}`, text: `Question ${n} of round 1?`, hints: [] })),
+      ],
+    });
+    const chinese = await readView(harness, id);
+    expect(chinese.translation).toBeNull();
+    expect(chinese.grill.rounds[0].questions[0]).toMatchObject({
+      choices: multiple.choices.map((choice) => `[中文] ${choice}`),
+      correctIndexes: [0, 2],
+      picked: [0, 1],
+      explanation: "[中文] Heat and warm air both speed it up.",
+      feedback: "[中文] Heat and warm air both speed it up.",
+      quote,
+    });
+    // Saved as the Translation, with no indexes of its own.
+    const saved = savedRecord(harness, "grill/grill.json").rounds[0];
+    expect(saved.questions[0].choices).toEqual(multiple.choices);
+    expect(saved.translations.zh.questions[0]).toEqual({
+      id: "r1q1",
+      text: "[中文] Question 1 of round 1?",
+      hints: [],
+      choices: multiple.choices.map((choice) => `[中文] ${choice}`),
+      explanation: "[中文] Heat and warm air both speed it up.",
+      feedback: "[中文] Heat and warm air both speed it up.",
+    });
+    const summaryFile = folderFile(harness, "grill/summary.md");
+    expect(summaryFile).toContain("**你的回答：** [中文] Heat from the sun；[中文] Salt in the sea");
+    expect(summaryFile).toContain("**正确答案：** [中文] Heat from the sun；[中文] Warm air");
+
+    await setLanguage(harness, "en");
+    const english = await readView(harness, id);
+    expect(english.grill.rounds[0].questions[0]).toMatchObject({
+      choices: multiple.choices,
+      picked: [0, 1],
+      feedback: "Heat and warm air both speed it up.",
+    });
+  });
+
+  it("stays translated when a choice Question is answered in the Translation's Language", async () => {
+    harness = await createTestApp();
+    await studiedWithChoices(harness);
+    await setLanguage(harness, "zh");
+    await send(harness, { type: "translateSession" });
+    // While it is open, the view hides its right options, explanation and quote in the Translation too.
+    const open = (await readView(harness, id)).grill.rounds[0].questions[1];
+    expect(open.choices).toEqual(single.choices.map((choice) => `[中文] ${choice}`));
+    expect(open).not.toHaveProperty("correctIndexes");
+    expect(open).not.toHaveProperty("explanation");
+    expect(open).not.toHaveProperty("quote");
+
+    await send(harness, { type: "answer", questionId: "r1q2", picked: [1] });
+
+    const view = await readView(harness, id);
+    expect(view.grill.rounds[0].questions[1]).toMatchObject({
+      choices: single.choices.map((choice) => `[中文] ${choice}`),
+      picked: [1],
+      feedback: "[中文] The sun's heat lifts the water.",
+    });
+    expect(view.translation).toBeNull();
+    await setLanguage(harness, "en");
+    expect((await readView(harness, id)).grill.rounds[0].questions[1].feedback).toBe("The sun's heat lifts the water.");
+  });
+
+  type TranslatedQuestion = { choices: string[]; correctIndexes: number[] };
+  it.each<[string, (question: TranslatedQuestion) => TranslatedQuestion, string]>([
+    [
+      "moves the options, its right options following them",
+      ({ choices: [a, b, ...others], ...question }) => ({
+        ...question,
+        choices: [b!, a!, ...others],
+        correctIndexes: [1, 2],
+      }),
+      "questions[0].correctIndexes[0] must stay 0 (got 1).",
+    ],
+    [
+      "drops an option",
+      (question) => ({ ...question, choices: question.choices.slice(0, 3) }),
+      "questions[0].choices has 3 items; the original has 4.",
+    ],
+  ])("is sent back once when the reply %s", async (_case, changed, reason) => {
+    harness = await createTestApp();
+    await studiedWithChoices(harness);
+    await setLanguage(harness, "zh");
+    let roundCalls = 0;
+    // The first reply changes r1q1.
+    harness.setReply("translate", (request) => {
+      const reply = fakeClaudeScript(request) as { questions: TranslatedQuestion[] };
+      if (request.context.piece.kind !== "round" || ++roundCalls > 1) return reply;
+      const [first, ...rest] = reply.questions;
+      return { questions: [changed(first!), ...rest] };
+    });
+
+    await send(harness, { type: "translateSession" });
+
+    const [first, retry] = roundRequest(harness);
+    expect(retry?.prompt).toBe(
+      `${first?.prompt}\n\nYour previous reply was rejected: ${reason}\nReply again with valid JSON for this step.`,
+    );
+    const view = await readView(harness, id);
+    expect(view.grill.rounds[0].questions[0].choices[0]).toBe("[中文] Heat from the sun");
+    expect(view.translation).toBeNull();
   });
 });
 

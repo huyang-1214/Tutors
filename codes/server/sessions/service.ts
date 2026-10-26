@@ -1,6 +1,7 @@
 // SessionService: one ordered command queue per Session, so two quick clicks never race. It keeps each Session's
 // busy state and its Mode's last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
+import { grillAsShown } from "../../shared/grillLimits";
 import { modeOfCommand, modesWorkedFor, modeStartedOverBy } from "../../shared/modes";
 import type { Language, Mode, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
 import { translationOffer } from "../../shared/translationPieces";
@@ -93,7 +94,8 @@ export function createSessionService(
     return state;
   };
 
-  // The records as shown in the current Language, with the offer to translate what has no version in it.
+  // The records as shown in the current Language, with the offer to translate what has no version in it. An open
+  // choice Question goes without its answer.
   const view = async (sessionId: string): Promise<SessionView> => {
     const [session, grill, learn] = await Promise.all([
       store.readLive(sessionId),
@@ -103,7 +105,14 @@ export function createSessionService(
     const records = { session, grill, learn };
     const shownIn = language();
     const { busy, error } = stateOf(sessionId);
-    return { ...overlayRecords(records, shownIn), translation: translationOffer(records, shownIn), busy, error };
+    const shown = overlayRecords(records, shownIn);
+    return {
+      ...shown,
+      grill: shown.grill === null ? null : grillAsShown(shown.grill),
+      translation: translationOffer(records, shownIn),
+      busy,
+      error,
+    };
   };
 
   const sendView = (sessionId: string, listeners: Iterable<SessionListener>): void => {

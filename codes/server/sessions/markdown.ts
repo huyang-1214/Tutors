@@ -1,5 +1,11 @@
 // The Markdown files the store renders into a Session folder from its records.
-import { ideaStandingOf, wasQuestionMissed } from "../../shared/grillLimits";
+import {
+  ideaStandingOf,
+  isChoiceQuestion,
+  optionsAt,
+  wasQuestionMissed,
+  type ChoiceQuestion,
+} from "../../shared/grillLimits";
 import { statusIcons } from "../../shared/levels";
 import type { GlossaryTerm, GrillProgress, GrillSummary, Language, Question, Session } from "../../shared/schemas";
 import { stringsFor, type Strings } from "../../shared/strings";
@@ -25,9 +31,14 @@ export function renderSummaryFile(
   const summaryText = server.summary;
   const titleOf = (ideaId: string) => session.ideas.find(({ id }) => id === ideaId)?.title ?? ideaId;
   const titlesOf = (question: Question) => question.ideaIds.map(titleOf).join(labels.ideaSeparator);
-  // A Give up has no Answer; an open Question none yet.
-  const answerText = (question: Question) =>
-    question.answer ?? (question.gaveUp ? grillText.gaveUpAnswer : grillText.notAnsweredYet);
+  const optionsText = (question: ChoiceQuestion, indexes: readonly number[]) =>
+    optionsAt(question, indexes).join(grillText.optionSeparator);
+  // A choice Answer is the options picked. A Give up has no Answer; an open Question none yet.
+  const answerText = (question: Question) => {
+    if (question.answer !== undefined) return question.answer;
+    if (isChoiceQuestion(question) && question.picked !== undefined) return optionsText(question, question.picked);
+    return question.gaveUp ? grillText.gaveUpAnswer : grillText.notAnsweredYet;
+  };
   const questions = grill.rounds.flatMap((round) =>
     round.questions.map((question, index) => ({ round, question, number: index + 1 })),
   );
@@ -45,6 +56,7 @@ export function renderSummaryFile(
       `### ${grillText.roundAndQuestion(round.number, number)} · ${titlesOf(question)}`,
       summaryText.question(question.text),
       summaryText.yourAnswer(answerText(question)),
+      ...(isChoiceQuestion(question) ? [summaryText.rightAnswer(optionsText(question, question.correctIndexes))] : []),
       ...(question.feedback === undefined ? [] : [summaryText.correction(question.feedback)]),
       ...(question.quote === undefined
         ? []

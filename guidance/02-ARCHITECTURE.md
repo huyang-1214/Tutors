@@ -179,9 +179,13 @@ Session {
 }
 // ⟨T⟩ = writtenIn?: Language, translations?: { [other Language]?: <the record's text> } (ADR 0005). The text
 // shapes are the `…TextSchema`s: BriefingText { summary, simplerSummary? }, KeyIdeaText { title, description },
-// GlossaryTermText { term, definition }, RoundText { questions: { id, text, hints, feedback?, simplerFeedback? }[] },
-// SideQuestionText { answer, simpler? }, GrillSummaryText { overview, takeaways }, LessonText { content's texts,
-// quiz: { question, choices, explanation }[] }. rewordedByYou / editedByYou: the learner's words, never translated.
+// GlossaryTermText { term, definition }, RoundText { questions: { id, text, hints, choices?, explanation?, feedback?,
+// simplerFeedback? }[] }, SideQuestionText { answer, simpler? }, GrillSummaryText { overview, takeaways }, LessonText
+// { content's texts, quiz: { question, choices, explanation }[] }. rewordedByYou / editedByYou: the learner's words,
+// never translated. A Lesson's Quiz question and a Round's choice Question are sent to the translator with their
+// correctIndexes beside the choices, which must come back unchanged, so every choice keeps its place; correctIndexes,
+// picked / chosenIndexes and the quote stay on the original. A choice Question closing takes each Translation's own
+// explanation as that Translation's feedback, so the Round stays translated.
 GrillProgress {
   status: "briefing"|"active"|"final"|"finished", sdkSessionId?,
   ideaProgress: { ideaId, status: "unseen"|"missed"|"partial"|"understood", level: 1|2|3|4 }[]
@@ -224,7 +228,7 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 **Legacy data:** old files may carry status `"ended"` (End session was removed). Parse it with a zod transform: an ended Grill becomes `final` if its last round is final, `active` if it has rounds, else `briefing`; an ended Learn becomes `active` if it has lessons, else `briefing`. Old Questions with `unanswered: true` are just stripped (they reopen). You only need this if you import old data.
 
 ### Session view (what the page renders)
-`SessionView = { session, grill | null, learn | null, translation: { missingPieces, minutes } | null, busy: {command, message, questionId?} | null, error: {command, message} | null }`. `session`, `grill` and `learn` are the records overlaid in the current Language (each piece's version in it, else its original; no `writtenIn` or `translations`); `translation` is the offer to translate the pieces with no version in it (null when none).
+`SessionView = { session, grill | null, learn | null, translation: { missingPieces, minutes } | null, busy: {command, message, questionId?} | null, error: {command, message} | null }`. `session`, `grill` and `learn` are the records overlaid in the current Language (each piece's version in it, else its original; no `writtenIn` or `translations`). An open choice Question comes without `correctIndexes`, `explanation` and `quote`, so its answer can't be read in the browser; they come once it is closed (`grillAsShown` in `shared/grillLimits.ts`; the view's schema takes them as missing only then). `translation` is the offer to translate the pieces with no version in it (null when none).
 
 ### Home list item
 `{ id, title, createdAt, updatedAt, stage: "reading"|GrillStatus, roundCount, understoodCount, ideaCount, learnStatus?, lessonsDoneCount, modes: Mode[], removedAt? }`. `stage` = Grill status, else `briefing` if a Briefing exists, else `reading`. `modes` = Modes started; before any, `[startedWith]` (both if unknown).

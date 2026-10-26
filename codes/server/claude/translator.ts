@@ -3,7 +3,13 @@
 // for the Language. The reply is checked (structure, quotes, maths, a Visual's numbers) and retried once with the
 // reason before the step fails. Nothing is saved here: the command saves what comes back.
 import type { z } from "zod";
-import { lessonTextSchema, type GlossaryTerm, type Language, type TranslationPiece } from "../../shared/schemas";
+import {
+  lessonTextSchema,
+  roundTextSchema,
+  type GlossaryTerm,
+  type Language,
+  type TranslationPiece,
+} from "../../shared/schemas";
 import { languageNames } from "../../shared/strings";
 import { unitsOf, type PieceKind, type PieceOf } from "../../shared/translationPieces";
 import {
@@ -121,15 +127,27 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
     return [[lesson.unit, lessonTextSchema.parse(reply)]];
   },
 
+  // A choice Question's correct indexes are sent with its options, as a Lesson's Quiz's are.
   async round(units, { roundNumber }, ask) {
     const [round] = ofKind(units, "round");
     if (round === undefined) return [];
+    const { questions } = textOf("round", round.unit);
+    const correctIndexesOf = (questionId: string): number[] =>
+      round.unit.questions.find(({ id }) => id === questionId)?.correctIndexes ?? [];
+    const hasChoices = questions.some(({ choices }) => choices !== undefined);
     const reply = await ask(
       `round ${roundNumber}'s questions, hints and feedback`,
-      textOf("round", round.unit),
+      {
+        questions: questions.map(({ choices, ...question }) =>
+          choices === undefined ? question : { ...question, choices, correctIndexes: correctIndexesOf(question.id) },
+        ),
+      },
       translateRoundReplySchema,
+      hasChoices
+        ? ["Each question's correctIndexes say which of its choices are right: keep every choice in its place."]
+        : [],
     );
-    return [[round.unit, reply]];
+    return [[round.unit, roundTextSchema.parse(reply)]];
   },
 
   // The answers, in their order; the learner's questions are not sent.

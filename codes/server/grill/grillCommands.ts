@@ -1,10 +1,18 @@
 // Grill's command handlers. Each reads the records, dry-runs the Grill rules, says what Claude is doing, calls the
 // Tutor, applies the event and saves the result.
 import { isChoiceQuestion, isQuestionClosed, type ChoiceQuestion } from "../../shared/grillLimits";
-import type { GrillCommand, GrillProgress, Language, Question, Session, SimplifyTarget } from "../../shared/schemas";
+import {
+  languageSchema,
+  type GrillCommand,
+  type GrillProgress,
+  type Language,
+  type Question,
+  type Session,
+  type SimplifyTarget,
+} from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
 import { grillWithAdditionsIn } from "../../shared/translationAdditions";
-import { languageOf, overlayGrill, overlaySession } from "../../shared/translations";
+import { languageOf, overlayGrill, overlaySession, withTranslation } from "../../shared/translations";
 import type { GrillTutor } from "../claude/tutor";
 import { GrillRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
@@ -398,11 +406,30 @@ export function createGrillCommands(
 }
 
 // Grill once a choice Question has closed with its explanation as feedback. The explanation is the Round's own text,
-// so the feedback is kept on the Round's original, in its Language; a Translation made before counts as missing until
-// translated again, as after feedback Claude writes.
+// so the feedback is kept on the Round's original, in its Language, and each Translation of the Round takes its own
+// version of the explanation as its feedback: the Round stays shown in either Language with no new Translation.
 function withExplanationAsFeedback(before: GrillProgress, after: GrillProgress, questionId: string): GrillProgress {
   const round = before.rounds.find(({ questions }) => questions.some(({ id }) => id === questionId));
-  return round === undefined ? after : grillWithAdditionsIn(before, after, languageOf("round", round));
+  if (round === undefined) return after;
+  const kept = grillWithAdditionsIn(before, after, languageOf("round", round));
+  return {
+    ...kept,
+    rounds: kept.rounds.map((saved) =>
+      saved.number !== round.number
+        ? saved
+        : languageSchema.options.reduce((unit, language) => {
+            const text = unit.translations?.[language];
+            if (text === undefined) return unit;
+            return withTranslation(unit, language, {
+              questions: text.questions.map((question) =>
+                question.id === questionId && question.explanation !== undefined
+                  ? { ...question, feedback: question.explanation }
+                  : question,
+              ),
+            });
+          }, saved),
+    ),
+  };
 }
 
 // The text "Say that again, simpler" restates, or a rule error before any Claude call.

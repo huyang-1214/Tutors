@@ -179,7 +179,14 @@ export const translateLessonReplySchema = lessonTextSchema.extend({
     lessonTextSchema.shape.quiz.element.extend({ correctIndexes: z.array(z.number().int().nonnegative()) }),
   ),
 });
-export const translateRoundReplySchema = roundTextSchema;
+// So does each choice Question's.
+export const translateRoundReplySchema = roundTextSchema.extend({
+  questions: z.array(
+    roundTextSchema.shape.questions.element.extend({
+      correctIndexes: z.array(z.number().int().nonnegative()).optional(),
+    }),
+  ),
+});
 // Claude's answers to a Mode's Side questions, in their order.
 export const translateSideQuestionsReplySchema = z.object({ answers: z.array(sideQuestionTextSchema) });
 export const translateSummaryReplySchema = grillSummaryTextSchema;

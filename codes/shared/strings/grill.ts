@@ -28,6 +28,12 @@ const en = {
   noHintsTitle: "No hints left: answer, or say you don't know",
   giveUpButton: "I don't know",
   submitButton: "Submit",
+  // A Multiple choice Question's note after its format's name, which names its options' group.
+  pickAllThatApply: " · Pick all that apply",
+  // A choice Question once closed: each pick marked ✓ or ✗ (these name the marks), and the right options tagged.
+  rightPick: "Right pick",
+  wrongPick: "Wrong pick",
+  rightOption: "Right answer",
   // A Give up, where the Answer would be.
   gaveUpAnswer: "— I don't know —",
   // Under a missed Question; named after the idea when the Question tests several.
@@ -57,6 +63,9 @@ const en = {
     `Round ${round}${final ? " · Final round" : ""} · ${questions} question${questions === 1 ? "" : "s"}`,
   hintsUsed: (count: number): string => ` · ${count} hint${count === 1 ? "" : "s"}`,
   notAnsweredYet: "— not answered yet —",
+  // A choice Question's Answer: the options picked, and under a mistake the right ones.
+  optionSeparator: "; ",
+  rightAnswerLabel: "Right answer: ",
 };
 
 const zh: GrillStrings = {
@@ -81,6 +90,10 @@ const zh: GrillStrings = {
   noHintsTitle: "提示已用完：请作答，或者说你不知道",
   giveUpButton: "我不知道",
   submitButton: "提交",
+  pickAllThatApply: " · 选出所有正确项",
+  rightPick: "选对了",
+  wrongPick: "选错了",
+  rightOption: "正确答案",
   gaveUpAnswer: "—— 我不知道 ——",
   learnThis: "📘 学习这个概念",
   learnThisIdea: "📘 学习这个概念：",
@@ -104,6 +117,8 @@ const zh: GrillStrings = {
   roundLine: (round, final, questions) => `第 ${round} 轮${final ? " · 最终轮" : ""} · ${questions} 道题`,
   hintsUsed: (count) => ` · ${count} 条提示`,
   notAnsweredYet: "—— 尚未作答 ——",
+  optionSeparator: "；",
+  rightAnswerLabel: "正确答案：",
 };
 
 export type GrillStrings = typeof en;

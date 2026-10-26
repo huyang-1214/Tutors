@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Question, Session, SessionCommand, SessionView } from "../../../shared/schemas";
+import type { Question, Session, SessionCommand, SessionView, Verdict } from "../../../shared/schemas";
+import { renderInChinese } from "../renderInChinese";
 import { QuestionCard } from "./QuestionCard";
 
 afterEach(cleanup);
@@ -89,6 +90,162 @@ describe("Say that again, simpler, on feedback", () => {
 
     expect(screen.getByText(wholeText("💬 The sun warms water until it floats up."))).toBeTruthy();
     expect(simplerButton()).toBeNull();
+  });
+});
+
+describe("a choice Question", () => {
+  const quote = { text: "The sun heats the sea and water rises as vapour.", location: { file: "water.pdf", page: 1 } };
+  // As a Session view sends an open choice Question: without its right options, explanation and quote.
+  const openSingle: Question = { ...open, format: "single", choices: ["Wind", "The sun", "The moon", "Salt"] };
+  const openMultiple: Question = {
+    ...open,
+    format: "multiple",
+    choices: ["Heat from the sun", "Salt in the sea", "Warm air", "$T_0$ below zero"],
+  };
+  const explanation = "The sun's heat turns sea water into vapour.";
+  const answered = (question: Question, picked: number[], correctIndexes: number[], verdict: Verdict): Question => ({
+    ...question,
+    correctIndexes,
+    explanation,
+    quote,
+    picked,
+    verdicts: [{ ideaId: "i1", verdict }],
+    feedback: explanation,
+  });
+
+  const options = () => screen.getByRole("group");
+  const marksOf = () =>
+    within(options())
+      .getAllByRole("listitem")
+      .map((item) => [item.className, item.textContent]);
+  const submit = () => screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement;
+
+  it("asks a Single choice with a radio per option, sending the one picked", async () => {
+    const { user, sent } = renderCard(openSingle);
+
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("group", { name: "Single choice" })).toBeTruthy();
+    expect(within(options()).getAllByRole("radio")).toHaveLength(4);
+    expect(submit().disabled).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "Wind" }));
+    await user.click(screen.getByRole("radio", { name: "The sun" }));
+    await user.click(submit());
+
+    expect(sent).toEqual([{ type: "answer", questionId: "r1q1", picked: [1] }]);
+  });
+
+  it("asks a Multiple choice with a checkbox per option, saying to pick all that apply, maths shown", async () => {
+    const { user, sent } = renderCard(openMultiple);
+
+    expect(screen.getByRole("group", { name: "Multiple choice · Pick all that apply" })).toBeTruthy();
+    expect(within(options()).getAllByRole("checkbox")).toHaveLength(4);
+    expect(options().querySelector(".katex")).not.toBeNull();
+    // By label text: jsdom can't work out the accessible name of the option with maths.
+    await user.click(screen.getByLabelText("Warm air"));
+    await user.click(screen.getByLabelText("Salt in the sea"));
+    await user.click(screen.getByLabelText("Salt in the sea"));
+    await user.click(screen.getByLabelText("Heat from the sun"));
+    expect(submit().disabled).toBe(false);
+    await user.click(submit());
+
+    expect(sent).toEqual([{ type: "answer", questionId: "r1q1", picked: [0, 2] }]);
+  });
+
+  it("offers a Hint and I don't know, showing the Hint being written", async () => {
+    const { user, sent } = renderCard(openSingle);
+
+    await user.click(screen.getByRole("button", { name: "Hint (3 left)" }));
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+    expect(sent).toEqual([
+      { type: "hint", questionId: "r1q1" },
+      { type: "giveUp", questionId: "r1q1" },
+    ]);
+    cleanup();
+
+    renderCard(openSingle, { command: { type: "hint", questionId: "r1q1" }, message: "Writing a hint…" });
+    expect(screen.getByText("⏳ Writing a hint…")).toBeTruthy();
+    expect(within(options()).getAllByRole("radio")).toHaveLength(4);
+  });
+
+  it("once answered, marks the pick wrong and the right option, then the Verdict, explanation and quote", async () => {
+    const { user, sent } = renderCard(answered(openSingle, [3], [1], "wrong"));
+
+    expect(marksOf()).toEqual([
+      ["quiz-choice", " Wind"],
+      ["quiz-choice correct", " The sun Right answer"],
+      ["quiz-choice", " The moon"],
+      ["quiz-choice wrong", " Salt ✗"],
+    ]);
+    expect(screen.getByRole("img", { name: "Wrong pick" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: /Salt/ }) as HTMLInputElement).checked).toBe(true);
+    expect(
+      within(options())
+        .getAllByRole("radio")
+        .every((radio) => (radio as HTMLInputElement).disabled),
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+    expect(screen.getByText("Not quite")).toBeTruthy();
+    expect(screen.getByText(explanation)).toBeTruthy();
+    expect(screen.getByText("The sun heats the sea and water rises as vapour.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /water.*1/ })).toBeTruthy();
+    await user.click(simplerButton()!);
+    expect(sent).toEqual([simplifyFeedback]);
+  });
+
+  it("once answered, marks each right pick and a right option missed", () => {
+    renderCard(answered(openMultiple, [0], [0, 2], "partial"));
+
+    expect(marksOf()).toEqual([
+      ["quiz-choice correct", " Heat from the sun ✓ Right answer"],
+      ["quiz-choice", " Salt in the sea"],
+      ["quiz-choice correct", " Warm air Right answer"],
+      ["quiz-choice", expect.stringContaining("below zero") as string],
+    ]);
+    expect(screen.getByRole("img", { name: "Right pick" })).toBeTruthy();
+    expect(screen.getByText("Partly right")).toBeTruthy();
+  });
+
+  it("after I don't know, shows the right options with no picks marked", () => {
+    renderCard({
+      ...openSingle,
+      correctIndexes: [1],
+      explanation,
+      quote,
+      gaveUp: true,
+      verdicts: [{ ideaId: "i1", verdict: "gave-up" }],
+      feedback: explanation,
+    });
+
+    expect(screen.getByText("— I don't know —")).toBeTruthy();
+    expect(marksOf()).toEqual([
+      ["quiz-choice", " Wind"],
+      ["quiz-choice correct", " The sun Right answer"],
+      ["quiz-choice", " The moon"],
+      ["quiz-choice", " Salt"],
+    ]);
+    expect(screen.getByText("Gave up")).toBeTruthy();
+    expect(screen.getByText(explanation)).toBeTruthy();
+  });
+
+  it("is in Chinese with 中文 selected, before and after answering", () => {
+    const shown = (question: Question) =>
+      renderInChinese(
+        <QuestionCard question={question} number={1} session={session} busy={null} send={async () => null} />,
+      );
+
+    shown(openMultiple);
+    expect(screen.getByRole("group", { name: "多选 · 选出所有正确项" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "提交" })).toBeTruthy();
+    cleanup();
+    shown(openSingle);
+    expect(screen.getByRole("group", { name: "单选" })).toBeTruthy();
+    cleanup();
+
+    shown(answered(openMultiple, [0, 1], [0, 2], "wrong"));
+    expect(screen.getByRole("img", { name: "选对了" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "选错了" })).toBeTruthy();
+    expect(screen.getAllByText("正确答案")).toHaveLength(2);
+    expect(screen.getByText("不太对")).toBeTruthy();
   });
 });
 
