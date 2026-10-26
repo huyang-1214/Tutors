@@ -4,12 +4,11 @@ import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { posix } from "node:path";
-import { defaultTreeAdapter, html as parse5Html, parse, serialize, serializeOuter } from "parse5";
-import type { DefaultTreeAdapterTypes } from "parse5";
+import { defaultTreeAdapter, parse, serialize, serializeOuter } from "parse5";
 import TurndownService from "turndown";
 import type { DocumentType } from "../../shared/schemas";
 import { countWords } from "../../shared/words";
-import { decodedHtml } from "./html";
+import { attributeOf, decodedHtml, elementsWhere, isElement, type HtmlElement, type HtmlNode } from "./html";
 
 // The Markdown text of a Document that needs converting. `name` is the Document's name, which titles a CSV's table;
 // `charset` is an HTML page's encoding as its web server declared it.
@@ -250,9 +249,6 @@ export type HtmlPage = {
   words: number;
 };
 
-type HtmlNode = DefaultTreeAdapterTypes.Node;
-type HtmlElement = DefaultTreeAdapterTypes.Element;
-
 // Never part of the main text: the site's menus and sidebars, forms, and what isn't text at all.
 const droppedElements = new Set([
   "nav",
@@ -326,24 +322,6 @@ function isDropped(element: HtmlElement): boolean {
 
 function isMain(element: HtmlElement): boolean {
   return element.tagName === "main" || attributeOf(element, "role") === "main";
-}
-
-// Every HTML element passing the test, in document order, not looking inside the ones found. An SVG's `<title>` and
-// a template's content aren't the page's.
-function elementsWhere(node: HtmlNode, test: (element: HtmlElement) => boolean): HtmlElement[] {
-  if (!("childNodes" in node)) return [];
-  return node.childNodes.flatMap((child) => {
-    if (!isElement(child) || child.namespaceURI !== parse5Html.NS.HTML) return [];
-    return test(child) ? [child] : elementsWhere(child, test);
-  });
-}
-
-function isElement(node: HtmlNode): node is HtmlElement {
-  return "tagName" in node;
-}
-
-function attributeOf(element: HtmlElement, name: string): string | undefined {
-  return element.attrs.find((attribute) => attribute.name === name)?.value;
 }
 
 // The text inside the node, scripts and styles left out.

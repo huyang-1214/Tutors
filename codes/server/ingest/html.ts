@@ -1,4 +1,34 @@
-// Reading HTML as a browser would, shared by the HTML converter (a page's main text) and the Crawler (a page's links).
+// Reading HTML as a browser would, shared by the HTML converter (a page's main text) and the Crawler (a page's links):
+// decoding it in its declared charset, and walking the tree parse5 builds of it.
+import { html as parse5Html, type DefaultTreeAdapterTypes } from "parse5";
+
+export type HtmlNode = DefaultTreeAdapterTypes.Node;
+export type HtmlElement = DefaultTreeAdapterTypes.Element;
+
+export function isElement(node: HtmlNode): node is HtmlElement {
+  return "tagName" in node;
+}
+
+export function attributeOf(element: HtmlElement, name: string): string | undefined {
+  return element.attrs.find((attribute) => attribute.name === name)?.value;
+}
+
+// Every HTML element passing the test, in document order, not looking inside the ones found. An SVG's `<title>` and
+// a template's content aren't the page's.
+export function elementsWhere(node: HtmlNode, test: (element: HtmlElement) => boolean): HtmlElement[] {
+  if (!("childNodes" in node)) return [];
+  return node.childNodes.flatMap((child) => {
+    if (!isElement(child) || child.namespaceURI !== parse5Html.NS.HTML) return [];
+    return test(child) ? [child] : elementsWhere(child, test);
+  });
+}
+
+// Every element in document order, inside one another too. A template's content isn't part of the page, so it isn't
+// looked into.
+export function elementsIn(node: HtmlNode): HtmlElement[] {
+  if (!("childNodes" in node)) return [];
+  return node.childNodes.flatMap((child) => (isElement(child) ? [child, ...elementsIn(child)] : elementsIn(child)));
+}
 
 // The page's text in its declared encoding: a byte-order mark's, else the caller's (from the web server), else a
 // `<meta>` one's in the head, else UTF-8. An encoding the platform doesn't know is passed over.
