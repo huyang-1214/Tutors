@@ -64,6 +64,41 @@ const en = {
     },
   },
 
+  // The Web link row under the drop box, and the found pages in the Documents list.
+  webLink: {
+    heading: "🌐 Add pages from a link:",
+    addressLabel: "Web link",
+    addressPlaceholder: "https://example.com/guide/",
+    // Around the page limit's field: "up to [50] pages".
+    upTo: "up to",
+    pages: "pages",
+    maxPagesLabel: "Most pages to find",
+    maxPagesProblem: (max: number): string => `The page limit is a whole number from 1 to ${max}.`,
+    find: "Find pages",
+    findAgain: "Find pages again",
+    // A Copy's link, not found again yet.
+    copiedLink: "from the copied session; find its pages again for the site's latest content",
+    found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
+    cancel: "Cancel",
+    stoppedAtLimit: (max: number): string => `stopped at the limit of ${max} ${max === 1 ? "page" : "pages"}`,
+    cancelled: "cancelled; the pages found by then are kept",
+    alreadyListed: (count: number): string =>
+      count === 1
+        ? "1 page found is already in the list, so it was left out."
+        : `${count} pages found are already in the list, so they were left out.`,
+    // The events stream was lost (the server restarted, say).
+    lostCrawl: "Lost track of the crawl. Find the pages again.",
+    alreadyFetched: "✓ already fetched",
+    newlyFetched: "newly fetched",
+    words: (count: number): string => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
+    nothingReadable: "Nothing readable here; it may need a login or JavaScript.",
+    // The ticked pages' words; a PDF's aren't counted.
+    total: (words: number, uncounted: number): string =>
+      `Ticked pages: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
+      (uncounted === 0 ? "" : `, plus ${uncounted} ${uncounted === 1 ? "file" : "files"} not counted`),
+    tooMuch: "⚠ Claude may not read all of this; untick some pages.",
+  },
+
   lists: {
     continue: "▶ Continue ",
     recentSessions: "Recent sessions",
@@ -182,6 +217,32 @@ const zh: HomeStrings = {
     saving: "正在保存文档…",
     converting: (converting, reusing) =>
       reusing === 0 ? `正在转换 ${converting} 个新文件…` : `正在转换 ${converting} 个新文件，复用 ${reusing} 个…`,
+  },
+
+  webLink: {
+    heading: "🌐 从链接添加网页：",
+    addressLabel: "网址",
+    addressPlaceholder: "https://example.com/guide/",
+    upTo: "最多",
+    pages: "个网页",
+    maxPagesLabel: "最多查找的网页数",
+    maxPagesProblem: (max) => `网页上限须是 1 到 ${max} 之间的整数。`,
+    find: "查找网页",
+    findAgain: "重新查找网页",
+    copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
+    found: (count) => `已找到 ${count} 个网页…`,
+    cancel: "取消",
+    stoppedAtLimit: (max) => `达到 ${max} 个网页的上限，已停止`,
+    cancelled: "已取消；保留目前找到的网页",
+    alreadyListed: (count) => `找到的网页中有 ${count} 个已在列表里，已略过。`,
+    lostCrawl: "跟丢了这次查找。请重新查找网页。",
+    alreadyFetched: "✓ 已抓取过",
+    newlyFetched: "新抓取",
+    words: (count) => `${count.toLocaleString("en-US")} 字`,
+    nothingReadable: "这里没有可读的内容；可能需要登录或 JavaScript。",
+    total: (words, uncounted) =>
+      `勾选的网页共 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
+    tooMuch: "⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。",
   },
 
   lists: {

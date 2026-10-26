@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session, SourceLocation } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
 import { SourceLink } from "./SourceViewer";
@@ -32,11 +32,49 @@ const session: Session = {
       extractedPath: "docs/extracted/water-cycle.docx.md",
       pdfExportPath: "docs/extracted/water-cycle.docx.pdf",
     },
+    {
+      name: "The water cycle.html",
+      type: "html",
+      path: "docs/The water cycle.html",
+      sha256: "c".repeat(64),
+      extractedPath: "docs/extracted/The water cycle.html.md",
+      address: "https://example.com/guide/water.html",
+    },
   ],
+  webLinks: ["https://example.com/guide/"],
   ideas: [],
   glossary: [],
   notes: [],
 };
+
+describe("the source viewer on a web Document", () => {
+  beforeEach(() =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    ),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers the original page in a new tab, without a referrer", async () => {
+    render(<SourceLink session={session} location={{ file: "The water cycle.html", heading: "Rain" }} />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "📄 The water cycle, § Rain" }));
+
+    const link = screen.getByRole("link", { name: "🌐 open the original page" });
+    expect(link.getAttribute("href")).toBe("https://example.com/guide/water.html");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noreferrer");
+  });
+
+  it("offers no original page for a dropped file", async () => {
+    render(<SourceLink session={session} location={{ file: "rain deck.pptx", slide: 1 }} />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "📄 rain deck, slide 1" }));
+
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
 
 describe("the source viewer on a Word or PowerPoint Document", () => {
   it.each<[SourceLocation, string, string]>([
@@ -75,5 +113,20 @@ describe("the source viewer in Chinese", () => {
 
     await user.click(screen.getByRole("button", { name: "📄 gone，第 1 页" }));
     expect(screen.getByText("这份文档不在本会话中。")).toBeTruthy();
+  });
+
+  it("offers the original page in Chinese", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderInChinese(<SourceLink session={session} location={{ file: "The water cycle.html" }} />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "📄 The water cycle" }));
+
+    expect(screen.getByRole("link", { name: "🌐 打开原网页" }).getAttribute("href")).toBe(
+      "https://example.com/guide/water.html",
+    );
+    vi.unstubAllGlobals();
   });
 });

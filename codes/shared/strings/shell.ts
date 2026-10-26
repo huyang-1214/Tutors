@@ -80,6 +80,8 @@ const en = {
     open: "Open the source",
     viewer: (location: string): string => `Source: ${location}`,
     notInSession: "This document isn't in the session.",
+    // A web Document's address, opened in a new tab.
+    openOriginal: "🌐 open the original page",
   },
 
   glossary: {
@@ -178,6 +180,7 @@ const zh: ShellStrings = {
     open: "打开出处",
     viewer: (location) => `出处：${location}`,
     notInSession: "这份文档不在本会话中。",
+    openOriginal: "🌐 打开原网页",
   },
 
   glossary: {

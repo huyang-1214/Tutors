@@ -29,7 +29,8 @@ export function SourceLink({
 }
 
 // An overlay showing the Document at the location: a PDF (or a Document's PDF export) at its page or slide, else the
-// Document's text with the passage marked. Escape or a click outside closes it.
+// Document's text with the passage marked; a web Document also links to its original page. Escape or a click outside
+// closes it.
 function SourceViewer({
   session,
   location,
@@ -77,6 +78,13 @@ function SourceViewer({
             ✕
           </button>
         </header>
+        {sessionDocument?.address !== undefined && (
+          <p className="source-original">
+            <a href={sessionDocument.address} target="_blank" rel="noreferrer">
+              {shell.source.openOriginal}
+            </a>
+          </p>
+        )}
         {quote !== undefined && (
           <blockquote className="source-quote">
             “<MathText text={quote} glossary={session.glossary} />”

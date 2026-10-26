@@ -209,6 +209,68 @@ button {
   padding: 4px 0;
 }
 
+/* The Web link row under the drop box, and the found pages in the Documents list. */
+.web-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.web-link-row,
+.web-link-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.web-link-row .web-link-address {
+  flex: 1;
+  width: auto;
+  min-width: 16em;
+}
+
+.web-link-row .web-link-limit {
+  width: 5.5em;
+}
+
+.web-link-row button {
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.web-link-row button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.web-address,
+.web-link-progress .muted {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.dropped-files .web-link-group {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.dropped-files .found-item label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.warning {
+  padding: 6px 10px;
+  background: var(--soft);
+  border-left: 4px solid var(--part);
+  border-radius: 6px;
+}
+
 .field-label {
   margin-top: 12px;
   font-weight: 600;
@@ -904,6 +966,14 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.source-original {
+  margin: 0;
+}
+
+.source-original a {
+  color: var(--accent);
 }
 
 .source-quote {

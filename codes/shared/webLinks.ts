@@ -6,3 +6,6 @@ export const maxMaxPages = 200;
 
 // A web page whose main text has fewer words has nothing readable: a login page, or one built by JavaScript.
 export const minReadableWords = 30;
+
+// Above this many words of ticked pages, the new-Session form warns that Claude may not read them all.
+export const largeCrawlWords = 150_000;

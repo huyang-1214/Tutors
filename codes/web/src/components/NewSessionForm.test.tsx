@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CopyPrefill, CrawlView, FoundItem } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
 import { NewSessionForm } from "./NewSessionForm";
 
@@ -267,6 +268,322 @@ describe("converted documents on the new-Session form", () => {
     await user.click(start);
 
     expect(screen.getByText(message)).toBeTruthy();
+  });
+});
+
+// A crawl's events stream as the test plays it: each EventSource opened is kept, and `emit` sends it a view.
+class FakeEventSource {
+  static readonly CLOSED = 2;
+  static opened: FakeEventSource[] = [];
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = 1;
+  constructor(readonly url: string) {
+    FakeEventSource.opened.push(this);
+  }
+  close(): void {
+    this.readyState = FakeEventSource.CLOSED;
+  }
+  emit(view: CrawlView): void {
+    act(() => this.onmessage?.({ data: JSON.stringify(view) }));
+  }
+}
+
+describe("a Web link on the new-Session form", () => {
+  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const guide = "https://example.com/guide/";
+  const page = (n: number, item: Partial<FoundItem> = {}): FoundItem => ({
+    id: String(n).repeat(64),
+    name: `Page ${n}.html`,
+    address: `${guide}page-${n}.html`,
+    type: "html",
+    words: 1000,
+    readable: true,
+    alreadyFetched: false,
+    ...item,
+  });
+  const running = (url = guide, found = 0, fetching: string | null = null): CrawlView => ({
+    id: `crawl ${url}`,
+    url,
+    maxPages: 50,
+    state: "running",
+    found,
+    fetching,
+  });
+  const ended = (state: "done" | "stoppedAtLimit" | "cancelled", items: FoundItem[], url = guide): CrawlView => ({
+    id: `crawl ${url}`,
+    url,
+    maxPages: 50,
+    state,
+    items,
+  });
+
+  // Every request the form makes, and the answers: a started crawl runs, a cancel answers `cancelled`, a check
+  // answers "none" for each file; Start never answers.
+  const requests: { path: string; body: unknown }[] = [];
+  let cancelled: CrawlView = ended("cancelled", []);
+  let startAnswer: (url: string) => Response = (url) => Response.json(running(url), { status: 201 });
+
+  beforeEach(() => {
+    requests.length = 0;
+    FakeEventSource.opened = [];
+    startAnswer = (url) => Response.json(running(url), { status: 201 });
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : null;
+        requests.push({ path, body });
+        if (path === "/api/crawls") return startAnswer((body as { url: string }).url);
+        if (path.endsWith("/cancel")) return Response.json(cancelled);
+        if (path === "/api/documents/check") {
+          const { files } = body as { files: { name: string }[] };
+          return Response.json({ files: files.map(({ name }) => ({ name, conversion: "cached" })) });
+        }
+        return new Promise(() => {});
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renderLinkForm(prefill?: CopyPrefill) {
+    const user = userEvent.setup({ applyAccept: false });
+    render(<NewSessionForm mode="learn" home={home} today={today} prefill={prefill} />);
+    const start = screen.getByRole("button", { name: "Start →" }) as HTMLButtonElement;
+    const find = async (link: string, maxPages?: string) => {
+      await user.type(screen.getByLabelText("Web link"), link);
+      if (maxPages !== undefined) {
+        await user.clear(screen.getByLabelText("Most pages to find"));
+        await user.type(screen.getByLabelText("Most pages to find"), maxPages);
+      }
+      await user.click(screen.getByRole("button", { name: "Find pages" }));
+    };
+    const stream = () => FakeEventSource.opened.at(-1)!;
+    const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
+    return { user, start, find, stream, drop };
+  }
+  const ticks = () =>
+    (screen.queryAllByRole("checkbox") as HTMLInputElement[]).map((box) => [
+      box.closest("label")!.textContent,
+      box.checked,
+      box.disabled,
+    ]);
+  const posted = (): FormData => requests.find(({ path }) => path === "/api/sessions")!.body as FormData;
+
+  it("finds a link's pages with progress, then lists them with tick boxes, words and whether already fetched", async () => {
+    const { start, find, stream } = renderLinkForm();
+    expect(screen.getByText("🌐 Add pages from a link:")).toBeTruthy();
+    expect((screen.getByLabelText("Most pages to find") as HTMLInputElement).value).toBe("50");
+
+    await find(guide);
+    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50 } }]);
+    expect(stream().url).toBe("/api/crawls/crawl%20https%3A%2F%2Fexample.com%2Fguide%2F/events");
+    stream().emit(running(guide, 2, `${guide}page-2.html`));
+    expect(screen.getByText(`⏳ Found 2 pages… ${guide}page-2.html`)).toBeTruthy();
+    expect(start.disabled).toBe(true);
+
+    stream().emit(
+      ended("done", [
+        page(1, { name: "The water cycle.html", words: 1200, alreadyFetched: true }),
+        page(2, { name: "rain.pdf", type: "pdf", words: null }),
+        page(3, { name: "Sign in.html", words: 4, readable: false }),
+        page(4, {
+          id: null,
+          name: "gone.html",
+          words: null,
+          readable: false,
+          problem: "The site answered with HTTP status 404.",
+        }),
+      ]),
+    );
+
+    expect(stream().readyState).toBe(FakeEventSource.CLOSED);
+    expect(screen.queryByText(/^⏳ Found/)).toBeNull();
+    expect(ticks()).toEqual([
+      ["🌐 The water cycle.html", true, false],
+      ["🌐 rain.pdf", true, false],
+      ["🌐 Sign in.html", false, false],
+      ["🌐 gone.html", false, true],
+    ]);
+    expect(screen.getByText("1,200 words")).toBeTruthy();
+    expect(screen.getByText("✓ already fetched")).toBeTruthy();
+    expect(screen.getAllByText("newly fetched")).toHaveLength(2);
+    expect(screen.getByText(`${guide}page-1.html`)).toBeTruthy();
+    expect(screen.getByText("Nothing readable here; it may need a login or JavaScript.")).toBeTruthy();
+    expect(screen.getByText("The site answered with HTTP status 404.")).toBeTruthy();
+    expect(screen.getByText("Ticked pages: 1,200 words, plus 1 file not counted")).toBeTruthy();
+    expect((screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value).toBe(
+      "2026-10-24 The water cycle",
+    );
+    expect(start.disabled).toBe(false);
+  });
+
+  it.each([
+    ["example.com/guide/", "50", "This isn't a web address."],
+    ["ftp://example.com/guide/", "50", "Only http:// and https:// addresses can be fetched."],
+    [guide, "201", "The page limit is a whole number from 1 to 200."],
+    [guide, "0", "The page limit is a whole number from 1 to 200."],
+  ])("explains what is wrong with %j (at most %s pages) before crawling", async (link, maxPages, problem) => {
+    const { find } = renderLinkForm();
+
+    await find(link, maxPages);
+
+    expect(screen.getByText(problem)).toBeTruthy();
+    expect(requests).toEqual([]);
+  });
+
+  it("shows the server's refusal: a site that asks not to be crawled", async () => {
+    const { find, stream } = renderLinkForm();
+    const refusal =
+      "This site asks not to be crawled. To study its pages, save them from your browser (Ctrl+S) and drop the files in.";
+
+    await find(guide);
+    stream().emit({ ...running(), state: "refused", refusal } as CrawlView);
+
+    expect(screen.getByText(refusal)).toBeTruthy();
+    expect(ticks()).toEqual([]);
+  });
+
+  it("cancels a crawl, keeping the pages found so far", async () => {
+    const { user, find } = renderLinkForm();
+    cancelled = ended("cancelled", [page(1)]);
+
+    await find(guide);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(requests.at(-1)?.path).toBe("/api/crawls/crawl%20https%3A%2F%2Fexample.com%2Fguide%2F/cancel");
+    expect(await screen.findByText("cancelled; the pages found by then are kept")).toBeTruthy();
+    expect(ticks()).toEqual([["🌐 Page 1.html", true, false]]);
+  });
+
+  it("takes several links one after another, says where a crawl stopped at the limit, and removes a link's pages", async () => {
+    const { user, start, find, stream } = renderLinkForm();
+    const other = "https://example.org/notes/";
+
+    await find(guide, "2");
+    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 2 });
+    stream().emit({ ...ended("stoppedAtLimit", [page(1), page(2)]), maxPages: 2 } as CrawlView);
+    expect(screen.getByText("stopped at the limit of 2 pages")).toBeTruthy();
+    expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe("");
+
+    await find(other);
+    stream().emit(ended("done", [page(3, { address: `${other}page-3.html` })], other));
+    expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 1.html", "🌐 Page 2.html", "🌐 Page 3.html"]);
+
+    await user.click(screen.getAllByRole("button", { name: "remove" })[0]!);
+    expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 3.html"]);
+    await user.click(screen.getByRole("button", { name: "remove" }));
+    expect(ticks()).toEqual([]);
+    expect(start.disabled).toBe(true);
+  });
+
+  it("sends the ticked pages and the links with the files at Start, leaving out a page with a file's content", async () => {
+    const { user, find, stream, drop, start } = renderLinkForm();
+
+    await drop(new File(["abc"], "notes.txt"));
+    await find(guide);
+    stream().emit(ended("done", [page(1), page(2), page(3, { id: abc }), page(4, { readable: false, words: 3 })]));
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
+    await user.click(start);
+
+    const form = posted();
+    expect(form.getAll("files").map((file) => (file as File).name)).toEqual(["notes.txt"]);
+    expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
+      { id: page(1).id, name: "Page 1.html", address: `${guide}page-1.html` },
+    ]);
+    expect(form.getAll("webLinks")).toEqual([guide]);
+  });
+
+  it("warns above 150,000 words that Claude may not read it all, yet still starts", async () => {
+    const { user, find, stream, start } = renderLinkForm();
+    const warning = "⚠ Claude may not read all of this; untick some pages.";
+
+    await find(guide);
+    stream().emit(ended("done", [page(1, { words: 100_000 }), page(2, { words: 50_001 })]));
+    expect(screen.getByText("Ticked pages: 150,001 words")).toBeTruthy();
+    expect(screen.getByText(warning)).toBeTruthy();
+
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
+    await user.click(start);
+    expect(posted().getAll("fetchedItems")).toHaveLength(2);
+  });
+
+  it("on Copy, offers the original's links to find again and lists kept web Documents with their address", async () => {
+    const kept = "4".repeat(64);
+    const { user, stream, start } = renderLinkForm({
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "",
+      model: "claude-opus-5-5",
+      files: [{ name: "Page 4.html", sha256: kept, address: `${guide}page-4.html` }],
+      webLinks: [guide],
+    });
+    expect(await screen.findByText("🌐 Page 4.html")).toBeTruthy();
+    expect(screen.getByText(`${guide}page-4.html`)).toBeTruthy();
+    expect(screen.getByText(guide)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Find pages again" }));
+    expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({ url: guide, maxPages: 50 });
+    stream().emit(ended("done", [page(4), page(5)]));
+
+    expect(screen.getByText("1 page found is already in the list, so it was left out.")).toBeTruthy();
+    expect(ticks()).toEqual([["🌐 Page 5.html", true, false]]);
+    await user.click(start);
+    expect(posted().getAll("keptFileNames")).toEqual(["Page 4.html"]);
+    expect(posted().getAll("fetchedItems")).toHaveLength(1);
+    expect(posted().getAll("webLinks")).toEqual([guide]);
+  });
+
+  it("keeps a Copy's links at Start without finding them again", async () => {
+    const { user, start } = renderLinkForm({
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "",
+      model: "claude-opus-5-5",
+      files: [{ name: "notes.txt", sha256: abc }],
+      webLinks: [guide],
+    });
+
+    await user.click(start);
+
+    expect(posted().getAll("webLinks")).toEqual([guide]);
+  });
+
+  it("speaks Chinese", async () => {
+    const user = userEvent.setup();
+    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
+    expect(screen.getByText("🌐 从链接添加网页：")).toBeTruthy();
+
+    await user.type(screen.getByLabelText("网址"), "example.com");
+    await user.click(screen.getByRole("button", { name: "查找网页" }));
+    expect(screen.getByText("这不是网址。")).toBeTruthy();
+
+    await user.clear(screen.getByLabelText("网址"));
+    await user.type(screen.getByLabelText("网址"), guide);
+    await user.clear(screen.getByLabelText("最多查找的网页数"));
+    await user.type(screen.getByLabelText("最多查找的网页数"), "2");
+    await user.click(screen.getByRole("button", { name: "查找网页" }));
+    FakeEventSource.opened.at(-1)!.emit(running(guide, 1, null));
+    expect(screen.getByText("⏳ 已找到 1 个网页…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+    FakeEventSource.opened.at(-1)!.emit({
+      ...ended("stoppedAtLimit", [
+        page(1, { words: 160_000, alreadyFetched: true }),
+        page(2, { words: 3, readable: false }),
+      ]),
+      maxPages: 2,
+    } as CrawlView);
+
+    expect(screen.getByText("达到 2 个网页的上限，已停止")).toBeTruthy();
+    expect(screen.getByText("160,000 字")).toBeTruthy();
+    expect(screen.getByText("✓ 已抓取过")).toBeTruthy();
+    expect(screen.getByText("新抓取")).toBeTruthy();
+    expect(screen.getByText("这里没有可读的内容；可能需要登录或 JavaScript。")).toBeTruthy();
+    expect(screen.getByText("勾选的网页共 160,000 字")).toBeTruthy();
+    expect(screen.getByText("⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "移除" })).toHaveLength(1);
   });
 });
 
