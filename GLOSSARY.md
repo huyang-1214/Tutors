@@ -112,6 +112,10 @@ _Avoid_: Report, transcript
 A short page teaching one Key idea, ending with a Quiz.
 _Avoid_: Page, chapter, article
 
+**Visual**:
+A table, chart or diagram in a Lesson section or example, added only where it makes the idea clearer, with a one-sentence summary. Its numbers come from the Documents or are worked out from them, never invented.
+_Avoid_: Figure, graphic, illustration, image
+
 **Quiz**:
 Two to four choice questions at the end of a Lesson, checked instantly and never changing a Status.
 _Avoid_: Test, exercise
