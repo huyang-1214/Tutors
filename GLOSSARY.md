@@ -83,15 +83,19 @@ A Round run once every Key idea is understood, whose Questions each connect two 
 _Avoid_: Exam, boss round
 
 **Question**:
-One prompt in a Round, testing one or more Key ideas at one Level.
+One prompt in a Round, testing one or more Key ideas at one Level, in one Question format.
 _Avoid_: Item, prompt
+
+**Question format**:
+How a Question is answered: Open answer (the learner writes it), Single choice (pick the one right option) or Multiple choice (pick every right option). Choice answers are checked by the app at once; Open answers are judged by Claude.
+_Avoid_: Question type, kind, mode
 
 **Level**:
 How demanding a Question is: 1 Warm-up, 2 Explain, 3 Apply, 4 Grill. Each Key idea also carries its current Level.
 _Avoid_: Difficulty, tier
 
 **Answer**:
-The learner's free-text reply to a Question.
+The learner's reply to a Question: their own words for an Open answer, the options picked for a choice Question. Final once given.
 _Avoid_: Response, submission
 
 **Hint**:
@@ -159,6 +163,10 @@ _Avoid_: Locale
 **Quiz length**:
 The Setting for how many questions each Quiz has, from 1 to 8 (4 unless changed). It is remembered between launches. A change applies to every Quiz written from then on; a Quiz already written keeps its questions until its Lesson is written again.
 _Avoid_: Quiz size, question count
+
+**Grill question formats**:
+The Setting for which Question formats Grill may use: one or more of Open answer, Single choice and Multiple choice (Open answer only unless changed). It is remembered between launches. A change applies from the next Round; a Round already built keeps its Questions.
+_Avoid_: Question types, answer modes
 
 **Translation**:
 A version of Claude's writing in a Session in the other Language, written by Claude on request and kept beside the original, so either Language can be shown. Quotes from the Documents and the learner's own words are never translated.
