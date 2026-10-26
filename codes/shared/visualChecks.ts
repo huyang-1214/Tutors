@@ -8,7 +8,8 @@ import type { z } from "zod";
 import { visualSchema, type Visual } from "./schemas";
 import { countWords } from "./words";
 
-// Each Document's extracted text, by its name as the Session lists it (a location's `file`).
+// Every Document of the Session by its name there (a location's `file`), with its text: "" for one with none (a
+// scanned PDF, a missing copy). A Visual may cite only these.
 export type DocumentTexts = ReadonlyMap<string, string>;
 
 // A Lesson section or the Example, which may hold a Visual after its text: as a reply has it, not yet held to the
@@ -79,13 +80,24 @@ export function withoutBadVisuals<L extends LessonWithVisuals>(
 }
 
 // The Visual as the Visual schema reads it, or its first problem: with the schema, then the summary, the shape and
-// labels, and the numbers.
+// labels, the sources and the numbers.
 function checkedVisual(visual: unknown, documentTexts: DocumentTexts): { visual: Visual } | { problem: string } {
   const parsed = visualSchema.safeParse(visual);
   if (!parsed.success) return { problem: schemaProblem(parsed.error) };
   const problem =
-    summaryProblem(parsed.data.summary) ?? kindProblem(parsed.data) ?? numbersProblem(parsed.data, documentTexts);
+    summaryProblem(parsed.data.summary) ??
+    kindProblem(parsed.data) ??
+    sourcesProblem(parsed.data, documentTexts) ??
+    numbersProblem(parsed.data, documentTexts);
   return problem === null ? { visual: parsed.data } : { problem };
+}
+
+// Every file a Visual cites is a Document of the Session: one that isn't can't be opened, nor its numbers checked.
+function sourcesProblem(visual: Visual, documentTexts: DocumentTexts): string | null {
+  const unknown = [...new Set(visual.sources.map(({ file }) => file).filter((file) => !documentTexts.has(file)))];
+  if (unknown.length === 0) return null;
+  const cite = [...documentTexts.keys()].join(", ");
+  return `${unknown.join(", ")} ${unknown.length === 1 ? "isn't a document" : "aren't documents"} of this session; cite only ${cite}.`;
 }
 
 // What breaks the schema, where in the Visual, as the step caller words a reply's (`rows: Too big: …`).
@@ -166,7 +178,7 @@ function wordsProblem(where: string, text: string, limit: number): string | null
 
 // Without `workedOutFrom`, each chart value and numeric cell is in the text of a Document the Visual cites. A chart's
 // x values place its points (years, steps) rather than report data, so they aren't matched. When no Document it cites
-// has text (a scanned PDF, a file gone missing), there is nothing to hold its numbers to, so they are kept unchecked.
+// has text (a scanned PDF, a copy gone missing), there is nothing to hold its numbers to, so they are kept unchecked.
 function numbersProblem(visual: Visual, documentTexts: DocumentTexts): string | null {
   if (visual.workedOutFrom !== undefined) return null;
   const files = [...new Set(visual.sources.map(({ file }) => file))];

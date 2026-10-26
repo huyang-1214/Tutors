@@ -212,6 +212,23 @@ describe("a Lesson's Visuals", () => {
     expect(lesson.content.sections).toEqual(lessonReply.sections);
   });
 
+  it("drop a Visual citing a file that isn't one of the Session's Documents, after one fix request", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    const elsewhere = { ...table, sources: [{ file: "rates.pdf", page: 3 }] };
+    harness.setReply("lesson", () => withSectionVisual(elsewhere));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(
+      "Your previous reply was rejected: section 1's visual: rates.pdf isn't a document of this session; cite only interest.txt.",
+    );
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.sections).toEqual(lessonReply.sections);
+  });
+
   it("are held to the checks in a Review lesson too", async () => {
     harness = await createTestApp();
     await learning(harness, 2);

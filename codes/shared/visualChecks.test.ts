@@ -18,6 +18,8 @@ const documents: DocumentTexts = new Map([
       "after 10 years simple interest gives £1,500.00 and compound interest £1,628.89.",
   ],
   ["rates.md", "The base rate was 0.25 in 2020 and 4.5 in 2023."],
+  // A scanned PDF: a Document with no text.
+  ["scan.pdf", ""],
 ]);
 
 const sources = [{ file: "interest.pdf", page: 2 }];
@@ -202,6 +204,21 @@ describe("the numbers check", () => {
     expect(visualProblem(invented, documents)).toBe(
       "1700 isn't in the documents it cites (interest.pdf, scan.pdf): use their numbers, or say how they were worked out in workedOutFrom.",
     );
+  });
+});
+
+describe("the sources check", () => {
+  it("rejects a source that isn't one of the Session's Documents, whatever the Visual's numbers", () => {
+    const elsewhere = [...sources, { file: "notes.docx", page: 1 }, { file: "other.pdf" }];
+    expect(visualProblem({ ...chart, sources: elsewhere }, documents)).toBe(
+      "notes.docx, other.pdf aren't documents of this session; cite only interest.pdf, rates.md, scan.pdf.",
+    );
+    expect(visualProblem({ ...diagram, sources: [{ file: "other.pdf" }] }, documents)).toBe(
+      "other.pdf isn't a document of this session; cite only interest.pdf, rates.md, scan.pdf.",
+    );
+    expect(
+      visualProblem({ ...diagram, workedOutFrom: "Estimates", sources: [{ file: "other.pdf" }] }, documents),
+    ).toMatch(/^other\.pdf isn't a document/);
   });
 });
 

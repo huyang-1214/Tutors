@@ -114,10 +114,10 @@ export type SessionStore = {
   // request. Only PDF or plain text are viewed; any other original is a download, so no Document ever runs as a
   // web page.
   readDocument(sessionId: string, fileName: string, view: DocumentView): Promise<DocumentContent>;
-  // Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, the copy
+  // Every Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, the copy
   // itself for one read as plain text, or a PDF's text layer (read once and cached by content). A Word or PowerPoint
-  // Document's PDF export isn't read: its extracted text is used. A scanned or locked PDF has no text, nor has a file
-  // that is missing, lies outside the Session folder or isn't the content the Session lists.
+  // Document's PDF export isn't read: its extracted text is used. A scanned or locked PDF has no text (""), nor has a
+  // file that is missing, lies outside the Session folder or isn't the content the Session lists.
   readDocumentTexts(sessionId: string): Promise<DocumentTexts>;
   // Deletes the transcript of one of the Session's Claude conversations: `<id>.jsonl` and the `<id>/` folder beside
   // it, in Claude's projects folder for the Session folder. Every other conversation's stays.
@@ -546,6 +546,7 @@ export function createSessionStore(
       const folder = sessionFolder(sessionId);
       const texts = new Map<string, string>();
       for (const { name, type, path, sha256, extractedPath } of session.files) {
+        texts.set(name, "");
         const readAs = readAsItIs(type);
         const textPath = extractedPath ?? (readAs === null ? undefined : path);
         if (textPath === undefined) continue;
@@ -555,7 +556,7 @@ export function createSessionStore(
           readAs === "pdf"
             ? await pdfTexts.textOf(sha256, () => readListedContent(resolved, sha256))
             : await orNullIfMissing(readFile(resolved, "utf8"));
-        if (text !== null && text.trim() !== "") texts.set(name, text);
+        if (text !== null) texts.set(name, text);
       }
       return texts;
     },
