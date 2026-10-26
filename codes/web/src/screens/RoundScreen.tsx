@@ -12,6 +12,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
 import { StartOverButton } from "../components/StartOverDialog";
+import { TranslationBanner } from "../components/TranslationBanner";
 import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 
@@ -64,6 +65,7 @@ export function RoundScreen({
           {grillText.summarySoFar}
         </button>
       </SessionTopBar>
+      <TranslationBanner view={view} send={send} />
       <div className={panelShown ? "round-screen" : "round-screen panel-hidden"}>
         <section ref={centre} className="round-centre">
           <ErrorBanner mode="grill" view={view} send={send} />

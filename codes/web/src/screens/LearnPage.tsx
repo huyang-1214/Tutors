@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { isErrorOf } from "../components/ErrorBanner";
+import { TranslationVisit } from "../components/TranslationBanner";
 import { useSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
 import { LearnScreen } from "./LearnScreen";
@@ -26,13 +27,13 @@ export function LearnPage({ sessionId, ideaId }: { sessionId: string; ideaId?: s
   }
 
   return (
-    <>
+    <TranslationVisit>
       {loadError !== null && <p className="problem page-problem">{loadError}</p>}
       {view.learn.stage === "briefing" ? (
         <BriefingScreen mode="learn" view={view} send={send} firstIdeaId={ideaId} />
       ) : (
         <LearnScreen view={view} learn={view.learn} send={send} ideaId={ideaId} />
       )}
-    </>
+    </TranslationVisit>
   );
 }

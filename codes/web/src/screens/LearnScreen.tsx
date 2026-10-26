@@ -21,6 +21,7 @@ import { NotesForClaude, type NoteDraft } from "../components/NotesForClaude";
 import { SessionTopBar } from "../components/SessionTopBar";
 import { SideQuestions } from "../components/SideQuestions";
 import { StartOverButton } from "../components/StartOverDialog";
+import { TranslationBanner } from "../components/TranslationBanner";
 import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
 
@@ -121,6 +122,7 @@ export function LearnScreen({
         send={send}
         startOver={<StartOverButton mode="learn" view={view} send={send} />}
       />
+      <TranslationBanner view={view} send={send} />
       <div className="learn-screen">
         <aside className="learn-ideas">
           <h3>{learnText.ideasDone(doneCount, session.ideas.length)}</h3>

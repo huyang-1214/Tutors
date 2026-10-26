@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { Mode, SessionView } from "../../../shared/schemas";
 import { isErrorOf } from "../components/ErrorBanner";
+import { TranslationVisit } from "../components/TranslationBanner";
 import { useStrings } from "../language";
 import { homePath, navigate } from "../router";
 import { useSession, type LiveSession } from "../useSession";
@@ -33,7 +34,7 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
   }
 
   return (
-    <>
+    <TranslationVisit>
       {loadError !== null && <p className="problem page-problem">{loadError}</p>}
       {view.grill.stage === "briefing" ? (
         <BriefingScreen mode="grill" view={view} send={send} />
@@ -50,7 +51,7 @@ export function SessionPage({ sessionId }: { sessionId: string }): ReactElement 
           }}
         />
       )}
-    </>
+    </TranslationVisit>
   );
 }
 
