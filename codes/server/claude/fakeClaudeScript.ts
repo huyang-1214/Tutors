@@ -1,5 +1,6 @@
 // Plausible placeholder replies for every step, so `npm run dev:fake` can click through the UI without tokens.
 import { identityKeys, isRecord, type Json } from "../../shared/jsonWalk";
+import { isNumericCell } from "../../shared/visualChecks";
 import type { ClaudeScript } from "./scriptedRunner";
 
 export const fakeClaudeScript: ClaudeScript = (request) => {
@@ -185,14 +186,16 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         })),
       };
     case "translate":
-      // Each text marked as translated, whole, so its quotes and maths stay as they were and the checks pass.
+      // Each text marked as translated, whole, so its quotes, maths and numbers stay as they were and the checks pass.
       return markedTexts(request.context.text, request.context.target === "zh" ? "[中文] " : "[EN] ");
   }
 };
 
-// Every text in the JSON with the marker before it; ids, numbers and other fixed values as they were.
+// Every text in the JSON with the marker before it; ids, numbers (a table cell's "£1,628.89" too) and other fixed
+// values as they were.
 function markedTexts(value: Json, marker: string, key = ""): Json {
-  if (typeof value === "string") return identityKeys.includes(key) ? value : `${marker}${value}`;
+  if (typeof value === "string")
+    return identityKeys.includes(key) || isNumericCell(value) ? value : `${marker}${value}`;
   if (Array.isArray(value)) return value.map((item: Json) => markedTexts(item, marker));
   if (!isRecord(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, markedTexts(field, marker, name)]));

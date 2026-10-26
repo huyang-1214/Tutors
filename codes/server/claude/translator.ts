@@ -1,7 +1,7 @@
 // The translate step (ADR 0005): one piece of a Session translated into a Language by a one-off Claude call on the
 // Session's model, outside both Modes' conversations, with the translation instructions and the Language instruction
-// for the Language. The reply is checked (structure, quotes, maths) and retried once with the reason before the step
-// fails. Nothing is saved here: the command saves what comes back.
+// for the Language. The reply is checked (structure, quotes, maths, a Visual's numbers) and retried once with the
+// reason before the step fails. Nothing is saved here: the command saves what comes back.
 import type { z } from "zod";
 import { lessonTextSchema, type GlossaryTerm, type Language, type TranslationPiece } from "../../shared/schemas";
 import { languageNames } from "../../shared/strings";
@@ -28,7 +28,7 @@ import {
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep } from "./stepCaller";
-import { mathsProblem, quotesOf, quotesProblem, structureProblem } from "./translationChecks";
+import { mathsProblem, numbersProblem, quotesOf, quotesProblem, structureProblem } from "./translationChecks";
 
 export type TranslatePieceCall = {
   // The Session's records as saved (the originals, with their Translations so far): the piece is taken from them,
@@ -93,11 +93,14 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
     ];
   },
 
-  // Its Quiz's correct indexes are sent with the choices, so Claude keeps every choice in its place.
+  // Its Quiz's correct indexes are sent with the choices, so Claude keeps every choice in its place. Its Visuals' words
+  // are sent with the rest; their numbers must come back as they were.
   async lesson(units, { lessonNumber }, ask) {
     const [lesson] = ofKind(units, "lesson");
     if (lesson === undefined) return [];
     const text = textOf("lesson", lesson.unit);
+    const { sections, example } = text.content;
+    const hasVisual = [...sections, example].some(({ visual }) => visual !== undefined);
     const reply = await ask(
       `lesson ${lessonNumber} and its quiz`,
       {
@@ -110,7 +113,10 @@ const pieceRequests: { [K in PieceKind]: PieceRequest<K> } = {
         })),
       },
       translateLessonReplySchema,
-      ["Each quiz question's correctIndexes say which of its choices are right: keep every choice in its place."],
+      [
+        "Each quiz question's correctIndexes say which of its choices are right: keep every choice in its place.",
+        ...(hasVisual ? ["Keep every number in a visual exactly as it is, in digits: translate only its words."] : []),
+      ],
     );
     return [[lesson.unit, lessonTextSchema.parse(reply)]];
   },
@@ -180,7 +186,10 @@ export function createTranslator(runner: ClaudeRunner): Translator {
           replySchema,
           fileNames: session.files.map(({ name: fileName }) => fileName),
           checkReply: (translated) =>
-            structureProblem(sent, translated) ?? quotesProblem(sent, translated) ?? mathsProblem(sent, translated),
+            structureProblem(sent, translated) ??
+            quotesProblem(sent, translated) ??
+            mathsProblem(sent, translated) ??
+            numbersProblem(sent, translated),
           mode: null,
           sessionFolder,
           model: session.model,

@@ -70,9 +70,9 @@ export const lessonReply = {
   })),
 };
 
-// A Session written with Claude's replies in English: the Briefing, Grill's Round 1, and Learn's first Lesson. Its
-// grading and Summary are scripted for later steps.
-export async function studiedInEnglish(app: TestApp): Promise<void> {
+// A Session written with Claude's replies in English: the Briefing, Grill's Round 1, and Learn's first Lesson (`lesson`,
+// else `lessonReply`). Its grading and Summary are scripted for later steps.
+export async function studiedInEnglish(app: TestApp, lesson: object = lessonReply): Promise<void> {
   app.setReply("brief", () => ({
     summary: "Water moves between sea, sky and land.",
     ideas: ["Evaporation", "Rain", "Rivers", "Ice", "Clouds"].map((title, index) => ({
@@ -94,7 +94,7 @@ export async function studiedInEnglish(app: TestApp): Promise<void> {
     overview: "You know the sun's part.",
     takeaways: request.context.ideas.map(({ id: ideaId, title }) => ({ ideaId, takeaway: `Remember ${title}.` })),
   }));
-  app.setReply("lesson", () => lessonReply);
+  app.setReply("lesson", () => lesson);
   await postSession(app, { name: id, directions: "For a geography exam.", files: [water] });
   await app.whenIdle(id);
   await send(app, { type: "acceptBriefing" });

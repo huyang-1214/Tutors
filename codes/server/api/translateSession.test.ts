@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { StepRequest } from "../claude/runner";
 import { createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
-import { folderFile, id, quote, send, studiedInEnglish } from "./translationTestSupport";
+import { folderFile, id, lessonReply, quote, send, studiedInEnglish } from "./translationTestSupport";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -361,6 +361,110 @@ describe("Start over", () => {
     expect(view.session.briefing.summary).toBe("Water moves between sea, sky and land.");
     // The Briefing and Grill's four pieces.
     expect(view.translation).toEqual({ missingPieces: 4, minutes: 2 });
+  });
+});
+
+// Lesson 1 with a table in its first section and a line chart in its Example, numbers worked out from a formula.
+const lessonWithVisuals = {
+  ...lessonReply,
+  sections: [
+    {
+      ...lessonReply.sections[0]!,
+      visual: {
+        kind: "table",
+        summary: "Compound interest ends ahead of simple interest after 10 years.",
+        sources: [{ file: "water.pdf", page: 1 }],
+        workedOutFrom: "A = P(1 + r)^t, P = £1,000, r = 5%",
+        columns: ["Kind", "After 10 years"],
+        rows: [
+          ["Simple", "£1,500"],
+          ["Compound", "£1,628.89"],
+        ],
+      },
+    },
+  ],
+  example: {
+    ...lessonReply.example,
+    visual: {
+      kind: "chart",
+      summary: "The balance grows faster every year.",
+      sources: [{ file: "water.pdf", page: 1 }],
+      workedOutFrom: "A = P(1 + r)^t, P = £1,000, r = 5%",
+      chartKind: "line",
+      xLabel: "Year",
+      yLabel: "Balance (£)",
+      xValues: ["Start", "Year 1", 2],
+      series: [{ name: "Compound", values: [1000, 1050, 1102.5] }],
+    },
+  },
+};
+
+describe("a Lesson's Visuals", () => {
+  it("are translated in their words, with every number kept", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness, lessonWithVisuals);
+    await setLanguage(harness, "zh");
+
+    await send(harness, { type: "translateSession" });
+
+    const lessonRequest = harness.runner
+      .requestsFor("translate")
+      .find(({ context }) => context.piece.kind === "lesson");
+    const prompt = lessonRequest?.prompt ?? "";
+    expect(prompt).toContain("Keep every number in a visual exactly as it is, in digits: translate only its words.");
+    const sent = JSON.parse(prompt.slice(prompt.indexOf("{")));
+    // Its words; its kind, sources and values stay on the original.
+    expect(sent.content.example.visual).toEqual({
+      summary: "The balance grows faster every year.",
+      workedOutFrom: "A = P(1 + r)^t, P = £1,000, r = 5%",
+      xLabel: "Year",
+      yLabel: "Balance (£)",
+      xValues: ["Start", "Year 1", 2],
+      series: [{ name: "Compound" }],
+    });
+
+    const [lesson] = (await readView(harness, id)).learn.lessons;
+    expect(lesson.content.sections[0].visual).toEqual({
+      ...lessonWithVisuals.sections[0]!.visual,
+      summary: "[中文] Compound interest ends ahead of simple interest after 10 years.",
+      workedOutFrom: "[中文] A = P(1 + r)^t, P = £1,000, r = 5%",
+      columns: ["[中文] Kind", "[中文] After 10 years"],
+      // Fake Claude leaves a number as it is.
+      rows: [
+        ["[中文] Simple", "£1,500"],
+        ["[中文] Compound", "£1,628.89"],
+      ],
+    });
+    expect(lesson.content.example.visual).toMatchObject({
+      kind: "chart",
+      xValues: ["[中文] Start", "[中文] Year 1", 2],
+      series: [{ name: "[中文] Compound", values: [1000, 1050, 1102.5] }],
+    });
+    expect(folderFile(harness, "learn/learn.json")).toContain("[中文] Compound interest ends ahead");
+  });
+
+  it("are sent back once when a number in them changed", async () => {
+    harness = await createTestApp();
+    await studiedInEnglish(harness, lessonWithVisuals);
+    await setLanguage(harness, "zh");
+    let lessonCalls = 0;
+    // The first reply rounds a cell's number.
+    harness.setReply("translate", (request) => {
+      const reply = fakeClaudeScript(request);
+      if (request.context.piece.kind !== "lesson" || ++lessonCalls > 1) return reply;
+      return JSON.parse(JSON.stringify(reply).replace("£1,628.89", "£1,629"));
+    });
+
+    await send(harness, { type: "translateSession" });
+
+    const [first, retry] = harness.runner
+      .requestsFor("translate")
+      .filter(({ context }) => context.piece.kind === "lesson");
+    expect(retry?.prompt).toBe(
+      `${first?.prompt}\n\nYour previous reply was rejected: content.sections[0].visual.rows[1][1] must keep the number 1628.89 exactly as it is.\nReply again with valid JSON for this step.`,
+    );
+    const [lesson] = (await readView(harness, id)).learn.lessons;
+    expect(lesson.content.sections[0].visual.rows[1]).toEqual(["[中文] Compound", "£1,628.89"]);
   });
 });
 
