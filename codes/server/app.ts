@@ -19,6 +19,7 @@ import { createTranslator } from "./claude/translator";
 import { createGrillTutor } from "./claude/tutor";
 import { createGrillCommands } from "./grill/grillCommands";
 import { createIngest, type Ingest } from "./ingest/ingest";
+import { createPdfTexts, type PdfTexts } from "./ingest/pdfText";
 import { createLearnCommands } from "./learn/learnCommands";
 import type { OfficePdfExporter } from "./ingest/officePdfExporter";
 import { createSessionService, type SessionService } from "./sessions/service";
@@ -55,8 +56,10 @@ export type App = { hono: Hono; readonly service: SessionService; readonly store
 type OpenSessionsFolder = { store: SessionStore; service: SessionService; app: Hono };
 
 export function createApp(deps: AppDeps): App {
-  // The conversion cache belongs to the app, not to a Sessions folder, so it outlives a switch.
+  // The conversion cache and the PDF texts cached beside it belong to the app, not to a Sessions folder, so they
+  // outlive a switch.
   const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
+  const pdfTexts = createPdfTexts(deps.folders.cacheDir);
   const settings = createSettingsStore(deps.folders.settingsFile);
   let open: OpenSessionsFolder | undefined;
   const control = createSessionsFolderControl({
@@ -65,7 +68,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, ingest, () => control.list(), settings.language);
+      open = openSessionsFolder(folder, deps, ingest, pdfTexts, () => control.list(), settings.language);
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -98,6 +101,7 @@ function openSessionsFolder(
   folder: string,
   deps: AppDeps,
   ingest: Ingest,
+  pdfTexts: PdfTexts,
   sessionsFolders: () => SessionsFolders,
   // The Language Setting, read when each Claude call is made and each text for the learner is written.
   language: () => Language,
@@ -105,7 +109,7 @@ function openSessionsFolder(
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, language);
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
-  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language, pdfTexts), language);
   const translate = createTranslateSession(store, createTranslator(deps.runner), language);
   const service = createSessionService(
     store,

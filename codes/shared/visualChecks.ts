@@ -1,7 +1,8 @@
 // The Visual checks (ADR 0007), pure: what zod can't state of a Visual (each table row as long as the columns, each
 // series as long as the x values), its word limits, and the numbers rule: every number must be in the text of a
-// Document the Visual cites, unless it says how its numbers were worked out (`workedOutFrom`). A Lesson reply breaking
-// them gets one fix request; the Visuals still breaking them are then dropped and the Lesson kept.
+// Document the Visual cites, unless it says how its numbers were worked out (`workedOutFrom`) or none of the Documents
+// it cites has text (a scanned PDF). A Lesson reply breaking them gets one fix request; the Visuals still breaking them
+// are then dropped and the Lesson kept.
 import type { Visual } from "./schemas";
 import { countWords } from "./words";
 
@@ -130,11 +131,14 @@ function wordsProblem(where: string, text: string, limit: number): string | null
 }
 
 // Without `workedOutFrom`, each chart value and numeric cell is in the text of a Document the Visual cites. A chart's
-// x values place its points (years, steps) rather than report data, so they aren't matched.
+// x values place its points (years, steps) rather than report data, so they aren't matched. When no Document it cites
+// has text (a scanned PDF, a file gone missing), there is nothing to hold its numbers to, so they are kept unchecked.
 function numbersProblem(visual: Visual, documentTexts: DocumentTexts): string | null {
   if (visual.workedOutFrom !== undefined) return null;
   const files = [...new Set(visual.sources.map(({ file }) => file))];
-  const known = new Set(files.flatMap((file) => numbersIn(documentTexts.get(file) ?? "")));
+  const texts = files.map((file) => documentTexts.get(file) ?? "").filter((text) => text.trim() !== "");
+  if (texts.length === 0) return null;
+  const known = new Set(texts.flatMap(numbersIn));
   const written = numbersWritten(visual).find((value) => numbersIn(value).some((digits) => !known.has(digits)));
   return written === undefined
     ? null

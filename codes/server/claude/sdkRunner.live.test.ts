@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Lesson, Session } from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
+import { createPdfTexts } from "../ingest/pdfText";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
 import { briefReplySchema, lessonReplySchema } from "./replySchemas";
@@ -159,7 +160,7 @@ describe("SDK ClaudeRunner (live)", () => {
       notes: [],
     };
 
-    const written = await createLearnTutor(createSdkRunner(), () => "en").writeLesson({
+    const written = await createLearnTutor(createSdkRunner(), () => "en", createPdfTexts(sessionFolder)).writeLesson({
       session,
       sessionFolder: visualsFolder,
       idea,

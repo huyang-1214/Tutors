@@ -46,6 +46,7 @@
     - "One sentence" means no `.`/`!`/`?` followed by whitespace and more text, no `。！？` followed by more text, and no line break inside. A decimal point ends no sentence.
     - The numbers rule matches series values and numeric cells only. Chart `xValues` place the points (years, steps), so they aren't matched. Numbers inside text cells, labels, summaries and diagrams aren't matched either.
     - A value may match a number in any Document the Visual cites. A cited Document with no text in the map counts as having no numbers.
+      - **Changed by ticket 06** (2026-10-26): a Document whose text is missing from the map or only whitespace has no text. When every Document a Visual cites has no text (a scanned PDF), its numbers are kept unchecked. When any cited Document has text, a number must appear in one of those, as before. PDFs now have text (their text layer).
     - The sign is ignored ("comparing digits"). A decimal comma ("1.234,5") isn't understood.
     - Zod-level breaks (too many rows or series, a wrong kind) fail the whole reply as before, with the usual one retry. The SDK's structured output enforces those limits from the JSON schema. Only the beyond-zod rules go through the soft check and the drop.
   - **Tests**: `shared/visualSchema.test.ts`, `shared/visualChecks.test.ts`, the "a Lesson's Visuals" block in `shared/translations.test.ts`, and the Lesson replies in `server/claude/replySchemas.test.ts`.

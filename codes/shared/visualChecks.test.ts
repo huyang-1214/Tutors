@@ -174,9 +174,25 @@ describe("the numbers check", () => {
     expect(visualProblem(workedOut, documents)).toBeNull();
   });
 
-  it("finds no numbers in a Document it has no text for", () => {
-    expect(visualProblem({ ...chart, sources: [{ file: "missing.pdf" }] }, documents)).toMatch(
-      /^1000 isn't in the documents it cites \(missing\.pdf\)/,
+  it("keeps the numbers unchecked when no Document it cites has text (a scanned PDF)", () => {
+    const invented = { ...chart, series: [{ name: "Simple", values: [1, 2, 3] }] };
+    expect(visualProblem({ ...invented, sources: [{ file: "scan.pdf" }] }, documents)).toBeNull();
+    // A text layer of only spaces and line breaks is no text.
+    const blank: DocumentTexts = new Map([...documents, ["blank.pdf", " \n\f "]]);
+    expect(visualProblem({ ...invented, sources: [{ file: "blank.pdf" }, { file: "scan.pdf" }] }, blank)).toBeNull();
+  });
+
+  it("still holds the shape and labels of a Visual citing only Documents with no text", () => {
+    const wordy = { ...chart, sources: [{ file: "scan.pdf" }], yLabel: words(11) };
+    expect(visualProblem(wordy, documents)).toBe("yLabel has 11 words: keep it to 10.");
+  });
+
+  it("holds the numbers to the cited Documents that have text when only some do", () => {
+    const mixed = [...sources, { file: "scan.pdf" }];
+    expect(visualProblem({ ...chart, sources: mixed }, documents)).toBeNull();
+    const invented = { ...chart, sources: mixed, series: [{ name: "Simple", values: [1000, 1250, 1700] }] };
+    expect(visualProblem(invented, documents)).toBe(
+      "1700 isn't in the documents it cites (interest.pdf, scan.pdf): use their numbers, or say how they were worked out in workedOutFrom.",
     );
   });
 });

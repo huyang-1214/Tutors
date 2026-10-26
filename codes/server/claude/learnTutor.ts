@@ -1,5 +1,6 @@
 // The Learn Tutor: one method per step, in Learn's own Claude conversation with the Learn instruction file. Each new
 // conversation starts with `/teach `, which loads the teach skill (it can't be listed in the SDK's skills).
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { readAsItIs } from "../../shared/fileTypes";
@@ -28,6 +29,7 @@ import {
 } from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
 import { isInside, orNullIfMissing } from "../files";
+import type { PdfTexts } from "../ingest/pdfText";
 import { learnInstructions } from "./instructions";
 import {
   conversationRequest,
@@ -105,8 +107,8 @@ export type LearnTutor = ModeSteps & {
 
 const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
 
-// `language` is read as each call is made.
-export function createLearnTutor(runner: ClaudeRunner, language: () => Language): LearnTutor {
+// `language` is read as each call is made. `pdfTexts` gives PDF Documents' text for the Visual checks.
+export function createLearnTutor(runner: ClaudeRunner, language: () => Language, pdfTexts: PdfTexts): LearnTutor {
   // What every Learn step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
     ...conversationRequest(learnSetup, language(), call),
@@ -120,7 +122,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, ...call }) {
       const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
-      const documentTexts = await documentTextsOf(session, call.sessionFolder);
+      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
       const {
         reply,
         sdkSessionId: conversation,
@@ -158,7 +160,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, ...call }) {
       const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
-      const documentTexts = await documentTextsOf(session, call.sessionFolder);
+      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
       const {
         reply,
         sdkSessionId: conversation,
@@ -218,7 +220,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         ...notesLines(session, ideaIds),
         glossaryLine(session),
       ].join("\n");
-      const documentTexts = await documentTextsOf(session, call.sessionFolder);
+      const documentTexts = await documentTextsOf(session, call.sessionFolder, pdfTexts);
       const common = {
         prompt,
         ...stepBase(call),
@@ -306,20 +308,33 @@ function lessonWritten(
   };
 }
 
-// Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, or the copy
-// itself for one read as plain text. A PDF has none, nor has a file that is missing or lies outside the Session folder.
-async function documentTextsOf(session: Session, sessionFolder: string): Promise<DocumentTexts> {
+// Each Document's text the Visual checks hold numbers to, by its name in the Session: its extracted text, the copy
+// itself for one read as plain text, or a PDF's text layer (read once and cached by content). A Word or PowerPoint
+// Document's PDF export isn't read: its extracted text is used. A scanned or locked PDF has no text, nor has a file
+// that is missing, lies outside the Session folder or isn't the content the Session lists.
+async function documentTextsOf(session: Session, sessionFolder: string, pdfTexts: PdfTexts): Promise<DocumentTexts> {
   const folder = resolve(sessionFolder);
   const texts = new Map<string, string>();
-  for (const { name, type, path, extractedPath } of session.files) {
-    const textPath = extractedPath ?? (readAsItIs(type) === "text" ? path : undefined);
+  for (const { name, type, path, sha256, extractedPath } of session.files) {
+    const readAs = readAsItIs(type);
+    const textPath = extractedPath ?? (readAs === null ? undefined : path);
     if (textPath === undefined) continue;
     const resolved = resolve(folder, textPath);
     if (!isInside(folder, resolved)) continue;
-    const text = await orNullIfMissing(readFile(resolved, "utf8"));
-    if (text !== null) texts.set(name, text);
+    const text =
+      readAs === "pdf"
+        ? await pdfTexts.textOf(sha256, () => readListedContent(resolved, sha256))
+        : await orNullIfMissing(readFile(resolved, "utf8"));
+    if (text !== null && text.trim() !== "") texts.set(name, text);
   }
   return texts;
+}
+
+// The file's bytes, when they are the content the Session lists, so a changed copy is never cached under its hash.
+async function readListedContent(path: string, sha256: string): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await readFile(path));
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`${path} has changed.`);
+  return bytes;
 }
 
 // When and how to add a Visual (ADR 0007), in the lesson, review lesson and rewrite prompts: the kinds with their

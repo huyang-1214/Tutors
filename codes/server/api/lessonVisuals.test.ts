@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
@@ -190,6 +192,73 @@ describe("a Lesson's Visuals", () => {
     const review = (await readView(harness, "Interest")).learn.lessons[2];
     expect(review.kind).toBe("review");
     expect(review.content.sections[0]).not.toHaveProperty("visual");
+  });
+});
+
+describe("a Lesson on a PDF Document", () => {
+  // Its text layer reads "£1,000 saved at 5% a year." and "…simple interest gives £1,500.00 and compound interest
+  // £1,628.89." on its two pages.
+  const pdf = {
+    name: "interest.pdf",
+    content: new Uint8Array(readFileSync(join(import.meta.dirname, "..", "ingest", "fixtures", "interest.pdf"))),
+  };
+  const onPdf = { ...table, sources: [{ file: "interest.pdf", page: 2 }] };
+
+  async function learningFromPdf(app: TestApp): Promise<void> {
+    await postSession(app, { name: "Interest", files: [pdf], startWith: "learn" });
+    await app.whenIdle("Interest");
+  }
+
+  it("keeps a Visual whose numbers are in the PDF's text, reading the PDF once", async () => {
+    harness = await createTestApp();
+    await learningFromPdf(harness);
+    harness.setReply("lesson", () => withSectionVisual(onPdf));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    expect(harness.runner.requestsFor("lesson")).toHaveLength(1);
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.sections[0].visual).toEqual(onPdf);
+    const sha256 = (await readView(harness, "Interest")).session.files[0].sha256;
+    expect(readdirSync(harness.folders.cacheDir)).toContain(`${sha256}-pdf-text-v1.txt`);
+  });
+
+  it("drops a Visual whose numbers aren't in the PDF's text, after one fix request", async () => {
+    harness = await createTestApp();
+    await learningFromPdf(harness);
+    const invented = {
+      ...onPdf,
+      rows: [
+        ["Simple", "£1,500"],
+        ["Compound", "£1,700"],
+      ],
+    };
+    harness.setReply("lesson", () => withSectionVisual(invented));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(
+      "Your previous reply was rejected: section 1's visual: £1,700 isn't in the documents it cites (interest.pdf)",
+    );
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.sections[0]).not.toHaveProperty("visual");
+  });
+
+  it("keeps a Visual citing only a PDF with no text layer, its numbers unchecked", async () => {
+    harness = await createTestApp();
+    const scan = new Uint8Array(readFileSync(join(import.meta.dirname, "..", "ingest", "fixtures", "scanned.pdf")));
+    await postSession(harness, { name: "Interest", files: [{ name: "scan.pdf", content: scan }], startWith: "learn" });
+    await harness.whenIdle("Interest");
+    const onScan = { ...table, sources: [{ file: "scan.pdf", page: 1 }] };
+    harness.setReply("lesson", () => withSectionVisual(onScan));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    expect(harness.runner.requestsFor("lesson")).toHaveLength(1);
+    const [lesson] = (await readView(harness, "Interest")).learn.lessons;
+    expect(lesson.content.sections[0].visual).toEqual(onScan);
   });
 });
 
