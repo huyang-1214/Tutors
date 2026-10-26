@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFetchedPagesStore } from "../web/fetchedPages";
-import type { FakePage } from "../web/webFetcher";
+import type { FakePage } from "../web/fakeSiteFetcher";
 import { createTestApp, readEvents, setLanguage, type TestApp } from "./testApp";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });

@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
+import { createFakeSiteFetcher } from "./fakeSiteFetcher";
 import {
-  createFakeSiteFetcher,
   createWebFetcher,
   defaultWebFetchLimits,
   nodeNetwork,

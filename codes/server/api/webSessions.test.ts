@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FetchedItem } from "../../shared/schemas";
-import type { FakePage } from "../web/webFetcher";
+import type { FakePage } from "../web/fakeSiteFetcher";
 import { crawlToEnd, createTestApp, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });

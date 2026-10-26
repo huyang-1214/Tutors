@@ -17,7 +17,7 @@ import {
 } from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
-import { createFakeSiteFetcher, type FakeSiteFetcher } from "../web/webFetcher";
+import { createFakeSiteFetcher, type FakeSiteFetcher } from "../web/fakeSiteFetcher";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
 

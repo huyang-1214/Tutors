@@ -73,7 +73,8 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       ingest/                # ingest.ts, converters.ts, officePdfExporter.ts,
                              # html.ts (decoding HTML in its declared charset, and the parse5 tree helpers
                              # elementsWhere / elementsIn / attributeOf; the converter and links.ts share it)
-      web/                   # webFetcher.ts (seam), crawler.ts, robots.ts, scope.ts, links.ts,
+      web/                   # webFetcher.ts (seam), fakeSiteFetcher.ts (the fake site, for tests), crawler.ts,
+                             # robots.ts, scope.ts, links.ts,
                              # crawls.ts (the crawl jobs), fetchedPages.ts (the fetched-pages store)
       settings/              # settingsStore.ts (the only settings.json reader/writer),
                              # sessionsFolders.ts (+ Windows folder picker)

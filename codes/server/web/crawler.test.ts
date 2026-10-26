@@ -8,7 +8,8 @@ import {
   type CrawlProgress,
   type FetchedOriginal,
 } from "./crawler";
-import { createFakeSiteFetcher, type FakePage, type FakeSite, type WebFetchLimits } from "./webFetcher";
+import { createFakeSiteFetcher, type FakePage, type FakeSite } from "./fakeSiteFetcher";
+import type { WebFetchLimits } from "./webFetcher";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
 const robots = (rules: string): FakePage => ({ contentType: "text/plain", body: rules });
