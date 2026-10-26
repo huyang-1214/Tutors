@@ -78,7 +78,7 @@ describe("Notes for Claude", () => {
     const prompt = harness.runner.requestsFor("lesson").at(-1)?.prompt;
     expect(prompt).toContain(
       [
-        'Its source locations: [{"file":"water.pdf","page":2}].',
+        "Give each visual a summary (one sentence of at most 40 words on what it shows) and its sources.",
         notesHeading,
         "- Slide 7 says 0.3.",
         "- (on i2) Explain with rivers.",

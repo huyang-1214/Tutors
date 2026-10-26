@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -61,6 +61,7 @@ describe("Review lessons", () => {
         "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
         "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
         'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+        ...lessonVisualLines,
         "Glossary so far: Placeholder. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
         "Return the review lesson JSON.",
       ].join("\n"),

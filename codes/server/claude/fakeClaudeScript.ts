@@ -104,6 +104,19 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             sources: [source],
             // Rewritten with an answer worked in ("Add to this lesson"): this section carries it.
             ...(addingAnswerTo === undefined ? {} : { addedFromQuestion: true }),
+            // Fake Claude reads no documents, so its numbers say how they were worked out, as the numbers check asks.
+            visual: {
+              kind: "table",
+              summary: "Fake Claude's table stands in for a comparison the documents would give.",
+              sources: [source],
+              workedOutFrom: "2 + 3 = 5, fake Claude's placeholder sum",
+              columns: ["Placeholder", "Amount"],
+              rows: [
+                ["The first part", "2"],
+                ["The second part", "3"],
+                ["Both together", "5"],
+              ],
+            },
           },
           {
             heading: "Why it holds",

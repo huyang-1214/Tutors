@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { Lesson, Session } from "../../shared/schemas";
+import { lessonVisualsProblem } from "../../shared/visualChecks";
 import { learnInstructions } from "./instructions";
+import { createLearnTutor } from "./learnTutor";
 import { briefReplySchema, lessonReplySchema } from "./replySchemas";
 import type { ClaudeRequest, ClaudeRunner } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
@@ -114,6 +116,62 @@ describe("SDK ClaudeRunner (live)", () => {
       expect(item.correctIndexes.every((index) => index < item.choices.length)).toBe(true);
     }
     expect(lesson.sections.flatMap(({ sources }) => sources.map(({ file }) => file))).toContain("water-cycle.pdf");
+  });
+
+  // Ticket visuals-03: through the Learn Tutor, so the Visual checks and the drop rule run on Claude's real reply.
+  it("writes a Lesson on a document with numbers with a Visual that passes the checks", async () => {
+    const visualsFolder = join(sessionFolder, "visuals-session");
+    mkdirSync(join(visualsFolder, "docs"), { recursive: true });
+    const text = [
+      "# Simple and compound interest",
+      "",
+      "£1,000 is saved at 5% a year. Simple interest pays 5% of the starting sum each year; compound interest pays 5% of the balance, interest included.",
+      "",
+      "| Years | Simple interest | Compound interest |",
+      "| --- | --- | --- |",
+      "| 0 | £1,000.00 | £1,000.00 |",
+      "| 2 | £1,100.00 | £1,102.50 |",
+      "| 4 | £1,200.00 | £1,215.51 |",
+      "| 6 | £1,300.00 | £1,340.10 |",
+      "| 8 | £1,400.00 | £1,477.46 |",
+      "| 10 | £1,500.00 | £1,628.89 |",
+      "",
+      "The gap between the two widens every year.",
+    ].join("\n");
+    writeFileSync(join(visualsFolder, "docs", "savings.md"), text);
+    const now = new Date().toISOString();
+    const idea = {
+      id: "i1",
+      title: "Compound interest pulls ahead",
+      description: "Interest on interest makes compound savings grow faster than simple ones, by more each year.",
+      sources: [{ file: "savings.md" }],
+    };
+    const session: Session = {
+      id: "visuals-session",
+      title: "Savings",
+      createdAt: now,
+      updatedAt: now,
+      model: "claude-sonnet-5-5",
+      directions: "Compare simple and compound interest; show the numbers as a chart or table.",
+      files: [{ name: "savings.md", type: "md", path: "docs/savings.md", sha256: "0".repeat(64) }],
+      ideas: [idea],
+      glossary: [],
+      notes: [],
+    };
+
+    const written = await createLearnTutor(createSdkRunner(), () => "en").writeLesson({
+      session,
+      sessionFolder: visualsFolder,
+      idea,
+      lessonNumber: 1,
+      lessonsDone: [],
+      grill: null,
+    });
+
+    const { content } = written;
+    const visuals = [...content.sections, content.example].flatMap(({ visual }) => visual ?? []);
+    expect(visuals.length).toBeGreaterThan(0);
+    expect(lessonVisualsProblem(content, new Map([["savings.md", text]]))).toBeNull();
   });
 
   // Ticket language-02: the Language instruction on the real system prompt, through the Grill Tutor's Briefing.

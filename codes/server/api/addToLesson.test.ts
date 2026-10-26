@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -58,6 +58,7 @@ describe("Add to this lesson", () => {
         "Rewrite the lesson with the answer's point worked in where it fits best: inside the section it belongs to, or a new section if none fits. Keep the rest as it is unless it must change to fit.",
         "Set addedFromQuestion: true on each section that now carries the point, and on no other section.",
         "Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.",
+        ...lessonVisualLines,
         "Glossary so far: Placeholder. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
       ].join("\n"),
     );
