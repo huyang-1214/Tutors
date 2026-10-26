@@ -46,7 +46,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             file: "placeholder.pdf",
             page: 1,
           };
-          // Every choice has three words, as the soft check asks.
+          // Every option has three words, as the soft check asks.
           return format === "single"
             ? {
                 number,

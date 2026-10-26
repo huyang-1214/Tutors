@@ -198,7 +198,7 @@ function ChoiceOptions({
               {isRight && (
                 <>
                   {" "}
-                  <span className="tag">{grillText.rightOption}</span>
+                  <span className="tag">{grillText.rightAnswer}</span>
                 </>
               )}
             </li>

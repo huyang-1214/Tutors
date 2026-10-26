@@ -254,14 +254,14 @@ export function createGrillTutor(
           questionLine(question),
           ...(isChoiceQuestion(question)
             ? [
-                `It is a ${question.format === "single" ? "single choice question (one choice is right)" : "multiple choice question (select all that apply)"}. Its choices:`,
-                ...question.choices.map((choice) => `- ${oneLine(choice)}`),
+                `It is a ${question.format === "single" ? "single choice question (one option is right)" : "multiple choice question (select all that apply)"}. Its options:`,
+                ...question.choices.map((option) => `- ${oneLine(option)}`),
               ]
             : []),
           ...question.hints.map((hint, index) => `Hint ${index + 1} already given: ${hint}`),
           `Write hint ${hintNumber}: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.`,
           ...(isChoiceQuestion(question)
-            ? ["Never name a choice or rule one out: the learner still has to pick for themselves."]
+            ? ["Never name an option or rule one out: the learner still has to pick for themselves."]
             : []),
           glossaryLine(session),
         ].join("\n"),
@@ -409,16 +409,16 @@ function formatLine(formats: readonly QuestionFormat[]): string {
   return formats.length === 1 ? `Format: ${orList(formats)}.` : `Format: ${orList(formats)}, whichever fits.`;
 }
 
-// How to write choice Questions, when any slot may take one: what each Level asks as choices, the options, the right
+// How to write choice Questions, when any slot may take one: what each Level asks as options, the options, the right
 // ones, the explanation and quote, and variety across a Round of three or more.
 function choiceLines(slots: readonly SlotFormats[]): string[] {
   return [
-    "Formats: open, the learner writes the answer; single, the learner picks the one correct choice; multiple, the learner picks every correct choice.",
-    "A single or multiple question keeps its level as choices: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.",
-    "Give it 3 to 5 choices. Every wrong choice is a plausible mistake, one a learner who half-knows the idea would make.",
-    "Every choice has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.",
-    "single has exactly one correct choice; multiple has at least two correct choices and at least one wrong one. correctIndexes count from 0.",
-    "Give it an explanation (why the correct choices are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.",
+    "Formats: open, the learner writes the answer; single, the learner picks the one correct option; multiple, the learner picks every correct option.",
+    "A single or multiple question keeps its level as options: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.",
+    "Give it 3 to 5 options, in choices. Every wrong option is a plausible mistake, one a learner who half-knows the idea would make.",
+    "Every option has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.",
+    "single has exactly one correct option; multiple has at least two correct options and at least one wrong one. correctIndexes count from 0.",
+    "Give it an explanation (why the correct options are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.",
     ...(needsVariety(slots) ? ["Use at least two different formats across the round."] : []),
   ];
 }

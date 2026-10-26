@@ -106,14 +106,17 @@ describe("a choice Question in the Summary", () => {
 
     // In the mistakes and in the history.
     expect(screen.getAllByText("Heat from the sun; Salt in the sea")).toHaveLength(2);
-    screen.getByText(wholeText("P", "Right answer: Heat from the sun; Warm air"));
+    // Tagged as the Question card tags them.
+    screen.getByText(wholeText("P", "Right answer Heat from the sun; Warm air"));
+    expect(screen.getByText("Right answer").className).toBe("tag");
   });
 
   it("in Chinese", () => {
     renderSummaryInChinese(viewWith(withPicks));
 
     expect(screen.getAllByText("Heat from the sun；Salt in the sea")).toHaveLength(2);
-    screen.getByText(wholeText("P", "正确答案：Heat from the sun；Warm air"));
+    screen.getByText(wholeText("P", "正确答案 Heat from the sun；Warm air"));
+    expect(screen.getByText("正确答案").className).toBe("tag");
   });
 });
 

@@ -54,22 +54,22 @@ describe("the hard build-Round checks", () => {
     [
       "an index past the options",
       single(1, { correctIndexes: [3] }),
-      ["question 1 has a correct index past its 3 choices (they count from 0)."],
+      ["question 1 has a correct index past its 3 options (they count from 0)."],
     ],
     [
       "two right options on a Single choice",
       single(1, { correctIndexes: [0, 1] }),
-      ["question 1 is single, so it needs exactly one correct choice (got 2)."],
+      ["question 1 is single, so it needs exactly one correct option (got 2)."],
     ],
     [
       "one right option on a Multiple choice",
       multiple(1, { correctIndexes: [2] }),
-      ["question 1 is multiple, so it needs at least two correct choices (got 1)."],
+      ["question 1 is multiple, so it needs at least two correct options (got 1)."],
     ],
     [
       "no wrong option on a Multiple choice",
       multiple(1, { correctIndexes: [0, 1, 2] }),
-      ["question 1 is multiple, so it needs at least one wrong choice (all 3 are correct)."],
+      ["question 1 is multiple, so it needs at least one wrong option (all 3 are correct)."],
     ],
     [
       "a quote from no Session Document",
@@ -97,7 +97,7 @@ describe("the soft build-Round checks", () => {
   it("ask for equal word counts on a choice Question's options, a Han character counting as a word", () => {
     const uneven = single(1, { choices: ["Wind", "The sun", "海水蒸发"] });
     expect(roundSoftProblems(reply(uneven), slotsOf(["single"]))).toEqual([
-      "question 1 has choices of 1, 2, 4 words: give every choice the same number of words.",
+      "question 1 has options of 1, 2, 4 words: give every option the same number of words.",
     ]);
     const even = single(1, { choices: ["Warm wind", "The sun", "海水"] });
     expect(roundSoftProblems(reply(even), slotsOf(["single"]))).toEqual([]);

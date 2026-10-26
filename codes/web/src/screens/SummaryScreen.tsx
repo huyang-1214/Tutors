@@ -160,7 +160,7 @@ function SummarySections({
             <p className="question-answer">{answerText(question, session, grillText)}</p>
             {isShownChoiceQuestion(question) && question.correctIndexes !== undefined && (
               <p>
-                {grillText.rightAnswerLabel}
+                <span className="tag">{grillText.rightAnswer}</span>{" "}
                 <OptionsText question={question} indexes={question.correctIndexes} session={session} />
               </p>
             )}

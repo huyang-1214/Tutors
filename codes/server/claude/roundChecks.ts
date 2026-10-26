@@ -31,7 +31,7 @@ export function roundSoftProblems(reply: BuildRoundReply, slots: readonly SlotFo
     const counts = choices.map(countWords);
     if (new Set(counts).size <= 1) return [];
     return [
-      `question ${number} has choices of ${counts.join(", ")} words: give every choice the same number of words.`,
+      `question ${number} has options of ${counts.join(", ")} words: give every option the same number of words.`,
     ];
   });
   const used = new Set(reply.questions.map(({ format }) => format ?? "open"));
@@ -78,17 +78,17 @@ function questionProblems(
   const problems: string[] = [];
   if (new Set(correctIndexes).size !== correctIndexes.length) problems.push(`${which} lists a correct index twice.`);
   if (correctIndexes.some((index) => index >= choices.length)) {
-    problems.push(`${which} has a correct index past its ${choices.length} choices (they count from 0).`);
+    problems.push(`${which} has a correct index past its ${choices.length} options (they count from 0).`);
   }
   const right = new Set(correctIndexes).size;
   if (format === "single" && right !== 1) {
-    problems.push(`${which} is single, so it needs exactly one correct choice (got ${right}).`);
+    problems.push(`${which} is single, so it needs exactly one correct option (got ${right}).`);
   }
   if (format === "multiple" && right < 2) {
-    problems.push(`${which} is multiple, so it needs at least two correct choices (got ${right}).`);
+    problems.push(`${which} is multiple, so it needs at least two correct options (got ${right}).`);
   }
   if (format === "multiple" && right >= choices.length) {
-    problems.push(`${which} is multiple, so it needs at least one wrong choice (all ${choices.length} are correct).`);
+    problems.push(`${which} is multiple, so it needs at least one wrong option (all ${choices.length} are correct).`);
   }
   if (!fileNames.includes(quote.location.file)) {
     problems.push(

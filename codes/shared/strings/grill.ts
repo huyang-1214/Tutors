@@ -30,10 +30,11 @@ const en = {
   submitButton: "Submit",
   // A Multiple choice Question's note after its format's name, which names its options' group.
   pickAllThatApply: " · Pick all that apply",
-  // A choice Question once closed: each pick marked ✓ or ✗ (these name the marks), and the right options tagged.
+  // A choice Question once closed: each pick marked ✓ or ✗ (these name the marks), and the right options tagged, on
+  // its card and under a mistake in the Summary.
   rightPick: "Right pick",
   wrongPick: "Wrong pick",
-  rightOption: "Right answer",
+  rightAnswer: "Right answer",
   // A Give up, where the Answer would be.
   gaveUpAnswer: "— I don't know —",
   // Under a missed Question; named after the idea when the Question tests several.
@@ -65,7 +66,6 @@ const en = {
   notAnsweredYet: "— not answered yet —",
   // A choice Question's Answer: the options picked, and under a mistake the right ones.
   optionSeparator: "; ",
-  rightAnswerLabel: "Right answer: ",
 };
 
 const zh: GrillStrings = {
@@ -93,7 +93,7 @@ const zh: GrillStrings = {
   pickAllThatApply: " · 选出所有正确项",
   rightPick: "选对了",
   wrongPick: "选错了",
-  rightOption: "正确答案",
+  rightAnswer: "正确答案",
   gaveUpAnswer: "—— 我不知道 ——",
   learnThis: "📘 学习这个概念",
   learnThisIdea: "📘 学习这个概念：",
@@ -118,7 +118,6 @@ const zh: GrillStrings = {
   hintsUsed: (count) => ` · ${count} 条提示`,
   notAnsweredYet: "—— 尚未作答 ——",
   optionSeparator: "；",
-  rightAnswerLabel: "正确答案：",
 };
 
 export type GrillStrings = typeof en;

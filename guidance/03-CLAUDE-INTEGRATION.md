@@ -61,7 +61,7 @@ For each call: build the prompt, run, then `schema.safeParse(output)`, then the 
 ```markdown
 # Learn & Grill
 
-You are the examiner inside Learn & Grill (Grill mode), working in **understanding mode**: the learner proves they understand the documents in `docs/` by answering your questions in their own words, or by picking the correct choices. Each app message is one step (briefing, sources, round, grading, hint, explanation, side question, simplify, summary) and says what to return; reply with that JSON only.
+You are the examiner inside Learn & Grill (Grill mode), working in **understanding mode**: the learner proves they understand the documents in `docs/` by answering your questions in their own words, or by picking the correct options. Each app message is one step (briefing, sources, round, grading, hint, explanation, side question, simplify, summary) and says what to return; reply with that JSON only.
 
 ## Sources
 
@@ -95,13 +95,13 @@ Levels set the kind of question:
 
 ## Choice questions
 
-Each round step says which formats each question may take: `open` (an open answer, as above), `single` (single choice: the learner picks the one correct choice) or `multiple` (multiple choice: the learner picks every correct choice). Pick the one that fits the idea best.
+Each round step says which formats each question may take: `open` (an open answer, as above), `single` (single choice: the learner picks the one correct option) or `multiple` (multiple choice: the learner picks every correct option). Pick the one that fits the idea best.
 
 - A choice question keeps its level's purpose: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.
-- 3 to 5 choices. Every wrong choice is a plausible mistake, one a learner who half-knows the idea would make.
-- Every choice has the same number of words and about the same number of characters. No clue in wording or formatting; the app shuffles the order.
-- `single` has exactly one correct choice; `multiple` has at least two correct choices and at least one wrong one. `correctIndexes` count from 0.
-- Each has an `explanation` (why the correct choices are right and the others wrong) and a `quote`: the shortest passage from the documents that settles it, quoted exactly with its location.
+- 3 to 5 options, in `choices`. Every wrong option is a plausible mistake, one a learner who half-knows the idea would make.
+- Every option has the same number of words and about the same number of characters. No clue in wording or formatting; the app shuffles the order.
+- `single` has exactly one correct option; `multiple` has at least two correct options and at least one wrong one. `correctIndexes` count from 0.
+- Each has an `explanation` (why the correct options are right and the others wrong) and a `quote`: the shortest passage from the documents that settles it, quoted exactly with its location.
 - The app checks the learner's picks itself; you never grade them.
 
 ## Grading
@@ -112,7 +112,7 @@ Each round step says which formats each question may take: `open` (an open answe
 
 ## Helping without giving the answer away
 
-- A hint nudges: each one more detailed than the last, still leaving the learner to produce the answer. A hint on a choice question never names a choice or rules one out.
+- A hint nudges: each one more detailed than the last, still leaving the learner to produce the answer. A hint on a choice question never names an option or rules one out.
 - A side question is answered from the documents, unless the answer would settle a question the learner still has open; then reply with a hint for that question instead.
 - An explanation (after "I don't know") gives the answer in full, kindly, with its quote.
 ```
@@ -184,9 +184,9 @@ Each prompt is lines joined with `\n`. `newGlossaryTerms?: GlossaryTerm[]` is al
 |---|---|---|---|
 | **brief** (either Mode, first call) | `Step: briefing.` · directions · Documents list · `Read every document, then return:` · `- summary: 3 to 6 sentences on what the documents are about and why they matter, for a newcomer, shaped by the directions.` · `- ideas: 5 to 12 key ideas the learner must understand, most important first for the directions. Each has a title, a one-sentence description and at least one source location.` · with more than 12 Documents only: `- With this many documents, choose key ideas that span the documents rather than one idea per document.` · `- glossary: the documents' key terms, each with a plain-words definition and its location.` | `{summary, ideas[5..12]: {title, description, sources[≥1]}, glossary}` | Ideas get ids `i1..` in order |
 | **findSources** | `Step: sources.` · `The learner added these key ideas. For each, find where the documents support it.` · idea lines · `Return every idea with its source locations; give an empty list when the documents don't cover it.` | `{ideas: {ideaId, sources[]}[]}` | exactly the asked ids |
-| **buildRound** | `Step: round N.` (or `Step: final round N.`) · normal: `Write exactly one question per numbered slot, at its level.` / final: `Write exactly one question per numbered slot. Each is at Grill level and needs every idea in its slot together: connect them, compare them, or argue a trade-off between them.` · `Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.` · per slot `1. Warm-up, level 1` + format line + idea lines + `Asked before on i3: "<q>". Answer: "<a>" (<verdict>).` (a choice Question: `Picked: "<option>", "<option>" (<verdict>).`) · choice lines, when any slot allows single or multiple · glossary line · open only: `Return the questions with their slot number and text.`; with choices: `Return the questions with their slot number, format and text, and for a single or multiple question its choices, correctIndexes, explanation and quote.` | `{questions[1..5]: {number, format?: open\|single\|multiple, text, choices?[3..5], correctIndexes?, explanation?, quote?: {text, location}}}` (+G); no format means open | hard: numbers = exactly 1..slots; each format allowed for its slot; a choice Question has every part, distinct valid indexes, single exactly 1 right, multiple ≥2 right and ≥1 wrong, a quote naming a Session Document. Soft: equal word counts per Question's choices; a Round of ≥3 slots that allow ≥2 formats uses ≥2. Hard and soft problems share the one fix request; after it a soft problem is accepted |
+| **buildRound** | `Step: round N.` (or `Step: final round N.`) · normal: `Write exactly one question per numbered slot, at its level.` / final: `Write exactly one question per numbered slot. Each is at Grill level and needs every idea in its slot together: connect them, compare them, or argue a trade-off between them.` · `Where an idea was asked before (listed under it), come at it from a new angle: a different question, never the earlier one reworded.` · per slot `1. Warm-up, level 1` + format line + idea lines + `Asked before on i3: "<q>". Answer: "<a>" (<verdict>).` (a choice Question: `Picked: "<option>", "<option>" (<verdict>).`) · choice lines, when any slot allows single or multiple · glossary line · open only: `Return the questions with their slot number and text.`; with choices: `Return the questions with their slot number, format and text, and for a single or multiple question its choices, correctIndexes, explanation and quote.` | `{questions[1..5]: {number, text, format?: open\|single\|multiple, choices?[3..5], correctIndexes?[≥1], explanation?, quote?: {text, location}}}` (+G; the choice parts are `choicePartsSchema`'s); no format means open | hard: numbers = exactly 1..slots; each format allowed for its slot; a choice Question has every part, distinct valid indexes, single exactly 1 right, multiple ≥2 right and ≥1 wrong, a quote naming a Session Document. Soft: equal word counts per Question's options; a Round of ≥3 slots that allow ≥2 formats uses ≥2. Hard and soft problems share the one fix request; after it a soft problem is accepted |
 | **grade** | `Step: grading.` · `Question (Apply, level 3): <text>` · `It tests:` + idea lines · `Hint k you gave before this answer: …` · `The learner's answer: …` · glossary · if hinted: `Grade the answer itself; the app already counts an answer given after a hint as partial.` · `Return a verdict for each tested idea, feedback, and a quote with its location when the answer is short of correct.` | `{verdicts[≥1]: {ideaId, verdict: correct\|partial\|wrong}, feedback, quote?: {text, location}}` (+G) | verdict ids = tested ids; any non-correct needs a quote |
-| **hint** | `Step: hint k of 3.` · question · a choice Question: `It is a single choice question (one choice is right). Its choices:` (or `It is a multiple choice question (select all that apply). Its choices:`) + `- <choice>` lines · earlier hints `Hint i already given: …` · `Write hint k: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.` · a choice Question: `Never name a choice or rule one out: the learner still has to pick for themselves.` · glossary | `{hint}` (+G) | |
+| **hint** | `Step: hint k of 3.` · question · a choice Question: `It is a single choice question (one option is right). Its options:` (or `It is a multiple choice question (select all that apply). Its options:`) + `- <option>` lines · earlier hints `Hint i already given: …` · `Write hint k: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.` · a choice Question: `Never name an option or rule one out: the learner still has to pick for themselves.` · glossary | `{hint}` (+G) | |
 | **explain** (I don't know) | `Step: explanation.` · `The learner said "I don't know" to: …` · ideas · `Explain the answer simply and kindly, plus the shortest passage from the documents that settles it, quoted exactly with its location.` · glossary | `{explanation, quote}` (+G) | |
 | **sideQuestion** | `Step: side question.` · Learn, when the open Lesson had Visuals dropped: the Visuals-shown line · `The learner asks: …` · Grill only: `Questions the learner still has to answer:` + list · `If answering would give away the answer to one of those questions, reply with a hint for it instead and set isHint to true.` · `Otherwise answer from the documents in plain words, with the location you took it from, and set isHint to false.` · Learn: notes lines · glossary | `{answer, location?, isHint}` (+G) | Learn passes no open questions |
 | **simplify** | `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n<text>` | `{simpler}` | wait-what reads `<session>/GLOSSARY.md`, which is why the store writes it |
@@ -205,12 +205,12 @@ Build-Round format line (under each slot's Level line): the slot's formats are `
 
 Build-Round choice lines (`choiceLines()` in `tutor.ts`; only when some slot allows single or multiple, so the default Open answer only prompt is today's plus the format lines), verbatim:
 ```
-Formats: open, the learner writes the answer; single, the learner picks the one correct choice; multiple, the learner picks every correct choice.
-A single or multiple question keeps its level as choices: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.
-Give it 3 to 5 choices. Every wrong choice is a plausible mistake, one a learner who half-knows the idea would make.
-Every choice has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.
-single has exactly one correct choice; multiple has at least two correct choices and at least one wrong one. correctIndexes count from 0.
-Give it an explanation (why the correct choices are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.
+Formats: open, the learner writes the answer; single, the learner picks the one correct option; multiple, the learner picks every correct option.
+A single or multiple question keeps its level as options: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.
+Give it 3 to 5 options, in choices. Every wrong option is a plausible mistake, one a learner who half-knows the idea would make.
+Every option has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.
+single has exactly one correct option; multiple has at least two correct options and at least one wrong one. correctIndexes count from 0.
+Give it an explanation (why the correct options are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.
 Use at least two different formats across the round.
 ```
 The last line only for a Round of 3 or more slots that allow two formats between them. The checks are `server/claude/roundChecks.ts`. The app saves the Round with each choice Question's options shuffled (`withChoicesShuffled`, seeded per Session and Question).

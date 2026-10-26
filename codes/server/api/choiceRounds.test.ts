@@ -191,12 +191,12 @@ describe("a Round built with choice Questions", () => {
     expect(lines).toContain("5. Apply, level 3");
     expect(lines[lines.indexOf("5. Apply, level 3") + 1]).toBe("Format: open or multiple, whichever fits.");
     expect(lines.slice(-9)).toEqual([
-      "Formats: open, the learner writes the answer; single, the learner picks the one correct choice; multiple, the learner picks every correct choice.",
-      "A single or multiple question keeps its level as choices: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.",
-      "Give it 3 to 5 choices. Every wrong choice is a plausible mistake, one a learner who half-knows the idea would make.",
-      "Every choice has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.",
-      "single has exactly one correct choice; multiple has at least two correct choices and at least one wrong one. correctIndexes count from 0.",
-      "Give it an explanation (why the correct choices are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.",
+      "Formats: open, the learner writes the answer; single, the learner picks the one correct option; multiple, the learner picks every correct option.",
+      "A single or multiple question keeps its level as options: Warm-up, pick the fact; Explain, pick the right explanation; Apply, pick what happens in a scenario; Grill, spot the flaw.",
+      "Give it 3 to 5 options, in choices. Every wrong option is a plausible mistake, one a learner who half-knows the idea would make.",
+      "Every option has the same number of words and about the same number of characters, with no clue in the wording; the app shuffles the order.",
+      "single has exactly one correct option; multiple has at least two correct options and at least one wrong one. correctIndexes count from 0.",
+      "Give it an explanation (why the correct options are right and the others wrong) and a quote: the shortest passage from the documents that settles it, quoted exactly with its location.",
       "Use at least two different formats across the round.",
       "Glossary so far: Vapour. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
       "Return the questions with their slot number, format and text, and for a single or multiple question its choices, correctIndexes, explanation and quote.",
@@ -310,12 +310,12 @@ describe("the build-Round checks", () => {
     expect(retry?.prompt).toBe(
       `${first?.prompt}\n\nYour previous reply was rejected: ${[
         "question 2 lists a correct index twice.",
-        "question 2 is multiple, so it needs at least two correct choices (got 1).",
-        "question 3 has a correct index past its 4 choices (they count from 0).",
-        "question 3 is single, so it needs exactly one correct choice (got 2).",
+        "question 2 is multiple, so it needs at least two correct options (got 1).",
+        "question 3 has a correct index past its 4 options (they count from 0).",
+        "question 3 is single, so it needs exactly one correct option (got 2).",
         "question 4's quote cites notes.pdf, which isn't one of the documents (water.pdf).",
-        "question 5 is multiple, so it needs at least one wrong choice (all 4 are correct).",
-        "question 1 has choices of 1, 2, 2, 1 words: give every choice the same number of words.",
+        "question 5 is multiple, so it needs at least one wrong option (all 4 are correct).",
+        "question 1 has options of 1, 2, 2, 1 words: give every option the same number of words.",
       ].join(" ")}\nReply again with valid JSON for this step.`,
     );
     // The retry still breaks both soft checks: kept as it is.
@@ -364,7 +364,7 @@ describe("a Hint on a choice Question", () => {
     const id = await briefed(harness);
     writeIn(harness);
     await sendCommand(harness, id, { type: "acceptBriefing" });
-    const choices: string[] = (await readView(harness, id)).grill.rounds[0].questions[0].choices;
+    const options: string[] = (await readView(harness, id)).grill.rounds[0].questions[0].choices;
 
     await sendCommand(harness, id, { type: "hint", questionId: "r1q1" });
 
@@ -373,10 +373,10 @@ describe("a Hint on a choice Question", () => {
       [
         "Step: hint 1 of 3.",
         "Question (Warm-up, level 1): Single 1?",
-        "It is a single choice question (one choice is right). Its choices:",
-        ...choices.map((choice) => `- ${choice}`),
+        "It is a single choice question (one option is right). Its options:",
+        ...options.map((option) => `- ${option}`),
         "Write hint 1: a nudge towards the answer, more detailed than any earlier hint, that still leaves the learner to work out the answer. Point at the idea, never at a page or slide.",
-        "Never name a choice or rule one out: the learner still has to pick for themselves.",
+        "Never name an option or rule one out: the learner still has to pick for themselves.",
         "Glossary so far: Vapour. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
       ].join("\n"),
     );
