@@ -1,5 +1,6 @@
 // Every zod schema shared by server and web. Types are inferred from these, never written by hand.
 import { z } from "zod";
+import { defaultMaxPages, maxMaxPages } from "./webLinks";
 
 export const modelSchema = z.enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"]);
 export type Model = z.infer<typeof modelSchema>;
@@ -569,6 +570,61 @@ export const webProblemSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unsupportedType"), contentType: z.string() }),
 ]);
 export type WebProblem = z.infer<typeof webProblemSchema>;
+
+// Starts crawling a Web link from the new-Session form: at most `maxPages` items (50 unless given, 1–200). The link
+// itself is checked by the crawl API, which words its problem in the Language.
+export const crawlRequestSchema = z.object({
+  url: z.string(),
+  maxPages: z.number().int().min(1).max(maxMaxPages).default(defaultMaxPages),
+});
+export type CrawlRequest = z.infer<typeof crawlRequestSchema>;
+
+// One item a crawl found, in the order fetched; a page whose content an earlier item has is left out. `id` is its
+// content hash, which the fetched-pages store keeps its original by (null for an item that failed, with its `problem`
+// worded in the Language). `name` is what its Document would be called: the page's title, else its first heading,
+// else its address's last part, made safe and unique as Document names are. `address` is where it was fetched from,
+// after redirects. `words` is the main text's word count (null for a PDF, whose text the server doesn't read, and for
+// a failed item); `readable` is false for a failed item, an empty file, and a page with fewer than 30 words.
+// `alreadyFetched`: the store held this content before the crawl.
+export const foundItemSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string(),
+  address: z.string(),
+  type: documentTypeSchema.nullable(),
+  words: z.number().nullable(),
+  readable: z.boolean(),
+  problem: z.string().optional(),
+  alreadyFetched: z.boolean(),
+});
+export type FoundItem = z.infer<typeof foundItemSchema>;
+
+// A crawl as the form follows it, and each event of its stream: running (the items found so far, and the address
+// being fetched, null until the first page's fetch); ended with its items (done, stopped at the limit with more left,
+// cancelled); or refused before any page was fetched, with the reason worded in the Language.
+const crawlFields = { id: z.string(), url: z.string(), maxPages: z.number() };
+export const crawlViewSchema = z.discriminatedUnion("state", [
+  z.object({ ...crawlFields, state: z.literal("running"), found: z.number(), fetching: z.string().nullable() }),
+  z.object({
+    ...crawlFields,
+    state: z.enum(["done", "stoppedAtLimit", "cancelled"]),
+    items: z.array(foundItemSchema),
+  }),
+  z.object({ ...crawlFields, state: z.literal("refused"), refusal: z.string() }),
+]);
+export type CrawlView = z.infer<typeof crawlViewSchema>;
+
+// What the fetched-pages store keeps beside a fetched original: where it was found and fetched from, its title (an
+// HTML page's, else null), its Document type and its Content-Type as served, which gives the charset it is read in.
+export const fetchedPageSchema = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  address: z.string(),
+  finalAddress: z.string(),
+  title: z.string().nullable(),
+  type: documentTypeSchema,
+  contentType: z.string(),
+  fetchedAt: z.iso.datetime(),
+});
+export type FetchedPage = z.infer<typeof fetchedPageSchema>;
 
 // What the Restore dialog lists: the Sessions deleted with their folder kept, most recently removed first.
 export const removedSessionsSchema = z.object({ sessions: z.array(sessionListItemSchema) });

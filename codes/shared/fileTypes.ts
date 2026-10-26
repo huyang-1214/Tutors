@@ -51,6 +51,11 @@ export function documentTypeOf(fileName: string): DocumentType | null {
   );
 }
 
+// The extension a file of this type is named with: ".html" for HTML, ".pdf" for PDF…
+export function extensionOf(type: DocumentType): string {
+  return documentTypeInfo[type].extensions[0];
+}
+
 // How the copy itself is read: PDF as a PDF, TXT and MD as plain text, or null for a type converted to text first.
 export function readAsItIs(type: DocumentType): "pdf" | "text" | null {
   const info: DocumentTypeInfo = documentTypeInfo[type];

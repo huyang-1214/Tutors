@@ -166,7 +166,7 @@ function planDocuments(dropped: DroppedDocument[]): PlannedDocument[] {
 }
 
 // The base name only, without characters Windows forbids, trailing dots or spaces, or a reserved device name.
-function safeDocumentName(fileName: string): string {
+export function safeDocumentName(fileName: string): string {
   const name = (fileName.split(/[\\/]/).pop() ?? "")
     // eslint-disable-next-line no-control-regex -- control characters are exactly what must go
     .replace(/[\u0000-\u001f<>:"|?*]/g, "_")
@@ -176,7 +176,8 @@ function safeDocumentName(fileName: string): string {
 }
 
 // `name (2).ext`, `name (3).ext`… when the name is already used (case-insensitively, as Windows compares).
-function unusedName(name: string, usedNames: ReadonlySet<string>): string {
+// `usedNames` holds the names in lower case.
+export function unusedName(name: string, usedNames: ReadonlySet<string>): string {
   const dot = name.lastIndexOf(".");
   const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let copy = 1; ; copy++) {

@@ -7,13 +7,12 @@
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { DocumentType, WebProblem } from "../../shared/schemas";
+import { defaultMaxPages, maxMaxPages } from "../../shared/webLinks";
 import { extractLinks } from "./links";
 import { allowEverything, parseRobots, type Robots } from "./robots";
 import { scopeOf, type Scope } from "./scope";
 import type { WebFetcher, WebFetchResult } from "./webFetcher";
 
-export const defaultMaxPages = 50;
-export const maxMaxPages = 200;
 export const defaultCrawlPauseMs = 1000;
 
 // One address the crawl fetched, in the order fetched. `address` is as linked (normalised, no fragment);

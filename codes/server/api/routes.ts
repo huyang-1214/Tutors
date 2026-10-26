@@ -17,6 +17,7 @@ import {
   type SessionsFolders,
 } from "../../shared/schemas";
 import {
+  CrawlNotFoundError,
   DocumentError,
   DocumentNotFoundError,
   InvalidFolderError,
@@ -24,6 +25,7 @@ import {
   SessionNameError,
   SessionNotFoundError,
   SessionsFolderError,
+  WebLinkError,
 } from "../errors";
 import type { Ingest } from "../ingest/ingest";
 import type { SessionService } from "../sessions/service";
@@ -158,12 +160,17 @@ export function createRoutes(
 
 // Every API error as `{ error }` with its status code.
 export function answerError(error: Error, c: Context): Response {
-  if (error instanceof SessionNotFoundError || error instanceof DocumentNotFoundError) {
+  if (
+    error instanceof SessionNotFoundError ||
+    error instanceof DocumentNotFoundError ||
+    error instanceof CrawlNotFoundError
+  ) {
     return c.json({ error: error.message }, 404);
   }
   if (
     error instanceof SessionNameError ||
     error instanceof DocumentError ||
+    error instanceof WebLinkError ||
     error instanceof SessionsFolderError ||
     error instanceof InvalidFolderError
   ) {

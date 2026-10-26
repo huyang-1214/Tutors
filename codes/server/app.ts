@@ -1,4 +1,4 @@
-// The outer Hono app: the Settings and Sessions folders routes, the open Sessions folder's own app (every other API request is
+// The outer Hono app: the Settings, Sessions folders and crawl routes, the open Sessions folder's own app (every other API request is
 // forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -10,6 +10,7 @@ import {
   type Language,
   type SessionsFolders,
 } from "../shared/schemas";
+import { createCrawlRoutes } from "./api/crawlRoutes";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import { createSettingsRoutes } from "./api/settingsRoutes";
@@ -27,6 +28,9 @@ import { createSessionStore, type SessionStore } from "./sessions/store";
 import { createTranslateSession } from "./sessions/translateSession";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
 import { createSettingsStore } from "./settings/settingsStore";
+import { createCrawler } from "./web/crawler";
+import { createCrawls } from "./web/crawls";
+import { createFetchedPagesStore } from "./web/fetchedPages";
 import type { WebFetcher } from "./web/webFetcher";
 
 export type AppFolders = {
@@ -63,6 +67,13 @@ export function createApp(deps: AppDeps): App {
   // The conversion cache belongs to the app, not to a Sessions folder, so it outlives a switch.
   const ingest = createIngest({ cacheDir: deps.folders.cacheDir, exporter: deps.exporter });
   const settings = createSettingsStore(deps.folders.settingsFile);
+  // Crawls belong to no Session, and the pages they fetch are kept in the cache folder: both outlive a switch too.
+  const fetchedPages = createFetchedPagesStore(deps.folders.cacheDir);
+  const crawls = createCrawls({
+    crawler: createCrawler({ fetcher: deps.webFetcher, pauseMs: deps.crawlPauseMs }),
+    fetchedPages,
+    language: settings.language,
+  });
   let open: OpenSessionsFolder | undefined;
   const control = createSessionsFolderControl({
     settings,
@@ -81,6 +92,7 @@ export function createApp(deps: AppDeps): App {
   const hono = new Hono();
   hono.route("/", createSettingsRoutes(settings));
   hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker));
+  hono.route("/", createCrawlRoutes(crawls));
   hono.all("/api/*", (c) => opened().app.fetch(c.req.raw, c.env));
   if (deps.webRoot !== undefined) {
     hono.use("*", serveStatic({ root: deps.webRoot }));

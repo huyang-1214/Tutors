@@ -155,7 +155,7 @@ const en = {
     lessonNumber: (number: number): string => `Lesson ${number}`,
     reviewLessonHeading: (number: number, title: string): string => `Review lesson ${number}: ${title}`,
   },
-  // A Web link: why a page or linked file wasn't fetched, and why a crawl was refused.
+  // A Web link: why a page or linked file wasn't fetched, why a crawl was refused, and a crawl that failed.
   web: {
     problem: enWebProblem,
     // A refused crawl: robots.txt's refusal says how to add the pages instead; any other is the link's problem.
@@ -163,6 +163,8 @@ const en = {
       problem.kind === "robotsDisallowed"
         ? "This site asks not to be crawled. To study its pages, save them from your browser (Ctrl+S) and drop the files in."
         : enWebProblem(problem),
+    // A crawl that stopped on a fault of the app's own.
+    crawlFailed: "Something went wrong on the server while finding the pages.",
   },
 };
 
@@ -227,6 +229,7 @@ const zh: ServerStrings = {
       problem.kind === "robotsDisallowed"
         ? "这个网站要求不要被抓取。要学习它的网页，可以在浏览器里保存（Ctrl+S），再把文件拖进来。"
         : zhWebProblem(problem),
+    crawlFailed: "查找网页时服务器出了问题。",
   },
 };
 

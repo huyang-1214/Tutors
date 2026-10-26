@@ -1,5 +1,5 @@
-// Errors the API maps to status codes: not found → 404, name, Document, Sessions folder and restore folder problems
-// → 400, rule errors → 409.
+// Errors the API maps to status codes: not found → 404, name, Document, Web link, Sessions folder and restore folder
+// problems → 400, rule errors → 409.
 import type { SessionCommand } from "../shared/schemas";
 
 export class SessionNotFoundError extends Error {
@@ -13,6 +13,16 @@ export class DocumentNotFoundError extends Error {
     super("Document not found.");
   }
 }
+
+// A crawl the app doesn't know: never started, or started before the app last restarted.
+export class CrawlNotFoundError extends Error {
+  constructor() {
+    super("Crawl not found.");
+  }
+}
+
+// A Web link the crawl API refuses before crawling: not an address, or not http or https. Worded in the Language.
+export class WebLinkError extends Error {}
 
 export class SessionNameError extends Error {}
 
