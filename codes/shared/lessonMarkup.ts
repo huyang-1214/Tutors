@@ -9,6 +9,14 @@ import type { GlossaryTerm } from "./schemas";
 const open = "";
 const close = "";
 
+const parkedPiece = new RegExp(`${open}(\\d+)${close}`, "g");
+
+// A `$` opens maths only when not followed by a space, and closes it only when not preceded by one, so "$5 and $10"
+// stays text.
+const inlineMaths = /\$(?=\S)([^$]+?)(?<=\S)\$/g;
+const bold = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g;
+const italic = /\*(?=\S)(.+?)(?<=\S)\*/g;
+
 export type MarkupOptions = {
   // Block text: paragraphs, lists and display maths, as a Lesson's text has.
   block?: boolean;
@@ -31,15 +39,24 @@ export function renderMarkup(
   let html = escapeHtml(text.replaceAll(open, "").replaceAll(close, ""));
   // Display maths first, so its `$$` never reads as two inline `$`. It may run over several lines.
   if (block) html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_match, tex: string) => maths(tex.trim(), true));
-  // A `$` opens maths only when not followed by a space, and closes it only when not preceded by one,
-  // so "$5 and $10" stays text.
-  html = html.replace(/\$(?=\S)([^$]+?)(?<=\S)\$/g, (_match, tex: string) => maths(tex, false));
-  html = html
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "<em>$1</em>");
+  html = html.replace(inlineMaths, (_match, tex: string) => maths(tex, false));
+  html = html.replace(bold, "<strong>$1</strong>").replace(italic, "<em>$1</em>");
   if (block) html = blocks(html);
   html = markGlossaryTerms(html, glossary, park, (definition) => renderMarkup(definition, [], { maths: mathsOutput }));
-  return html.replace(new RegExp(`${open}(\\d+)${close}`, "g"), (_match, index: string) => parked[Number(index)] ?? "");
+  return html.replace(parkedPiece, (_match, index: string) => parked[Number(index)] ?? "");
+}
+
+// Inline text as words alone, for where no markup can go (an image's accessible label): maths as its source without
+// the `$` signs, emphasis without its marks. A glossary term is a plain word in the text already. Not escaped.
+export function plainText(text: string): string {
+  const maths: string[] = [];
+  return text
+    .replaceAll(open, "")
+    .replaceAll(close, "")
+    .replace(inlineMaths, (_match, tex: string) => `${open}${maths.push(tex) - 1}${close}`)
+    .replace(bold, "$1")
+    .replace(italic, "$1")
+    .replace(parkedPiece, (_match, index: string) => maths[Number(index)] ?? "");
 }
 
 // Paragraphs are split by blank lines. Within one, consecutive lines starting "- " make a list and the other lines a

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkup } from "./lessonMarkup";
+import { plainText, renderMarkup } from "./lessonMarkup";
+
+describe("plain text", () => {
+  it.each([
+    ["maths without its $ signs, its * kept", "Here $a * b = c$ holds.", "Here a * b = c holds."],
+    ["emphasis without its marks", "It is **bold** and *slanted*.", "It is bold and slanted."],
+    ["dollar amounts as they are", "$5 and $10", "$5 and $10"],
+    ["markup characters unescaped", "<b> & 'q'", "<b> & 'q'"],
+  ])("gives %s", (_case, text, plain) => {
+    expect(plainText(text)).toBe(plain);
+  });
+});
 
 describe("safe renderer", () => {
   it.each([

@@ -4,7 +4,7 @@
 // SVGs are hand-drawn in a fixed coordinate space (`viewBox`), so they scale to the width they're given. They run no
 // script, and draw in `currentColor`: a series' colour is the stylesheet's (`.visual-s1`…), and with none, or on paper,
 // series still differ by dash pattern and marker, bars by fill pattern.
-import { escapeHtml, renderMarkup, type MarkupOptions } from "./lessonMarkup";
+import { escapeHtml, plainText, renderMarkup, type MarkupOptions } from "./lessonMarkup";
 import type { GlossaryTerm, Language, Visual } from "./schemas";
 import { stringsFor } from "./strings";
 import { isNumericCell } from "./visualChecks";
@@ -131,7 +131,7 @@ function chart(visual: Chart, strings: VisualStrings): string {
   const defs = visual.chartKind === "bar" ? `<defs>${patterns(id, visual.series.length)}</defs>` : "";
 
   const svg =
-    `<svg class="visual-drawing" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(visual.summary)}" ` +
+    `<svg class="visual-drawing" viewBox="0 0 ${width} ${height}" role="img" aria-label="${ariaLabel(visual)}" ` +
     `fill="currentColor" font-size="${fontSize}">${defs}${grid}${axes}${xTicks}${series}</svg>`;
   return svg + legend(visual, fill) + numbers(visual, strings);
 }
@@ -385,7 +385,7 @@ function diagram(visual: Extract<Visual, { kind: "diagram" }>): string {
   }
 
   return (
-    `<svg class="visual-drawing" viewBox="0 0 ${width} ${round(height)}" role="img" aria-label="${escapeHtml(visual.summary)}" ` +
+    `<svg class="visual-drawing" viewBox="0 0 ${width} ${round(height)}" role="img" aria-label="${ariaLabel(visual)}" ` +
     `fill="currentColor" font-size="${fontSize}"><g class="visual-steps">${steps}</g>${arrows.join("")}</svg>`
   );
 }
@@ -420,6 +420,11 @@ function wrapText(text: string, maxWidth: number, size: number): string[] {
     } else current = joined;
   }
   return current === "" ? lines : [...lines, current];
+}
+
+// A drawing's accessible label: its summary as a screen reader should read it, with no markup.
+function ariaLabel(visual: Visual): string {
+  return escapeHtml(plainText(visual.summary));
 }
 
 // A short, stable name for a text (FNV-1a, in base 36).

@@ -105,6 +105,20 @@ describe("a line chart", () => {
     expect(svg?.getAttribute("viewBox")).toMatch(/^0 0 \d+ \d+$/);
   });
 
+  it("is labelled in plain text: maths without its $ signs, no emphasis marks, glossary terms as their words", () => {
+    const summary = "**Compound interest** grows as $A = P(1 + r)^t$, *faster* every year.";
+    const glossary = [{ term: "compound interest", definition: "Interest on interest." }];
+    const label = (visual: Visual) =>
+      parsed(renderVisual(visual, glossary, "en"))
+        .querySelector("svg")
+        ?.getAttribute("aria-label");
+
+    expect(label({ ...growthChart, summary })).toBe("Compound interest grows as A = P(1 + r)^t, faster every year.");
+    expect(label({ kind: "diagram", summary, sources, steps: [{ label: "a" }, { label: "b" }], loops: false })).toBe(
+      "Compound interest grows as A = P(1 + r)^t, faster every year.",
+    );
+  });
+
   it("labels both axes, and ticks the y axis at round numbers covering the values", () => {
     const svg = parsed(renderVisual(growthChart, [], "en")).querySelector("svg")!;
 
