@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  answerEveryQuestion,
   claudeProjectsFolder,
   createTestApp,
   postSession,
@@ -38,10 +39,7 @@ async function learning(app: TestApp, count = 5): Promise<void> {
   await send(app, { type: "learnAcceptBriefing" });
 }
 
-async function answer(app: TestApp, lessonNumber: number): Promise<void> {
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 0, chosenIndexes: [0] });
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 1, chosenIndexes: [0, 1] });
-}
+const answer = (app: TestApp, lessonNumber: number) => answerEveryQuestion(app, "Water cycle", lessonNumber);
 
 describe("Regenerate lesson", () => {
   it("writes the Lesson afresh in a new conversation, following the Notes, and keeps its number and page", async () => {
@@ -57,7 +55,7 @@ describe("Regenerate lesson", () => {
       recap: ["Heat lifts water.", "Vapour rises."],
       buildsOnIdeaIds: [],
       referenceEntries: [],
-      quiz: [0, 1].map((index) => ({
+      quiz: [0, 1, 2, 3].map((index) => ({
         question: `Question ${index + request.context.lessonNumber}?`,
         kind: "single",
         choices: ["One choice here", "Two choice here", "Red choice here"],

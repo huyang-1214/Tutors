@@ -3,13 +3,7 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { modeOfCommand } from "../shared/modes";
-import {
-  grillCommandSchema,
-  learnCommandSchema,
-  sharedCommandSchema,
-  type Language,
-  type SessionsFolders,
-} from "../shared/schemas";
+import { grillCommandSchema, learnCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
 import { createCrawlRoutes } from "./api/crawlRoutes";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
@@ -28,7 +22,7 @@ import { createSharedCommands } from "./sessions/sharedCommands";
 import { createSessionStore, type SessionStore } from "./sessions/store";
 import { createTranslateSession } from "./sessions/translateSession";
 import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock } from "./settings/sessionsFolders";
-import { createSettingsStore } from "./settings/settingsStore";
+import { createSettingsStore, type SettingsStore } from "./settings/settingsStore";
 import { createCrawler } from "./web/crawler";
 import { createCrawls } from "./web/crawls";
 import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
@@ -84,7 +78,7 @@ export function createApp(deps: AppDeps): App {
     lock: deps.sessionsFolderLock,
     isBusy: () => open?.service.hasQueuedCommands() ?? false,
     open(folder) {
-      open = openSessionsFolder(folder, deps, ingest, pdfTexts, fetchedPages, () => control.list(), settings.language);
+      open = openSessionsFolder(folder, deps, ingest, pdfTexts, fetchedPages, () => control.list(), settings);
     },
   });
   const opened = (): OpenSessionsFolder => {
@@ -122,13 +116,14 @@ function openSessionsFolder(
   // What crawls fetched, which Start makes Documents of.
   fetchedPages: FetchedPagesStore,
   sessionsFolders: () => SessionsFolders,
-  // The Language Setting, read when each Claude call is made and each text for the learner is written.
-  language: () => Language,
+  // The Language Setting, read when each Claude call is made and each text for the learner is written; the Quiz length
+  // Setting, read when each Lesson is written.
+  { language, quizLength }: Pick<SettingsStore, "language" | "quizLength">,
 ): OpenSessionsFolder {
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, fetchedPages, language, pdfTexts);
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
-  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
+  const learn = createLearnCommands(store, createLearnTutor(deps.runner, language, quizLength), language);
   const translate = createTranslateSession(store, createTranslator(deps.runner), language);
   const service = createSessionService(
     store,

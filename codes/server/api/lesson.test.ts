@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createTestApp,
@@ -6,6 +8,7 @@ import {
   postSession,
   readView,
   sendCommand,
+  setQuizLength,
   type TestApp,
 } from "./testApp";
 
@@ -56,6 +59,20 @@ const lessonReply = {
       correctIndexes: [0, 1],
       explanation: "Heat makes vapour; cold doesn't.",
     },
+    {
+      question: "Where does the vapour go?",
+      kind: "single",
+      choices: ["Up to clouds", "Down into rocks", "Out to space"],
+      correctIndexes: [0],
+      explanation: "Warm vapour rises.",
+    },
+    {
+      question: "What warms the sea?",
+      kind: "single",
+      choices: ["The sun", "The moon", "The wind"],
+      correctIndexes: [0],
+      explanation: "The sun's heat warms the sea.",
+    },
   ],
   newGlossaryTerms: [{ term: "Vapour", definition: "Water as a gas." }],
 };
@@ -99,6 +116,7 @@ describe("the first Lesson", () => {
         "Grill statuses: Grill hasn't questioned the learner yet.",
         "Teach i1: Idea 1. What idea 1 says.",
         'Its source locations: [{"file":"water.pdf","page":1}].',
+        "Write exactly 4 quiz questions.",
         ...lessonVisualLines,
         "Glossary so far: Evaporation. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
         "Return the lesson JSON.",
@@ -288,11 +306,63 @@ describe("opening a Lesson", () => {
   });
 });
 
+describe("the Quiz length", () => {
+  it("is read as each Lesson is written, so a change applies to the next one", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    await setQuizLength(harness, 3);
+    harness.setReply("lesson", () => ({ ...lessonReply, quiz: lessonReply.quiz.slice(0, 3) }));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+    await setQuizLength(harness, 2);
+    harness.setReply("lesson", () => ({ ...lessonReply, title: "Clouds form", quiz: lessonReply.quiz.slice(0, 2) }));
+    await send(harness, { type: "openLesson" });
+
+    const prompts = harness.runner.requestsFor("lesson").map(({ prompt }) => prompt);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain("\nWrite exactly 3 quiz questions.\n");
+    expect(prompts[1]).toContain("\nWrite exactly 2 quiz questions.\n");
+    const lessons = (await readView(harness, "Water cycle")).learn.lessons;
+    expect(lessons.map(({ quiz }: { quiz: unknown[] }) => quiz.length)).toEqual([3, 2]);
+  });
+
+  it.each([2, 3, 4])("leaves a Lesson saved with %i questions as it is", async (count) => {
+    harness = await createTestApp();
+    await learning(harness);
+    await send(harness, { type: "learnAcceptBriefing" });
+    const learnFile = join(harness.folders.sessionsFolder, "Water cycle", "learn", "learn.json");
+    const saved = JSON.parse(readFileSync(learnFile, "utf8"));
+    saved.lessons[0].quiz = saved.lessons[0].quiz.slice(0, count);
+    writeFileSync(learnFile, JSON.stringify(saved));
+
+    await setQuizLength(harness, 6);
+    harness.restart();
+
+    expect((await readView(harness, "Water cycle")).learn.lessons[0].quiz).toEqual(saved.lessons[0].quiz);
+  });
+
+  it.each([1, 8])("can be %i question(s), which the Lesson is written with at once", async (quizLength) => {
+    harness = await createTestApp();
+    await learning(harness);
+    await setQuizLength(harness, quizLength);
+    const quiz = Array.from({ length: quizLength }, (_, index) => lessonReply.quiz[index % 4]);
+    harness.setReply("lesson", () => ({ ...lessonReply, quiz }));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    expect(harness.runner.requestsFor("lesson")).toHaveLength(1);
+    expect((await readView(harness, "Water cycle")).learn.lessons[0].quiz).toHaveLength(quizLength);
+  });
+});
+
 describe("the lesson reply checks", () => {
   it("retries a Quiz whose single question has two correct choices, and fails after the second", async () => {
     harness = await createTestApp();
     await learning(harness);
-    const broken = { ...lessonReply, quiz: [{ ...lessonReply.quiz[0], correctIndexes: [0, 1] }, lessonReply.quiz[1]] };
+    const broken = {
+      ...lessonReply,
+      quiz: [{ ...lessonReply.quiz[0], correctIndexes: [0, 1] }, ...lessonReply.quiz.slice(1)],
+    };
     harness.setReply("lesson", () => broken);
 
     await send(harness, { type: "learnAcceptBriefing" });
@@ -317,7 +387,7 @@ describe("the lesson reply checks", () => {
       ...lessonReply,
       quiz: [
         { ...lessonReply.quiz[0], choices: ["Heat from the sun", "Wind", "Cold air from above"] },
-        lessonReply.quiz[1],
+        ...lessonReply.quiz.slice(1),
       ],
     };
     harness.setReply("lesson", () => uneven);
@@ -337,7 +407,7 @@ describe("the lesson reply checks", () => {
     await learning(harness);
     const uneven = {
       ...lessonReply,
-      quiz: [{ ...lessonReply.quiz[0], choices: ["太阳的热量", "风", "上方的冷空气"] }, lessonReply.quiz[1]],
+      quiz: [{ ...lessonReply.quiz[0], choices: ["太阳的热量", "风", "上方的冷空气"] }, ...lessonReply.quiz.slice(1)],
     };
     harness.setReply("lesson", () => uneven);
 
@@ -350,12 +420,47 @@ describe("the lesson reply checks", () => {
     );
   });
 
+  it("asks once more for as many questions as the Quiz length, then accepts the Lesson as it comes", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    harness.setReply("lesson", () => ({ ...lessonReply, quiz: lessonReply.quiz.slice(0, 2) }));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    const requests = harness.runner.requestsFor("lesson");
+    expect(requests).toHaveLength(2);
+    expect(
+      requests[1]?.prompt.endsWith(
+        "Your previous reply was rejected: the quiz has 2 questions: write exactly 4.\nReply again with valid JSON for this step.",
+      ),
+    ).toBe(true);
+    expect((await readView(harness, "Water cycle")).learn.lessons[0].quiz).toHaveLength(2);
+  });
+
+  it("names every problem in the one retry: the question count and unequal choices", async () => {
+    harness = await createTestApp();
+    await learning(harness);
+    harness.setReply("lesson", () => ({
+      ...lessonReply,
+      quiz: [{ ...lessonReply.quiz[0], choices: ["Heat from the sun", "Wind", "Cold air from above"] }],
+    }));
+
+    await send(harness, { type: "learnAcceptBriefing" });
+
+    expect(harness.runner.requestsFor("lesson")[1]?.prompt).toContain(
+      "Your previous reply was rejected: the quiz has 1 question: write exactly 4. quiz question 1 has choices of 4, 1, 4 words: give every choice the same number of words.",
+    );
+  });
+
   it("accepts Chinese choices with the same number of characters at once", async () => {
     harness = await createTestApp();
     await learning(harness);
     const even = {
       ...lessonReply,
-      quiz: [{ ...lessonReply.quiz[0], choices: ["太阳的热量", "海上的大风", "上方冷空气"] }, lessonReply.quiz[1]],
+      quiz: [
+        { ...lessonReply.quiz[0], choices: ["太阳的热量", "海上的大风", "上方冷空气"] },
+        ...lessonReply.quiz.slice(1),
+      ],
     };
     harness.setReply("lesson", () => even);
 

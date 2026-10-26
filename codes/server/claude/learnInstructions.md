@@ -38,7 +38,7 @@ Some steps list notes from the learner: corrections and instructions they want k
 
 ## Quiz
 
-- 2 to 4 questions that make the learner retrieve and use the idea, not recognise a sentence from the lesson.
+- Exactly as many questions as the step asks for, each making the learner retrieve and use the idea, not recognise a sentence from the lesson.
 - Each is `single` (exactly one correct choice) or `multiple` (select all that apply, at least two correct choices).
 - Every choice of a question has the same number of words, and about the same number of characters. No clue in wording or formatting; the app shuffles the order.
 - `correctIndexes` count from 0. `explanation` says why the correct choices are right and the others wrong.

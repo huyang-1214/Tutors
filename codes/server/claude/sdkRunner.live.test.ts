@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { Lesson, Session } from "../../shared/schemas";
+import { defaultQuizLength, type Lesson, type Session } from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
@@ -82,6 +82,7 @@ describe("SDK ClaudeRunner (live)", () => {
       "Grill statuses: Grill hasn't questioned the learner yet.",
       "Teach i1: Evaporation. The sun turns water in oceans and lakes into vapour that rises.",
       'Its source locations: [{"file":"water-cycle.pdf","page":1}].',
+      "Write exactly 4 quiz questions.",
       "Glossary so far: (empty). Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
       "Return the lesson JSON.",
       "",
@@ -160,7 +161,11 @@ describe("SDK ClaudeRunner (live)", () => {
     };
 
     const documentTexts = new Map([["savings.md", text]]);
-    const written = await createLearnTutor(createSdkRunner(), () => "en").writeLesson({
+    const written = await createLearnTutor(
+      createSdkRunner(),
+      () => "en",
+      () => defaultQuizLength,
+    ).writeLesson({
       session,
       sessionFolder: visualsFolder,
       idea,

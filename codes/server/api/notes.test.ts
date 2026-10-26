@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { answerEveryQuestion, createTestApp, postSession, readView, sendCommand, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -114,10 +114,7 @@ describe("Notes for Claude", () => {
     await send(harness, { type: "updateBriefing", ideas });
     await send(harness, { type: "learnAcceptBriefing" });
     await send(harness, { type: "openLesson" });
-    for (const number of [1, 2]) {
-      await send(harness, { type: "answerQuiz", lessonNumber: number, questionIndex: 0, chosenIndexes: [0] });
-      await send(harness, { type: "answerQuiz", lessonNumber: number, questionIndex: 1, chosenIndexes: [0, 1] });
-    }
+    for (const number of [1, 2]) await answerEveryQuestion(harness, "Water cycle", number);
     await send(harness, { type: "addNote", text: "Link them by the sun.", ideaId: "i2" });
 
     await send(harness, { type: "openReviewLesson" });

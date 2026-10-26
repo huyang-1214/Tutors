@@ -105,8 +105,8 @@ export type LearnTutor = ModeSteps & {
 
 const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
 
-// `language` is read as each call is made.
-export function createLearnTutor(runner: ClaudeRunner, language: () => Language): LearnTutor {
+// `language` and `quizLength` are read as each call is made.
+export function createLearnTutor(runner: ClaudeRunner, language: () => Language, quizLength: () => number): LearnTutor {
   // What every Learn step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
     ...conversationRequest(learnSetup, language(), call),
@@ -133,6 +133,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, documentTexts, ...call }) {
       const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
+      const questions = quizLength();
       return lessonStep(documentTexts, {
         step: "lesson",
         context: {
@@ -149,6 +150,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           grillStatusesLine(session.ideas, grill),
           `Teach ${idea.id}: ${idea.title}. ${idea.description}`,
           `Its source locations: ${JSON.stringify(idea.sources)}.`,
+          quizLengthLine(questions),
           ...visualLines(),
           ...regenerateLines(regenerate),
           ...notesLines(session, [idea.id]),
@@ -158,13 +160,14 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         replySchema: lessonReplySchema,
         ...stepBase(call),
         checkReply: quizProblem,
-        softCheckReply: choiceWordsProblem,
+        softCheckReply: (written) => everyProblem(quizLengthProblem(written, questions), choiceWordsProblem(written)),
       });
     },
 
     async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, documentTexts, ...call }) {
       const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
+      const questions = quizLength();
       return lessonStep(documentTexts, {
         step: "reviewLesson",
         context: {
@@ -181,6 +184,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
           "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
           "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
           'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+          quizLengthLine(questions),
           ...visualLines(),
           ...regenerateLines(regenerate),
           ...notesLines(session, ideaIds),
@@ -190,7 +194,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         replySchema: reviewLessonReplySchema,
         ...stepBase(call),
         checkReply: (reply) => reviewProblem(reply, ideaIds) ?? quizProblem(reply),
-        softCheckReply: choiceWordsProblem,
+        softCheckReply: (written) => everyProblem(quizLengthProblem(written, questions), choiceWordsProblem(written)),
       });
     },
 
@@ -198,6 +202,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async rewriteLesson({ lesson, asked, reviewPlace, documentTexts, ...call }) {
       const { session } = call;
       const { ideaIds } = lesson;
+      const questions = quizLength();
       const prompt = [
         `Step: rewrite lesson ${lesson.number} (${lesson.kind === "idea" ? `key idea ${ideaIds[0]}` : `a review lesson on ${ideaIds.join(", ")}`}).`,
         directionsLine(session),
@@ -215,6 +220,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
             ]
           : []),
         "Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.",
+        quizLengthLine(questions),
         ...visualLines(),
         ...notesLines(session, ideaIds),
         glossaryLine(session),
@@ -223,7 +229,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         prompt,
         ...stepBase(call),
         softCheckReply: (written: LessonRewriteReply) =>
-          everyProblem(unmarkedProblem(written), choiceWordsProblem(written)),
+          everyProblem(unmarkedProblem(written), quizLengthProblem(written, questions), choiceWordsProblem(written)),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
       return lesson.kind === "idea"
@@ -399,6 +405,18 @@ function reviewProblem(reply: ReviewLessonReply, ideaIds: readonly string[]): st
 function unmarkedProblem(reply: { sections: readonly { addedFromQuestion?: boolean }[] }): string | null {
   if (reply.sections.some(({ addedFromQuestion }) => addedFromQuestion === true)) return null;
   return "no section has addedFromQuestion: true; set it on each section that now carries the answer's point.";
+}
+
+// The Quiz length Setting, in the lesson, review lesson and rewrite prompts.
+function quizLengthLine(questions: number): string {
+  return `Write exactly ${questions} quiz ${questions === 1 ? "question" : "questions"}.`;
+}
+
+// Quiz length check (soft): a Lesson never fails over its count, so a wrong one is asked for once, then kept.
+function quizLengthProblem(reply: Pick<LessonReply, "quiz">, questions: number): string | null {
+  const count = reply.quiz.length;
+  if (count === questions) return null;
+  return `the quiz has ${count} ${count === 1 ? "question" : "questions"}: write exactly ${questions}.`;
 }
 
 // Guide §3.6 word-count check (soft): choices of unequal length give the answer away. A Han character is a word.

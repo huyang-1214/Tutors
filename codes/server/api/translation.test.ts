@@ -19,7 +19,7 @@ const lessonInChinese = {
     recap: ["[中文] 太阳温暖水。", "[中文] 水汽上升。"],
     referenceEntries: [{ label: "[中文] 蒸发", text: "[中文] 太阳温暖水，水汽上升。" }],
   },
-  quiz: [0, 1].map((n) => ({
+  quiz: [0, 1, 2, 3].map((n) => ({
     question: `[中文] 问题 ${n + 1}？`,
     choices: ["[中文] 太阳的热", "[中文] 海浪上的风", "[中文] 上方的冷空气"],
     explanation: "[中文] 是太阳的热。",

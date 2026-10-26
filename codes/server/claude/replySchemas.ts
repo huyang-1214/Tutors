@@ -7,6 +7,7 @@ import {
   grillSummaryTextSchema,
   keyIdeaTextSchema,
   lessonTextSchema,
+  maxQuizLength,
   roundTextSchema,
   sideQuestionTextSchema,
   sourceLocationSchema,
@@ -80,7 +81,8 @@ export const simplifyReplySchema = z.object({ simpler: z.string().min(1) });
 
 // A Lesson on one Key idea (guide §3.6): its content and Quiz side by side, the choices in Claude's order. A section
 // and the Example may each carry a Visual, which only the Visual checks hold to its schema, so a broken one is dropped
-// rather than failing the Lesson.
+// rather than failing the Lesson. The Quiz may hold any count a Quiz length allows: only the soft check asks for the
+// one set.
 export const lessonReplySchema = z.object({
   title: z.string().min(1),
   whyItMatters: z.string().min(1),
@@ -113,8 +115,8 @@ export const lessonReplySchema = z.object({
         explanation: z.string().min(1),
       }),
     )
-    .min(2)
-    .max(4),
+    .min(1)
+    .max(maxQuizLength),
   newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type LessonReply = z.infer<typeof lessonReplySchema>;
@@ -136,8 +138,8 @@ export const reviewLessonReplySchema = lessonReplySchema.extend({
         ideaIds: z.array(z.string()).min(1),
       }),
     )
-    .min(2)
-    .max(4),
+    .min(1)
+    .max(maxQuizLength),
 });
 export type ReviewLessonReply = z.infer<typeof reviewLessonReplySchema>;
 

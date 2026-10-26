@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { createTestApp, postSession, readView, sendCommand, setQuizLength, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -46,6 +46,7 @@ describe("answering the Quiz", () => {
   it("counts a Lesson done on the home once every question has an answer", async () => {
     harness = await createTestApp();
     await learning(harness);
+    await setQuizLength(harness, 2);
     await send(harness, { type: "learnAcceptBriefing" });
     const lessonsDone = async () =>
       (await (await harness!.request("/api/sessions")).json()).sessions[0].lessonsDoneCount;
@@ -77,6 +78,7 @@ describe("answering the Quiz", () => {
       type: "updateBriefing",
       ideas: [{ id: "i1", title: "Placeholder idea 1", description: "" }],
     });
+    await setQuizLength(harness, 2);
     await send(harness, { type: "learnAcceptBriefing" });
 
     await send(harness, answer(1, 0, [0]));

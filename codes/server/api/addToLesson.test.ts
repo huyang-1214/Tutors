@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { fakeClaudeScript } from "../claude/fakeClaudeScript";
+import {
+  answerEveryQuestion,
+  createTestApp,
+  lessonVisualLines,
+  postSession,
+  readView,
+  sendCommand,
+  setQuizLength,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -29,10 +39,7 @@ async function asked(app: TestApp, count = 5): Promise<void> {
   await send(app, { type: "learnSideQuestion", question: "Why does warm air matter?", lessonNumber: 1 });
 }
 
-async function answer(app: TestApp, lessonNumber: number): Promise<void> {
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 0, chosenIndexes: [0] });
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 1, chosenIndexes: [0, 1] });
-}
+const answer = (app: TestApp, lessonNumber: number) => answerEveryQuestion(app, "Water cycle", lessonNumber);
 
 describe("Add to this lesson", () => {
   it("rewrites the Lesson in Learn's conversation with the answer worked in and marked, and a new Quiz", async () => {
@@ -58,6 +65,7 @@ describe("Add to this lesson", () => {
         "Rewrite the lesson with the answer's point worked in where it fits best: inside the section it belongs to, or a new section if none fits. Keep the rest as it is unless it must change to fit.",
         "Set addedFromQuestion: true on each section that now carries the point, and on no other section.",
         "Write a new quiz on the lesson, following the quiz rules; it need not cover the added point.",
+        "Write exactly 4 quiz questions.",
         ...lessonVisualLines,
         "Glossary so far: Placeholder. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
       ].join("\n"),
@@ -99,7 +107,7 @@ describe("Add to this lesson", () => {
       recap: ["Heat.", "Vapour."],
       buildsOnIdeaIds: [],
       referenceEntries: [],
-      quiz: [0, 1].map(() => ({
+      quiz: [0, 1, 2, 3].map(() => ({
         question: `About ${request.context.idea.id}?`,
         kind: "single",
         choices: ["One choice here", "Two choice here", "Red choice here"],
@@ -115,6 +123,43 @@ describe("Add to this lesson", () => {
       "Your previous reply was rejected: no section has addedFromQuestion: true; set it on each section that now carries the answer's point.",
     );
     expect((await readView(harness, "Water cycle")).learn.lessons[0].content.title).toBe("Rewritten");
+  });
+
+  it("writes the new Quiz with the Quiz length as it is now", async () => {
+    harness = await createTestApp();
+    await asked(harness);
+    await setQuizLength(harness, 2);
+    const before = harness.runner.requestsFor("lesson").length;
+
+    await send(harness, { type: "addAnswerToLesson", lessonNumber: 1, sideQuestionIndex: 0 });
+
+    const rewrites = harness.runner.requestsFor("lesson").slice(before);
+    expect(rewrites).toHaveLength(1);
+    expect(rewrites[0]?.prompt).toContain("\nWrite exactly 2 quiz questions.\n");
+    expect((await readView(harness, "Water cycle")).learn.lessons[0].quiz).toHaveLength(2);
+  });
+
+  it("asks once more for the Quiz length's count with any other problem, then accepts the Lesson as it comes", async () => {
+    harness = await createTestApp();
+    await asked(harness);
+    const before = harness.runner.requestsFor("lesson").length;
+    harness.setReply("lesson", (request) => {
+      const written = fakeClaudeScript(request) as { sections: object[]; quiz: unknown[] };
+      return {
+        ...written,
+        sections: written.sections.map((section) => ({ ...section, addedFromQuestion: false })),
+        quiz: written.quiz.slice(0, 1),
+      };
+    });
+
+    await send(harness, { type: "addAnswerToLesson", lessonNumber: 1, sideQuestionIndex: 0 });
+
+    const rewrites = harness.runner.requestsFor("lesson").slice(before);
+    expect(rewrites).toHaveLength(2);
+    expect(rewrites[1]?.prompt).toContain(
+      "Your previous reply was rejected: no section has addedFromQuestion: true; set it on each section that now carries the answer's point. the quiz has 1 question: write exactly 4.\n",
+    );
+    expect((await readView(harness, "Water cycle")).learn.lessons[0].quiz).toHaveLength(1);
   });
 
   it("rewrites a Review lesson with its connection rules", async () => {

@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import { fakeClaudeScript } from "../claude/fakeClaudeScript";
+import {
+  answerEveryQuestion,
+  createTestApp,
+  lessonVisualLines,
+  postSession,
+  readView,
+  sendCommand,
+  setQuizLength,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -23,11 +33,10 @@ async function learningIdeas(app: TestApp, count: number): Promise<void> {
   await send(app, { type: "updateBriefing", ideas });
 }
 
-// Answers every question of every Lesson so far (fake Claude's quizzes: one single, one multiple).
+// Answers every question of every Lesson so far.
 async function answerAll(app: TestApp): Promise<void> {
   for (const lesson of (await readView(app, "Water cycle")).learn.lessons) {
-    await send(app, { type: "answerQuiz", lessonNumber: lesson.number, questionIndex: 0, chosenIndexes: [0] });
-    await send(app, { type: "answerQuiz", lessonNumber: lesson.number, questionIndex: 1, chosenIndexes: [0, 1] });
+    await answerEveryQuestion(app, "Water cycle", lesson.number);
   }
 }
 
@@ -61,6 +70,7 @@ describe("Review lessons", () => {
         "Each section connects 2 to 3 of these ideas (how they depend on, trade off against or build on each other) and lists their ids in ideaIds; together the sections cover every idea at least once.",
         "Every quiz question involves at least two of these ideas and lists them in ideaIds.",
         'referenceEntries: one line each on how the ideas fit together, for a "how it all fits together" sheet.',
+        "Write exactly 4 quiz questions.",
         ...lessonVisualLines,
         "Glossary so far: Placeholder. Put any other term of jargon you use in newGlossaryTerms, with a plain-words definition and its location.",
         "Return the review lesson JSON.",
@@ -106,6 +116,45 @@ describe("Review lessons", () => {
     expect(await refused.json()).toEqual({ error: "Every review lesson is written." });
   });
 
+  it("have as many quiz questions as the Quiz length when each is written", async () => {
+    harness = await createTestApp();
+    await learningIdeas(harness, 2);
+    await send(harness, { type: "learnAcceptBriefing" });
+    await send(harness, { type: "openLesson" });
+    await answerAll(harness);
+    await setQuizLength(harness, 3);
+
+    await send(harness, { type: "openReviewLesson" });
+
+    const requests = harness.runner.requestsFor("reviewLesson");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.prompt).toContain("\nWrite exactly 3 quiz questions.\n");
+    const lessons = (await readView(harness, "Water cycle")).learn.lessons;
+    expect(lessons.map(({ quiz }: { quiz: unknown[] }) => quiz.length)).toEqual([4, 4, 3]);
+  });
+
+  it("are asked once more for the Quiz length's count, then kept as they come", async () => {
+    harness = await createTestApp();
+    await learningIdeas(harness, 2);
+    await send(harness, { type: "learnAcceptBriefing" });
+    await send(harness, { type: "openLesson" });
+    await answerAll(harness);
+    await setQuizLength(harness, 5);
+    harness.setReply("reviewLesson", (request) => {
+      const written = fakeClaudeScript(request) as { quiz: unknown[] };
+      return { ...written, quiz: written.quiz.slice(0, 2) };
+    });
+
+    await send(harness, { type: "openReviewLesson" });
+
+    const requests = harness.runner.requestsFor("reviewLesson");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.prompt).toContain(
+      "Your previous reply was rejected: the quiz has 2 questions: write exactly 5.",
+    );
+    expect((await readView(harness, "Water cycle")).learn.lessons[2].quiz).toHaveLength(2);
+  });
+
   it("are refused, with no Claude call, until every idea's Lesson is done", async () => {
     harness = await createTestApp();
     await learningIdeas(harness, 2);
@@ -134,7 +183,7 @@ describe("Review lessons", () => {
         recap: ["R.", "S."],
         buildsOnIdeaIds: [],
         referenceEntries: [],
-        quiz: [0, 1].map(() => ({
+        quiz: [0, 1, 2, 3].map(() => ({
           question: "Which?",
           kind: "single",
           choices: ["One choice", "Two choice", "Red choice"],

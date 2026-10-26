@@ -182,12 +182,33 @@ export function sendCommand(app: TestApp, sessionId: string, command: unknown): 
   });
 }
 
+// Answers every question of a Lesson's Quiz, however many it has: a single one with its first choice, a multiple one
+// with its first two.
+export async function answerEveryQuestion(app: TestApp, sessionId: string, lessonNumber: number): Promise<void> {
+  const { learn } = await readView(app, sessionId);
+  const lesson = learn.lessons.find(({ number }: { number: number }) => number === lessonNumber);
+  for (const [questionIndex, { kind }] of lesson.quiz.entries()) {
+    const chosenIndexes = kind === "single" ? [0] : [0, 1];
+    await sendCommand(app, sessionId, { type: "answerQuiz", lessonNumber, questionIndex, chosenIndexes });
+    await app.whenIdle(sessionId);
+  }
+}
+
 // Saves the Language Setting as the Settings page does.
 export function setLanguage(app: TestApp, language: Language): Promise<Response> {
   return app.request("/api/settings", {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ language }),
+  });
+}
+
+// Saves the Quiz length Setting as the Settings page does.
+export function setQuizLength(app: TestApp, quizLength: number): Promise<Response> {
+  return app.request("/api/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ quizLength }),
   });
 }
 

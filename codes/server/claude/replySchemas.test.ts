@@ -57,6 +57,20 @@ describe("the Lesson replies", () => {
     expect(replySchemas.reviewLessonRewriteReplySchema.parse(marked(review))).toEqual(marked(review));
   });
 
+  it.each([
+    [1, true],
+    [8, true],
+    [0, false],
+    [9, false],
+  ])("take a Quiz of %i questions: %s", (count, taken) => {
+    const ofCount = <R extends { quiz: unknown[] }>(reply: R) => ({
+      ...reply,
+      quiz: Array.from({ length: count }, () => reply.quiz[0]),
+    });
+    expect(replySchemas.lessonReplySchema.safeParse(ofCount(lesson)).success).toBe(taken);
+    expect(replySchemas.reviewLessonReplySchema.safeParse(ofCount(review)).success).toBe(taken);
+  });
+
   it("take a Visual breaking its schema, which only the Visual checks reject", () => {
     const long = { ...visual, rows: Array.from({ length: 21 }, () => visual.rows[0]) };
     const reply = { ...lesson, sections: [{ ...lesson.sections[0], visual: long }] };

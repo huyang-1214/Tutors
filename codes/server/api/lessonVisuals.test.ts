@@ -1,7 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, lessonVisualLines, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import {
+  answerEveryQuestion,
+  createTestApp,
+  lessonVisualLines,
+  postSession,
+  readView,
+  sendCommand,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -52,6 +60,20 @@ const lessonReply = {
       choices: ["Compound wins", "Gap widens", "Simple wins"],
       correctIndexes: [0, 1],
       explanation: "Compound ends ahead.",
+    },
+    {
+      question: "What earns interest on interest?",
+      kind: "single",
+      choices: ["Compound interest", "Simple interest", "Neither one"],
+      correctIndexes: [0],
+      explanation: "Compound interest is paid on the interest too.",
+    },
+    {
+      question: "Which ends ahead after ten years?",
+      kind: "single",
+      choices: ["Compound savings", "Simple savings", "Equal savings"],
+      correctIndexes: [0],
+      explanation: "Compound interest pulls ahead.",
     },
   ],
 };
@@ -449,7 +471,4 @@ function reviewReply(visual: unknown) {
   };
 }
 
-async function answer(app: TestApp, lessonNumber: number): Promise<void> {
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 0, chosenIndexes: [0] });
-  await send(app, { type: "answerQuiz", lessonNumber, questionIndex: 1, chosenIndexes: [0, 1] });
-}
+const answer = (app: TestApp, lessonNumber: number) => answerEveryQuestion(app, "Interest", lessonNumber);

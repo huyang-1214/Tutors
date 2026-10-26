@@ -61,7 +61,7 @@ export const lessonReply = {
   recap: ["The sun warms water.", "Vapour rises."],
   buildsOnIdeaIds: [],
   referenceEntries: [{ label: "Evaporation", text: "Sun warms water, vapour rises." }],
-  quiz: [0, 1].map((n) => ({
+  quiz: [0, 1, 2, 3].map((n) => ({
     question: `Question ${n + 1}?`,
     kind: "single",
     choices: ["Heat from the sun", "Wind across the waves", "Cold air from above"],

@@ -387,7 +387,8 @@ export const lessonSchema = z.object({
   createdAt: z.iso.datetime(),
   fileName: z.string().regex(/^\d{4}-[a-z0-9-]+\.html$/),
   content: lessonContentSchema,
-  quiz: z.array(quizQuestionSchema).min(2).max(4),
+  // As many questions as the Quiz length when it was written.
+  quiz: z.array(quizQuestionSchema).min(1).max(maxQuizLength),
   writtenIn: languageSchema.optional(),
   translations: translationsOf(lessonTextSchema),
   // Claude wrote Visuals for this version that the Visual checks dropped. Learn's conversation has seen them, so Ask

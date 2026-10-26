@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Mode } from "../../shared/schemas";
 import { grillInstructions, learnInstructions } from "../claude/instructions";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, setLanguage, type TestApp } from "./testApp";
+import {
+  answerEveryQuestion,
+  createTestApp,
+  gatedReply,
+  postSession,
+  readView,
+  sendCommand,
+  setLanguage,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -52,10 +61,7 @@ async function everyLearnStep(app: TestApp): Promise<void> {
   await briefed(app, id, "learn", 1);
   await send(app, id, { type: "learnAcceptBriefing" });
   await send(app, id, { type: "openLesson" });
-  for (const lesson of [1, 2]) {
-    await send(app, id, { type: "answerQuiz", lessonNumber: lesson, questionIndex: 0, chosenIndexes: [0] });
-    await send(app, id, { type: "answerQuiz", lessonNumber: lesson, questionIndex: 1, chosenIndexes: [0, 1] });
-  }
+  for (const lesson of [1, 2]) await answerEveryQuestion(app, id, lesson);
   await send(app, id, { type: "openReviewLesson" });
   await send(app, id, { type: "learnSideQuestion", question: "Why does warm air rise?", lessonNumber: 1 });
   await send(app, id, { type: "addAnswerToLesson", lessonNumber: 1, sideQuestionIndex: 0 });

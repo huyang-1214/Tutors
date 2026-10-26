@@ -1,5 +1,6 @@
 // Plausible placeholder replies for every step, so `npm run dev:fake` can click through the UI without tokens.
 import { identityKeys, isRecord, type Json } from "../../shared/jsonWalk";
+import { defaultQuizLength } from "../../shared/schemas";
 import { isNumericCell } from "../../shared/visualChecks";
 import type { ClaudeScript } from "./scriptedRunner";
 
@@ -129,7 +130,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         recap: ["The first thing to remember.", "The second thing to remember."],
         buildsOnIdeaIds: lessonsDone.map(({ ideaId }) => ideaId).slice(-1),
         referenceEntries: [{ label: idea.title, text: "One line on what to remember." }],
-        quiz: [
+        quiz: quizOf(request.prompt, [
           {
             question: "Which of these is the right answer?",
             kind: "single",
@@ -144,7 +145,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             correctIndexes: [0, 1],
             explanation: "Fake Claude marks “This is true” and “This is too” true.",
           },
-        ],
+        ]),
       };
     }
     case "reviewLesson": {
@@ -168,7 +169,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
         recap: ["The ideas depend on each other.", "Each builds on the last."],
         buildsOnIdeaIds: ideas.map(({ id }) => id),
         referenceEntries: [{ label: "How they fit", text: "One line on how the ideas fit together." }],
-        quiz: [
+        quiz: quizOf(request.prompt, [
           {
             question: "Which of these connects the ideas?",
             kind: "single",
@@ -185,7 +186,7 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
             explanation: "Fake Claude marks “This is true” and “This is too” true.",
             ideaIds: both,
           },
-        ],
+        ]),
       };
     }
     case "summarize":
@@ -203,6 +204,14 @@ export const fakeClaudeScript: ClaudeScript = (request) => {
       return markedTexts(request.context.text, request.context.target === "zh" ? "[中文] " : "[EN] ");
   }
 };
+
+// As many quiz questions as the prompt's Quiz length line asks for ("Write exactly 3 quiz questions."), else 4, so the
+// count check never asks again: the two kinds of question in turn.
+function quizOf<Q>(prompt: string, [single, multiple]: readonly [Q, Q]): Q[] {
+  const asked = /Write exactly (\d+) quiz questions?\./.exec(prompt);
+  const count = asked === null ? defaultQuizLength : Number(asked[1]);
+  return Array.from({ length: count }, (_, index) => (index % 2 === 0 ? single : multiple));
+}
 
 // Every text in the JSON with the marker before it; ids, numbers (a table cell's "£1,628.89" too) and other fixed
 // values as they were.
