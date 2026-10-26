@@ -49,6 +49,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
       lessonProgress.ts      # isQuizAnswerCorrect, isLessonDone, pickNextIdea, learn file paths
       lessonMarkup.ts        # safe light-Markdown + KaTeX renderer (web and saved files)
       words.ts               # countWords: a Han character is one word, any other run of non-spaces one
+      translations.ts        # which version of each piece is shown: overlay, missing pieces, estimate (ADR 0005)
       strings/               # the app's own text, an English and a Chinese dictionary per area:
                              # labels, shell, home, briefing, grill, learn, server; index.ts has
                              # stringsFor(language), languageNames, languageTags
@@ -96,6 +97,7 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 | **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so a Language save and a folder save never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. |
 | **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` | The saved list (through the SettingsStore), folder checks, switching. |
 | **strings** | `stringsFor(language) → {labels, shell, home, briefing, grill, learn, server}`; web: `useStrings()`, `useLanguage()`, `<LanguageProvider>` | Every user-facing string in English and Chinese; the Chinese dictionaries are typed against the English, so a missing one fails the typecheck. Strings with values are functions. |
+| **Translations** (`shared/translations.ts`, pure) | `overlayRecords / overlaySession / overlayGrill / overlayLearn(…, language)`, `missingPieces`, `translationOffer`, `translationMinutes`, `unitsOf`, `languageOf`, `hasVersionIn`, `shownIn`, `textOf`, `withTranslation` | Each record's `writtenIn` (else Han detection) and `translations`; the overlay (text from the current Language's version, everything else from the original; no bookkeeping fields); the pieces in translation order (Briefing first); the learner's own words never counted. The view, prompts, saved pages and the Summary file are built from the overlay; commands save to the originals. |
 | **api** | Hono app | Thin: parse with zod, call module, map errors. |
 
 ### Command flow (every Claude-backed action)
@@ -110,7 +112,7 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 `composeGrillTutor` builds store + service + routes for one Sessions folder (`openSessionsFolder`). An outer Hono app forwards every request to the open one (`open.app.fetch(req.raw, env)`). `change()` refuses while `service.hasQueuedCommands()`. The returned `service` and `store` are getters (tests use them).
 
 ### The Language getter
-`createApp` builds one SettingsStore and passes `settings.language` (a getter, `() => Language`, never a value) to everything that writes for the learner: the SessionStore (Summary file, Learn's saved pages, Session name rules' messages), the shared, Grill and Learn command handlers (busy messages, rename's name messages) and both Tutors (the Language instruction appended to each step's instructions). Each reads it at the moment it is used, so a switch takes effect from the next call or write with no restart; a running call finishes in the Language it started with.
+`createApp` builds one SettingsStore and passes `settings.language` (a getter, `() => Language`, never a value) to everything that writes for the learner: the SessionStore (Summary file, Learn's saved pages, Session name rules' messages), the shared, Grill and Learn command handlers (busy messages, rename's name messages) both Tutors (the Language instruction appended to each step's instructions) and the SessionService (each view is the records overlaid in the Language, with the offer to translate; opening a Session re-renders its files if they were rendered in the other one). Each reads it at the moment it is used, so a switch takes effect from the next call or write with no restart; a running call finishes in the Language it started with.
 
 ## 2.4 On disk
 
@@ -123,6 +125,8 @@ docs/extracted/<name>.md   converted text (DOCX, PPTX, XLSX, CSV, HTML)
 docs/extracted/<name>.pdf  Office PDF export (DOCX, PPTX only)
 grill/grill.json      Grill progress
 grill/summary.md      rendered when grill.summary exists, removed otherwise
+rendered.json         { language }: what summary.md and learn/'s pages were last rendered in; opening the
+                      Session in the other Language renders them again
 learn/learn.json      Learn progress
 learn/lessons/0001-<slug>.html   learn/reference/key-ideas.html, how-it-all-fits.html
 learn/assets/lesson.css

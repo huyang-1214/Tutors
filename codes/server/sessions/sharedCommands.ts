@@ -111,6 +111,10 @@ export function createSharedCommands(store: SessionStore, language: () => Langua
         await store.write({ ...session, title });
         return;
       }
+
+      // Its handler comes with the translate step.
+      case "translateSession":
+        throw new SessionRuleError("Translating isn't available yet.");
     }
   };
 }

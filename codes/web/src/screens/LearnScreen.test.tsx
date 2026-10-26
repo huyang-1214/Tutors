@@ -57,6 +57,7 @@ function viewWith(learn: LearnProgress): SessionView {
     },
     grill: null,
     learn,
+    translation: null,
     busy: null,
     error: null,
   };

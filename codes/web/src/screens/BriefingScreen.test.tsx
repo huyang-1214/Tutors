@@ -38,6 +38,7 @@ function viewWith(ideas: KeyIdea[]): SessionView {
     },
     grill: { stage: "briefing", sdkSessionId: "c1", ideaProgress: [], rounds: [], sideQuestions: [] },
     learn: null,
+    translation: null,
     busy: null,
     error: null,
   };

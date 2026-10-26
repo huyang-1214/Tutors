@@ -1,7 +1,7 @@
 // The step caller every Tutor step goes through: run the step, validate the reply against its schema, normalise its
 // locations, run the step's checks, and retry once with the rejection appended before giving up.
 import type { z } from "zod";
-import type { GlossaryTerm } from "../../shared/schemas";
+import type { GlossaryTerm, Language } from "../../shared/schemas";
 import type { ClaudeRequest, ClaudeRunner, ClaudeStep, EffortLevel, RequestBase, StepContext } from "./runner";
 
 export class ClaudeReplyError extends Error {}
@@ -33,10 +33,11 @@ export type StepCall<S extends ClaudeStep, R> = Omit<RequestBase, "effort"> & {
   newConversationCommand?: string;
 };
 
+// `writtenIn` is the Language Claude was asked to write the reply in.
 export async function callStep<S extends ClaudeStep, R>(
   runner: ClaudeRunner,
   call: StepCall<S, R>,
-): Promise<{ reply: R; sdkSessionId: string }> {
+): Promise<{ reply: R; sdkSessionId: string; writtenIn: Language }> {
   // The retry sends the same request, so it keeps the Language the call started with.
   const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...request } = call;
   let prompt = call.prompt;
@@ -58,7 +59,7 @@ export async function callStep<S extends ClaudeStep, R>(
       problem = checkReply?.(reply) ?? null;
       if (problem === null) {
         const quality = softCheckReply?.(reply) ?? null;
-        if (quality === null || attempt === 2) return { reply, sdkSessionId };
+        if (quality === null || attempt === 2) return { reply, sdkSessionId, writtenIn: call.language };
         problem = quality;
       }
     } else {
@@ -95,6 +96,14 @@ function documentName(file: string, fileNames: readonly string[]): string {
   const base = file.split(/[\\/]/).pop() ?? file;
   const find = (name: string) => fileNames.find((candidate) => candidate.toLowerCase() === name.toLowerCase());
   return find(base) ?? find(base.replace(/\.(md|pdf)$/i, "")) ?? base;
+}
+
+// Each record Claude wrote, marked with the Language it was written in.
+export function markedWrittenIn<T extends object>(
+  records: readonly T[],
+  language: Language,
+): (T & { writtenIn: Language })[] {
+  return records.map((record) => ({ ...record, writtenIn: language }));
 }
 
 // New terms join the Session glossary unless the term is already there, compared case-insensitively.

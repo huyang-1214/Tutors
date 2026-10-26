@@ -82,7 +82,14 @@ describe("the Briefing", () => {
       ].join("\n"),
     );
 
-    expect(JSON.parse(readFileSync(join(folder, "session.json"), "utf8"))).toEqual(view.session);
+    // The record also says what each piece of Claude's writing was written in; the view leaves that out.
+    const written = <T>(each: T) => ({ ...each, writtenIn: "en" });
+    expect(JSON.parse(readFileSync(join(folder, "session.json"), "utf8"))).toEqual({
+      ...view.session,
+      briefing: written(view.session.briefing),
+      ideas: view.session.ideas.map(written),
+      glossary: view.session.glossary.map(written),
+    });
     expect(JSON.parse(readFileSync(join(folder, "grill", "grill.json"), "utf8"))).toEqual(view.grill);
     expect(readFileSync(join(folder, "GLOSSARY.md"), "utf8")).toBe(
       "# Session glossary\n\n**Evaporation**:\nWater turning into vapour.\n_Source_: water.pdf, page 2\n",

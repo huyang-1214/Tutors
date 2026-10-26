@@ -56,6 +56,7 @@ function viewWith(rounds: Round[], ideaProgress: GrillProgress["ideaProgress"]):
     },
     grill: { stage: "active", sdkSessionId: "c1", ideaProgress, rounds, sideQuestions: [] },
     learn: null,
+    translation: null,
     busy: null,
     error: null,
   };

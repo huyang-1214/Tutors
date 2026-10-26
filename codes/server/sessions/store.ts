@@ -9,6 +9,7 @@ import {
   grillProgressSchema,
   learnProgressSchema,
   modeSchema,
+  renderedFilesSchema,
   sessionSchema,
   type CopyPrefill,
   type DamagedFolder,
@@ -26,6 +27,7 @@ import {
 import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from "../../shared/sessionName";
 import { stringsFor } from "../../shared/strings";
 import type { NameRuleStrings } from "../../shared/strings/home";
+import { overlayGrill, overlayLearn, overlaySession } from "../../shared/translations";
 import {
   DocumentError,
   DocumentNotFoundError,
@@ -88,6 +90,9 @@ export type SessionStore = {
   readLearn(sessionId: string): Promise<LearnProgress | null>;
   // Saves Learn progress and renders Learn's saved pages from it (as does `write`, for the glossary they show).
   writeLearn(sessionId: string, learn: LearnProgress): Promise<void>;
+  // Renders the Summary file and Learn's saved pages again when they were last rendered in another Language than the
+  // current one: how they follow a switch once the Session is opened.
+  renderFilesInLanguage(sessionId: string): Promise<void>;
   // Deletes the whole `learn/` folder: Learn's progress, its Lessons' pages and the reference sheets.
   deleteLearnFolder(sessionId: string): Promise<void>;
   // A saved Learn page or its stylesheet, by its path in `learn/`; anything else there is not found.
@@ -121,6 +126,8 @@ const grillFile = join("grill", "grill.json");
 const summaryFile = join("grill", "summary.md");
 const learnFolder = "learn";
 const learnFile = join(learnFolder, "learn.json");
+// The Language the Summary file and Learn's saved pages were last rendered in.
+const renderedInFile = "rendered.json";
 
 // `claudeConfigDir` is Claude's own folder (`~/.claude`, or CLAUDE_CONFIG_DIR), which holds the transcripts. Ingest
 // checks, converts and writes a new Session's Documents. `language` is read whenever the Summary file or Learn's
@@ -181,16 +188,31 @@ export function createSessionStore(
   };
 
   // Rendered while Grill has a Summary, removed otherwise.
-  const writeSummaryFile = async (folder: string, session: Session, grill: GrillProgress | null): Promise<void> => {
+  const writeSummaryFile = async (
+    folder: string,
+    session: Session,
+    grill: GrillProgress | null,
+    shownIn: Language,
+  ): Promise<void> => {
     const path = join(folder, summaryFile);
-    if (grill?.summary === undefined) await rm(path, { force: true });
-    else await writeTextAtomically(path, renderSummaryFile(session, grill, grill.summary, language()));
+    const shown = grill === null ? null : overlayGrill(grill, shownIn);
+    if (shown?.summary === undefined) await rm(path, { force: true });
+    else
+      await writeTextAtomically(
+        path,
+        renderSummaryFile(overlaySession(session, shownIn), shown, shown.summary, shownIn),
+      );
   };
 
   // Learn's saved pages, rendered afresh from the records, so a glossary edit or a rewritten Lesson reaches them. A
   // page no Lesson or sheet has any more is removed.
-  const writeLearnFiles = async (folder: string, session: Session, learn: LearnProgress): Promise<void> => {
-    const files = renderLearnFiles(session, learn, language());
+  const writeLearnFiles = async (
+    folder: string,
+    session: Session,
+    learn: LearnProgress,
+    shownIn: Language,
+  ): Promise<void> => {
+    const files = renderLearnFiles(overlaySession(session, shownIn), overlayLearn(learn, shownIn), shownIn);
     for (const [path, content] of files) {
       const target = join(folder, learnFolder, path);
       await mkdir(dirname(target), { recursive: true });
@@ -203,6 +225,34 @@ export function createSessionStore(
           await rm(join(folder, learnFolder, pagesFolder, page), { force: true });
       }
     }
+  };
+
+  // The Language the Summary file and Learn's saved pages were last rendered in; null when that isn't known (nothing
+  // rendered since Translations came in, or the file is damaged), which counts as another Language.
+  const renderedIn = async (folder: string): Promise<Language | null> => {
+    const text = await readIfThere(join(folder, renderedInFile)).catch(() => null);
+    if (text === null) return null;
+    const checked = checkRecord(renderedFilesSchema, text);
+    return !checked.notJson && checked.result.success ? checked.result.data.language : null;
+  };
+
+  // Renders the Summary file and Learn's saved pages a save changed (`grill`, `learn`: the ones given), each piece in
+  // its version in the current Language, else its original, with the fixed text in that Language. Files last
+  // rendered in another Language are all rendered again with them, so they never mix Languages.
+  const renderFiles = async (
+    sessionId: string,
+    session: Session,
+    changed: { grill?: GrillProgress | null; learn?: LearnProgress | null },
+  ): Promise<void> => {
+    const folder = sessionFolder(sessionId);
+    const shownIn = language();
+    const stale = (await renderedIn(folder)) !== shownIn;
+    const grill = changed.grill !== undefined ? changed.grill : stale ? await readGrill(sessionId) : undefined;
+    const learn = changed.learn !== undefined ? changed.learn : stale ? await readLearn(sessionId) : undefined;
+    if (grill !== undefined) await writeSummaryFile(folder, session, grill, shownIn);
+    if (learn !== undefined && learn !== null) await writeLearnFiles(folder, session, learn, shownIn);
+    if (stale)
+      await writeJsonAtomically(join(folder, renderedInFile), renderedFilesSchema.parse({ language: shownIn }));
   };
 
   // The bytes of the original's Documents a Copy keeps, found by name in its record and read from its folder, under
@@ -283,16 +333,19 @@ export function createSessionStore(
       await cp(source, folder, { recursive: true });
       const { removedAt: _removedAt, ...session } = { ...records.session, id: name };
       await writeRecord(folder, session);
+      let grill: GrillProgress | null = null;
       if (records.grill !== null) {
-        const { sdkSessionId: _sdkSessionId, ...grill } = records.grill;
+        const { sdkSessionId: _sdkSessionId, ...kept } = records.grill;
+        grill = kept;
         await writeJsonAtomically(join(folder, grillFile), grillProgressSchema.parse(grill));
-        await writeSummaryFile(folder, session, grill);
       }
+      let learn: LearnProgress | null = null;
       if (records.learn !== null) {
-        const { sdkSessionId: _sdkSessionId, ...learn } = records.learn;
+        const { sdkSessionId: _sdkSessionId, ...kept } = records.learn;
+        learn = kept;
         await writeJsonAtomically(join(folder, learnFile), learnProgressSchema.parse(learn));
-        await writeLearnFiles(folder, session, learn);
       }
+      await renderFiles(name, session, { grill, learn });
     } catch (error) {
       await rm(folder, { recursive: true, force: true });
       throw error;
@@ -371,9 +424,7 @@ export function createSessionStore(
       const folder = sessionFolder(session.id);
       await writeRecord(folder, saved);
       // The Summary file and Learn's pages show the glossary and Key ideas too.
-      await writeSummaryFile(folder, saved, await readGrill(session.id));
-      const learn = await readLearn(session.id);
-      if (learn !== null) await writeLearnFiles(folder, saved, learn);
+      await renderFiles(session.id, saved, { grill: await readGrill(session.id), learn: await readLearn(session.id) });
       return saved;
     },
 
@@ -381,24 +432,27 @@ export function createSessionStore(
 
     async writeGrill(sessionId, grill) {
       const session = await read(sessionId);
-      const folder = sessionFolder(sessionId);
-      const path = join(folder, grillFile);
+      const path = join(sessionFolder(sessionId), grillFile);
       await mkdir(dirname(path), { recursive: true });
       const parsed = grillProgressSchema.parse(grill);
       await writeJsonAtomically(path, parsed);
-      await writeSummaryFile(folder, session, parsed);
+      await renderFiles(sessionId, session, { grill: parsed });
     },
 
     readLearn,
 
     async writeLearn(sessionId, learn) {
       const session = await read(sessionId);
-      const folder = sessionFolder(sessionId);
-      const path = join(folder, learnFile);
+      const path = join(sessionFolder(sessionId), learnFile);
       await mkdir(dirname(path), { recursive: true });
       const parsed = learnProgressSchema.parse(learn);
       await writeJsonAtomically(path, parsed);
-      await writeLearnFiles(folder, session, parsed);
+      await renderFiles(sessionId, session, { learn: parsed });
+    },
+
+    async renderFilesInLanguage(sessionId) {
+      const session = await readLive(sessionId);
+      if ((await renderedIn(sessionFolder(sessionId))) !== language()) await renderFiles(sessionId, session, {});
     },
 
     async deleteLearnFolder(sessionId) {

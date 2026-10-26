@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Language, Mode } from "../../shared/schemas";
+import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
 import type { ClaudeStep, StepRequest } from "../claude/runner";
@@ -32,6 +33,9 @@ export type TestApp = {
   setCompact(compact: CompactScript): void;
   // Resolves once every command queued for the Session has finished.
   whenIdle(sessionId: string): Promise<void>;
+  // Changes a Session's records through the store, which saves them and renders their files as after a command: how
+  // a test puts hand-made Translations into them (see `withTranslation` in shared/translations.ts).
+  changeRecords(sessionId: string, change: (records: SessionRecords) => SessionRecords): Promise<void>;
   // A new app on the same folders, as after closing and reopening the app.
   restart(): void;
   cleanup(): Promise<void>;
@@ -82,6 +86,17 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       compact = script;
     },
     whenIdle: (sessionId) => app.service.whenIdle(sessionId),
+    async changeRecords(sessionId, change) {
+      const { store } = app;
+      const changed = change({
+        session: await store.read(sessionId),
+        grill: await store.readGrill(sessionId),
+        learn: await store.readLearn(sessionId),
+      });
+      await store.write(changed.session);
+      if (changed.grill !== null) await store.writeGrill(sessionId, changed.grill);
+      if (changed.learn !== null) await store.writeLearn(sessionId, changed.learn);
+    },
     restart() {
       app = build();
     },

@@ -12,7 +12,7 @@ import {
   type FindSourcesReply,
 } from "./replySchemas";
 import type { ClaudeRunner, RequestBase } from "./runner";
-import { callStep, claudeEffort, mergeGlossary } from "./stepCaller";
+import { callStep, claudeEffort, markedWrittenIn } from "./stepCaller";
 
 export type TutorCall = {
   session: Session;
@@ -28,8 +28,10 @@ export type ConversationCall = TutorCall & { sdkSessionId?: string };
 
 export type Briefed = {
   summary: string;
+  // The Language the Briefing was written in; its ideas and terms are marked with it.
+  writtenIn: Language;
   ideas: KeyIdea[];
-  // The Session glossary with the Briefing's terms merged in.
+  // The Briefing's terms, for the command to merge into the Session glossary.
   glossary: GlossaryTerm[];
   sdkSessionId: string;
 };
@@ -84,7 +86,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
     async brief(call) {
       const { session } = call;
       const fileNames = session.files.map(({ name }) => name);
-      const { reply, sdkSessionId } = await callStep(runner, {
+      const { reply, sdkSessionId, writtenIn } = await callStep(runner, {
         step: "brief",
         context: { directions: session.directions, documents: fileNames.map((name) => ({ name })) },
         prompt: [
@@ -105,8 +107,12 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
       });
       return {
         summary: reply.summary,
-        ideas: reply.ideas.map((idea, index) => ({ id: `i${index + 1}`, ...idea })),
-        glossary: mergeGlossary(session.glossary, reply.glossary),
+        writtenIn,
+        ideas: markedWrittenIn(
+          reply.ideas.map((idea, index) => ({ id: `i${index + 1}`, ...idea })),
+          writtenIn,
+        ),
+        glossary: markedWrittenIn(reply.glossary, writtenIn),
         sdkSessionId,
       };
     },

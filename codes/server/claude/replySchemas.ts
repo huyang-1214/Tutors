@@ -1,6 +1,10 @@
 // The JSON each step asks Claude for. Each is also sent to Claude as the reply's JSON schema.
 import { z } from "zod";
-import { glossaryTermSchema, grillSummarySchema, sourceLocationSchema } from "../../shared/schemas";
+import { glossaryTermSchema, grillSummaryTextSchema, sourceLocationSchema } from "../../shared/schemas";
+
+// A glossary term as Claude writes it: what it was written in, its Translations and whether the learner edited it are
+// the app's to record.
+const glossaryTermReplySchema = glossaryTermSchema.pick({ term: true, definition: true, source: true });
 
 export const briefReplySchema = z.object({
   summary: z.string().min(1),
@@ -14,7 +18,7 @@ export const briefReplySchema = z.object({
     )
     .min(5)
     .max(12),
-  glossary: z.array(glossaryTermSchema),
+  glossary: z.array(glossaryTermReplySchema),
 });
 export type BriefReply = z.infer<typeof briefReplySchema>;
 
@@ -28,7 +32,7 @@ export const buildRoundReplySchema = z.object({
     .array(z.object({ number: z.number().int(), text: z.string().min(1) }))
     .min(1)
     .max(5),
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type BuildRoundReply = z.infer<typeof buildRoundReplySchema>;
 
@@ -39,17 +43,17 @@ export const gradeReplySchema = z.object({
   verdicts: z.array(z.object({ ideaId: z.string(), verdict: z.enum(["correct", "partial", "wrong"]) })).min(1),
   feedback: z.string().min(1),
   quote: quoteSchema.optional(),
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type GradeReply = z.infer<typeof gradeReplySchema>;
 
 export const hintReplySchema = z.object({
   hint: z.string().min(1),
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 
 // The Summary as Grill stores it.
-export const summarizeReplySchema = grillSummarySchema;
+export const summarizeReplySchema = grillSummaryTextSchema;
 export type SummarizeReply = z.infer<typeof summarizeReplySchema>;
 
 // A Hint for an open Question in place of an answer that would give it away, marked by isHint.
@@ -57,7 +61,7 @@ export const sideQuestionReplySchema = z.object({
   answer: z.string().min(1),
   location: sourceLocationSchema.optional(),
   isHint: z.boolean(),
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 
 // wait-what's restatement, in the Session glossary's words.
@@ -89,7 +93,7 @@ export const lessonReplySchema = z.object({
     )
     .min(2)
     .max(4),
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });
 export type LessonReply = z.infer<typeof lessonReplySchema>;
 
@@ -134,5 +138,5 @@ export const reviewLessonRewriteReplySchema = reviewLessonReplySchema.extend({
 export const explainReplySchema = z.object({
   explanation: z.string().min(1),
   quote: quoteSchema,
-  newGlossaryTerms: z.array(glossaryTermSchema).optional(),
+  newGlossaryTerms: z.array(glossaryTermReplySchema).optional(),
 });

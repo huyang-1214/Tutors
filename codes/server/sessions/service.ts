@@ -2,7 +2,8 @@
 // busy state and its Mode's last error (never thrown to the client: the page shows it with Retry), cancels commands (Start over
 // cancels its own Mode's, Delete cancels all) and publishes every new view, or that the Session was removed.
 import { commandsCancelledBy, modeOfCommand } from "../../shared/modes";
-import type { SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
+import type { Language, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
+import { overlayRecords, translationOffer } from "../../shared/translations";
 import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
@@ -58,7 +59,12 @@ type SessionState = {
 // place. A Mode's command replaces the shown error, as does its own failure.
 const keepsShownError = (command: SessionCommand): boolean => modeOfCommand(command) === "shared";
 
-export function createSessionService(store: SessionStore, handle: CommandHandler): SessionService {
+// `language` is read whenever a view is built, and whenever a Session is opened, to bring its saved files into it.
+export function createSessionService(
+  store: SessionStore,
+  handle: CommandHandler,
+  language: () => Language,
+): SessionService {
   // Keyed case-insensitively, as Windows compares folder names.
   const states = new Map<string, SessionState>();
   const stateOf = (sessionId: string): SessionState => {
@@ -79,14 +85,17 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
     return state;
   };
 
+  // The records as shown in the current Language, with the offer to translate what has no version in it.
   const view = async (sessionId: string): Promise<SessionView> => {
     const [session, grill, learn] = await Promise.all([
       store.readLive(sessionId),
       store.readGrill(sessionId),
       store.readLearn(sessionId),
     ]);
+    const records = { session, grill, learn };
+    const shownIn = language();
     const { busy, error } = stateOf(sessionId);
-    return { session, grill, learn, busy, error };
+    return { ...overlayRecords(records, shownIn), translation: translationOffer(records, shownIn), busy, error };
   };
 
   const sendView = (sessionId: string, listeners: Iterable<SessionListener>): void => {
@@ -184,10 +193,17 @@ export function createSessionService(store: SessionStore, handle: CommandHandler
 
     hasQueuedCommands: () => [...states.values()].some(({ pending }) => pending.size > 0),
 
+    // Opening the Session brings its saved pages and Summary file into the current Language, once its commands so far
+    // have run (they write those files too).
     subscribe(sessionId, listener) {
       const state = stateOf(sessionId);
       state.listeners.add(listener);
       sendView(sessionId, [listener]);
+      state.queue = state.queue
+        .then(() => store.renderFilesInLanguage(sessionId))
+        .catch((error: unknown) => {
+          if (!(error instanceof SessionNotFoundError)) console.error(error);
+        });
       return () => state.listeners.delete(listener);
     },
 

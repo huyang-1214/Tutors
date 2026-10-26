@@ -180,7 +180,7 @@ describe("the top bar", () => {
   });
 });
 
-const renamedView: SessionView = { session, grill: null, learn: null, busy: null, error: null };
+const renamedView: SessionView = { session, grill: null, learn: null, translation: null, busy: null, error: null };
 
 // `reply` is what the server sends back: the view as renamed, or null when it refused or didn't respond.
 function renderBar(busy: SessionView["busy"] = null, reply: () => SessionView | null = () => renamedView) {

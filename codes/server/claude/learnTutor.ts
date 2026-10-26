@@ -31,12 +31,13 @@ import {
   type ReviewLessonReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
-import { callStep, mergeGlossary } from "./stepCaller";
+import { callStep, markedWrittenIn } from "./stepCaller";
 
 export type LearnSideAnswer = {
-  sideAnswer: Omit<SideQuestion, "question" | "simpler">;
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // With the Language it was written in.
+  sideAnswer: Omit<SideQuestion, "question" | "simpler" | "translations">;
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
@@ -44,8 +45,10 @@ export type LessonWritten = {
   content: LessonContent;
   // In Claude's order: the app shuffles the choices when it saves the Lesson.
   quiz: QuizQuestion[];
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // The Language the Lesson was written in.
+  writtenIn: Language;
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
@@ -101,7 +104,11 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, ...call }) {
       const { session } = call;
       const done = lessonsDone.filter(({ kind }) => kind === "idea");
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "lesson",
         context: {
           lessonNumber,
@@ -131,7 +138,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       return {
         content,
         quiz,
-        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        writtenIn,
+        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -139,7 +147,11 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
     async writeReviewLesson({ ideas, lessonNumber, number, of, regenerate = false, ...call }) {
       const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "reviewLesson",
         context: {
           lessonNumber,
@@ -169,7 +181,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       return {
         content,
         quiz,
-        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        writtenIn,
+        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -203,47 +216,55 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
         ...stepBase(call),
       };
       const ideas = ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId));
-      const { reply, sdkSessionId: conversation } =
-        lesson.kind === "idea"
-          ? await callStep(runner, {
-              ...common,
-              step: "lesson",
-              context: {
-                lessonNumber: lesson.number,
-                idea: { id: ideaIds[0] ?? "", title: ideas[0]?.title ?? "", sources: ideas[0]?.sources ?? [] },
-                lessonsDone: [],
-                addingAnswerTo: asked.question,
-              },
-              replySchema: lessonRewriteReplySchema,
-              checkReply: quizProblem,
-              softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
-            })
-          : await callStep(runner, {
-              ...common,
-              step: "reviewLesson",
-              context: {
-                lessonNumber: lesson.number,
-                reviewNumber: reviewPlace?.number ?? 1,
-                reviewCount: reviewPlace?.of ?? 1,
-                ideas: ideaIds.map((id, index) => ({ id, title: ideas[index]?.title ?? id })),
-                addingAnswerTo: asked.question,
-              },
-              replySchema: reviewLessonRewriteReplySchema,
-              checkReply: (written) => reviewProblem(written, ideaIds) ?? quizProblem(written),
-              softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
-            });
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = lesson.kind === "idea"
+        ? await callStep(runner, {
+            ...common,
+            step: "lesson",
+            context: {
+              lessonNumber: lesson.number,
+              idea: { id: ideaIds[0] ?? "", title: ideas[0]?.title ?? "", sources: ideas[0]?.sources ?? [] },
+              lessonsDone: [],
+              addingAnswerTo: asked.question,
+            },
+            replySchema: lessonRewriteReplySchema,
+            checkReply: quizProblem,
+            softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
+          })
+        : await callStep(runner, {
+            ...common,
+            step: "reviewLesson",
+            context: {
+              lessonNumber: lesson.number,
+              reviewNumber: reviewPlace?.number ?? 1,
+              reviewCount: reviewPlace?.of ?? 1,
+              ideas: ideaIds.map((id, index) => ({ id, title: ideas[index]?.title ?? id })),
+              addingAnswerTo: asked.question,
+            },
+            replySchema: reviewLessonRewriteReplySchema,
+            checkReply: (written) => reviewProblem(written, ideaIds) ?? quizProblem(written),
+            softCheckReply: (written) => unmarkedProblem(written) ?? choiceWordsProblem(written),
+          });
       const { quiz, newGlossaryTerms, ...content } = reply;
       return {
         content,
         quiz,
-        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        writtenIn,
+        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
 
     async answerSideQuestion({ question, ideaIds, ...call }) {
       const { session } = call;
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "sideQuestion",
         context: { question, openQuestions: [] },
         prompt: [
@@ -258,8 +279,8 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language)
       });
       const { newGlossaryTerms, ...sideAnswer } = reply;
       return {
-        sideAnswer,
-        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        sideAnswer: { ...sideAnswer, writtenIn },
+        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },

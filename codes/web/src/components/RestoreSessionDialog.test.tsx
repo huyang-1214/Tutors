@@ -44,6 +44,7 @@ function viewOf(id: string): SessionView {
     },
     grill: null,
     learn: null,
+    translation: null,
     busy: null,
     error: null,
   };

@@ -33,6 +33,7 @@ const unstarted: SessionView = {
   },
   grill: null,
   learn: null,
+  translation: null,
   busy: null,
   error: null,
 };

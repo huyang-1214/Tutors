@@ -17,6 +17,7 @@ describe("Round 1", () => {
   it("starts every idea unseen at Level 1, so it is all Warm-up, one idea per Question, in Briefing order", () => {
     const progress = applyGrillEvent(atBriefing, ideas, {
       type: "roundBuilt",
+      writtenIn: "en",
       questions: ["Q one", "Q two", "Q three"],
     });
 
@@ -30,6 +31,7 @@ describe("Round 1", () => {
       {
         number: 1,
         kind: "normal",
+        writtenIn: "en",
         questions: [
           { id: "r1q1", text: "Q one", ideaIds: ["i1"], level: 1, hints: [], gaveUp: false },
           { id: "r1q2", text: "Q two", ideaIds: ["i2"], level: 1, hints: [], gaveUp: false },
@@ -133,7 +135,11 @@ describe("planning a normal Round", () => {
       ["missed", 1],
     ]);
 
-    const progress = applyGrillEvent(before, idsUpTo(3), { type: "roundBuilt", questions: ["Q three", "Q two"] });
+    const progress = applyGrillEvent(before, idsUpTo(3), {
+      type: "roundBuilt",
+      writtenIn: "en",
+      questions: ["Q three", "Q two"],
+    });
 
     expect(progress.stage).toBe("active");
     expect(progress.ideaProgress).toEqual(before.ideaProgress);
@@ -142,6 +148,7 @@ describe("planning a normal Round", () => {
       {
         number: 2,
         kind: "normal",
+        writtenIn: "en",
         questions: [
           { id: "r2q1", text: "Q three", ideaIds: ["i3"], level: 1, hints: [], gaveUp: false },
           { id: "r2q2", text: "Q two", ideaIds: ["i2"], level: 3, hints: [], gaveUp: false },
@@ -183,13 +190,18 @@ describe("planning a Final round", () => {
   it("builds it as a final Round, moving Grill to its final stage and leaving every standing as it was", () => {
     const before = allUnderstood(4);
 
-    const progress = applyGrillEvent(before, idsUpTo(4), { type: "roundBuilt", questions: ["Link A", "Link B"] });
+    const progress = applyGrillEvent(before, idsUpTo(4), {
+      type: "roundBuilt",
+      writtenIn: "en",
+      questions: ["Link A", "Link B"],
+    });
 
     expect(progress.stage).toBe("final");
     expect(progress.ideaProgress).toEqual(before.ideaProgress);
     expect(progress.rounds.at(-1)).toEqual({
       number: 2,
       kind: "final",
+      writtenIn: "en",
       questions: [
         { id: "r2q1", text: "Link A", ideaIds: ["i1", "i2"], level: 4, hints: [], gaveUp: false },
         { id: "r2q2", text: "Link B", ideaIds: ["i3", "i4"], level: 4, hints: [], gaveUp: false },
@@ -217,6 +229,7 @@ function inFinalRound(count: number): GrillProgress {
   const { slots } = planNextRound(before, idsUpTo(count));
   return applyGrillEvent(before, idsUpTo(count), {
     type: "roundBuilt",
+    writtenIn: "en",
     questions: slots.map((_, index) => `Link ${index + 1}`),
   });
 }
@@ -351,7 +364,7 @@ describe("answering a Final round", () => {
       { questionId: "r2q2", verdicts: ["correct", "wrong"] },
     ]);
     const repaired = closeFinal(
-      applyGrillEvent(failed, idsUpTo(4), { type: "roundBuilt", questions: ["Apply i4"] }),
+      applyGrillEvent(failed, idsUpTo(4), { type: "roundBuilt", writtenIn: "en", questions: ["Apply i4"] }),
       4,
       [{ questionId: "r3q1", verdicts: ["correct"] }],
     );
@@ -539,7 +552,11 @@ describe("giving up", () => {
   });
 });
 
-const roundOne = applyGrillEvent(atBriefing, ideas, { type: "roundBuilt", questions: ["Q one", "Q two", "Q three"] });
+const roundOne = applyGrillEvent(atBriefing, ideas, {
+  type: "roundBuilt",
+  writtenIn: "en",
+  questions: ["Q one", "Q two", "Q three"],
+});
 
 describe("illegal events", () => {
   it.each<[string, GrillProgress, string[]]>([
@@ -548,7 +565,9 @@ describe("illegal events", () => {
     ["a Round with more Questions than planned", atBriefing, ["Q one", "Q two", "Q three", "Q four"]],
     ["a Round once Grill has finished", { ...activeWith([["understood", 4]]), stage: "finished" }, ["Q"]],
   ])("rejects %s with a rule error", (_case, progress, questions) => {
-    expect(() => applyGrillEvent(progress, ideas, { type: "roundBuilt", questions })).toThrow(GrillRuleError);
+    expect(() => applyGrillEvent(progress, ideas, { type: "roundBuilt", writtenIn: "en", questions })).toThrow(
+      GrillRuleError,
+    );
   });
 });
 

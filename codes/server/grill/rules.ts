@@ -1,7 +1,7 @@
 // Grill rules (guide §1.3), pure: what the next Round asks, and how an event changes Grill progress. Handlers run
 // them as a dry run before spending a Claude call. An event the progress doesn't allow throws a GrillRuleError.
 import { countedVerdict, isQuestionClosed, maxHints } from "../../shared/grillLimits";
-import type { GrillProgress, IdeaStatus, Level, Question, Round, Verdict } from "../../shared/schemas";
+import type { GrillProgress, IdeaStatus, Language, Level, Question, Round, Verdict } from "../../shared/schemas";
 import { GrillRuleError } from "../errors";
 
 // Only the ids matter here, in Briefing order.
@@ -15,8 +15,8 @@ export type RoundPlan = { number: number; kind: Round["kind"]; slots: RoundSlot[
 export type GradedVerdict = { ideaId: string; verdict: Exclude<Verdict, "gave-up"> };
 
 export type GrillEvent =
-  // Claude wrote the planned Round: one Question text per slot, in slot order.
-  | { type: "roundBuilt"; questions: string[] }
+  // Claude wrote the planned Round, in a Language: one Question text per slot, in slot order.
+  | { type: "roundBuilt"; questions: string[]; writtenIn: Language }
   // Claude graded the learner's Answer to an open Question: one Verdict per tested idea.
   | {
       type: "answerGraded";
@@ -113,7 +113,7 @@ export function applyGrillEvent(progress: GrillProgress, ideas: readonly IdeaRef
         ...progress,
         stage: plan.kind === "final" ? "final" : "active",
         ideaProgress: ideaProgressOf(progress, ideas),
-        rounds: [...progress.rounds, { number: plan.number, kind: plan.kind, questions }],
+        rounds: [...progress.rounds, { number: plan.number, kind: plan.kind, questions, writtenIn: event.writtenIn }],
       };
     }
 

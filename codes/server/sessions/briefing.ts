@@ -2,7 +2,9 @@
 // learner added, whichever Mode accepts.
 import type { Language, Session } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
+import { overlaySession } from "../../shared/translations";
 import type { ModeSteps } from "../claude/modeSteps";
+import { mergeGlossary } from "../claude/stepCaller";
 import type { CommandContext } from "./service";
 import type { SessionStore } from "./store";
 
@@ -20,11 +22,17 @@ export async function writeBriefing(
   const briefed = await tutor.brief({ session, sessionFolder: store.sessionFolder(sessionId), signal: context.signal });
   await store.write({
     ...session,
-    briefing: { summary: briefed.summary },
+    briefing: { summary: briefed.summary, writtenIn: briefed.writtenIn },
     ideas: briefed.ideas,
-    glossary: briefed.glossary,
+    glossary: mergeGlossary(session.glossary, briefed.glossary),
   });
   return briefed.sdkSessionId;
+}
+
+// The Briefing with the simpler version of its summary; the summary and its Translations stay as they are.
+export function withSimplerSummary(session: Session, simpler: string): NonNullable<Session["briefing"]> {
+  if (session.briefing === undefined) throw new Error("The Briefing isn't written yet.");
+  return { ...session.briefing, simplerSummary: simpler };
 }
 
 export type LookedUp = {
@@ -51,7 +59,8 @@ export async function lookUpAddedIdeas(
   if (added.length === 0) return { session, sdkSessionId, allFound: true };
   context.setBusy(stringsFor(language()).server.busy.lookingForIdeas);
   const found = await tutor.findSources({
-    session,
+    // As the learner sees it: a fresh conversation is told the Key ideas.
+    session: overlaySession(session, language()),
     sessionFolder: store.sessionFolder(sessionId),
     sdkSessionId,
     ideas: added,

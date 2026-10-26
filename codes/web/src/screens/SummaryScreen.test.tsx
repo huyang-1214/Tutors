@@ -48,6 +48,7 @@ function viewWith(grill: GrillProgress, directions = ""): SessionView {
     },
     grill,
     learn: null,
+    translation: null,
     busy: null,
     error: null,
   };

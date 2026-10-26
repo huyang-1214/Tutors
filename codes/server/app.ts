@@ -104,16 +104,20 @@ function openSessionsFolder(
   const shared = createSharedCommands(store, language);
   const grill = createGrillCommands(store, createGrillTutor(deps.runner, language), language);
   const learn = createLearnCommands(store, createLearnTutor(deps.runner, language), language);
-  const service = createSessionService(store, (sessionId, command, context) => {
-    switch (modeOfCommand(command)) {
-      case "shared":
-        return shared(sessionId, sharedCommandSchema.parse(command), context);
-      case "grill":
-        return grill(sessionId, grillCommandSchema.parse(command), context);
-      case "learn":
-        return learn(sessionId, learnCommandSchema.parse(command), context);
-    }
-  });
+  const service = createSessionService(
+    store,
+    (sessionId, command, context) => {
+      switch (modeOfCommand(command)) {
+        case "shared":
+          return shared(sessionId, sharedCommandSchema.parse(command), context);
+        case "grill":
+          return grill(sessionId, grillCommandSchema.parse(command), context);
+        case "learn":
+          return learn(sessionId, learnCommandSchema.parse(command), context);
+      }
+    },
+    language,
+  );
   const app = new Hono();
   app.route("/", createRoutes(store, service, ingest, sessionsFolders));
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));

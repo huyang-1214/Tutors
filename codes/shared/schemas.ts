@@ -36,12 +36,29 @@ export const sourceLocationSchema = z.object({
 });
 export type SourceLocation = z.infer<typeof sourceLocationSchema>;
 
+// Translations (ADR 0005). Each record Claude writes says the Language it was written in (`writtenIn`; absent on
+// records from before Translations, whose language the Translations module detects) and may keep `translations`: per
+// other Language, its translatable text in the same shape as the record's own text fields. Everything else (ids,
+// indexes, Quiz answers, Verdicts, quotes, sources) exists once, on the record itself. The `…TextSchema`s are those
+// shapes; parsing a record with one picks its text out.
+const translationsOf = <T extends z.ZodType>(text: T) => z.partialRecord(languageSchema, text).optional();
+
+export const glossaryTermTextSchema = z.object({ term: z.string().min(1), definition: z.string().min(1) });
+export type GlossaryTermText = z.infer<typeof glossaryTermTextSchema>;
+
 export const glossaryTermSchema = z.object({
   term: z.string().min(1),
   definition: z.string().min(1),
   source: sourceLocationSchema.optional(),
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(glossaryTermTextSchema),
+  // Edited by the learner: their words, never translated.
+  editedByYou: z.boolean().optional(),
 });
 export type GlossaryTerm = z.infer<typeof glossaryTermSchema>;
+
+export const keyIdeaTextSchema = z.object({ title: z.string().min(1), description: z.string() });
+export type KeyIdeaText = z.infer<typeof keyIdeaTextSchema>;
 
 export const keyIdeaSchema = z.object({
   id: z.string().regex(/^i\d+$/),
@@ -50,8 +67,15 @@ export const keyIdeaSchema = z.object({
   sources: z.array(sourceLocationSchema),
   addedByYou: z.boolean().optional(),
   notInDocuments: z.boolean().optional(),
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(keyIdeaTextSchema),
+  // Claude's idea reworded by the learner: their words, never translated (as an idea they added).
+  rewordedByYou: z.boolean().optional(),
 });
 export type KeyIdea = z.infer<typeof keyIdeaSchema>;
+
+export const briefingTextSchema = z.object({ summary: z.string().min(1), simplerSummary: z.string().optional() });
+export type BriefingText = z.infer<typeof briefingTextSchema>;
 
 export const maxNoteLength = 2000;
 
@@ -78,7 +102,9 @@ export const sessionSchema = z.object({
   removedAt: z.iso.datetime().optional(),
   files: z.array(sessionDocumentSchema).min(1),
   // Written once, by whichever Mode starts first.
-  briefing: z.object({ summary: z.string().min(1), simplerSummary: z.string().optional() }).optional(),
+  briefing: briefingTextSchema
+    .extend({ writtenIn: languageSchema.optional(), translations: translationsOf(briefingTextSchema) })
+    .optional(),
   ideas: z.array(keyIdeaSchema).default([]),
   glossary: z.array(glossaryTermSchema).default([]),
   // Notes for Claude: Learn follows them; the Session keeps them, so Learn's Start over leaves them be.
@@ -125,28 +151,58 @@ export type Question = z.infer<typeof questionSchema>;
 
 export const roundKindSchema = z.enum(["normal", "final"]);
 
+// A Round's Questions' text, Hints and feedback, each Question named by its id. The learner's Answer and the quote are
+// never translated.
+export const roundTextSchema = z.object({
+  questions: z.array(
+    z.object({
+      id: z.string(),
+      text: z.string().min(1),
+      hints: z.array(z.string()),
+      feedback: z.string().optional(),
+      simplerFeedback: z.string().optional(),
+    }),
+  ),
+});
+export type RoundText = z.infer<typeof roundTextSchema>;
+
 export const roundSchema = z.object({
   number: z.number().int().positive(),
   kind: roundKindSchema,
   questions: z.array(questionSchema).min(1).max(5),
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(roundTextSchema),
 });
 export type Round = z.infer<typeof roundSchema>;
 
-// Claude's overview of where the learner stands, and one takeaway per Key idea.
-export const grillSummarySchema = z.object({
+// The Summary's text, each takeaway named by its idea's id.
+export const grillSummaryTextSchema = z.object({
   overview: z.string().min(1),
   takeaways: z.array(z.object({ ideaId: z.string(), takeaway: z.string().min(1) })),
+});
+export type GrillSummaryText = z.infer<typeof grillSummaryTextSchema>;
+
+// Claude's overview of where the learner stands, and one takeaway per Key idea.
+export const grillSummarySchema = grillSummaryTextSchema.extend({
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(grillSummaryTextSchema),
 });
 export type GrillSummary = z.infer<typeof grillSummarySchema>;
 
 // A Side question asked in either Mode ("Ask Claude"), with Claude's answer and its simpler version once asked for.
 // `isHint` marks Grill's Hint for an open Question in place of an answer that would give it away.
+// Only Claude's answer is translated: the question is the learner's.
+export const sideQuestionTextSchema = z.object({ answer: z.string(), simpler: z.string().optional() });
+export type SideQuestionText = z.infer<typeof sideQuestionTextSchema>;
+
 export const sideQuestionSchema = z.object({
   question: z.string(),
   answer: z.string(),
   location: sourceLocationSchema.optional(),
   isHint: z.boolean().optional(),
   simpler: z.string().optional(),
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(sideQuestionTextSchema),
 });
 export type SideQuestion = z.infer<typeof sideQuestionSchema>;
 
@@ -207,6 +263,23 @@ export const lessonContentSchema = z.object({
 });
 export type LessonContent = z.infer<typeof lessonContentSchema>;
 
+// A Lesson's text with its Quiz's, in the stored order: sections, recap lines, reference entries, Quiz questions and
+// their choices by position. The choices' order is the shuffled one, so the correct indexes hold for every version.
+export const lessonTextSchema = z.object({
+  content: z.object({
+    title: z.string().min(1),
+    whyItMatters: z.string().min(1),
+    sections: z.array(z.object({ heading: z.string().min(1), text: z.string().min(1) })),
+    example: z.object({ text: z.string().min(1) }),
+    recap: z.array(z.string().min(1)),
+    referenceEntries: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) })),
+  }),
+  quiz: z.array(
+    z.object({ question: z.string().min(1), choices: z.array(z.string().min(1)), explanation: z.string().min(1) }),
+  ),
+});
+export type LessonText = z.infer<typeof lessonTextSchema>;
+
 // A Lesson on one Key idea, or a Review lesson connecting a group of them. Numbered across both kinds; its saved
 // page is `learn/lessons/<fileName>`.
 export const lessonSchema = z.object({
@@ -217,6 +290,8 @@ export const lessonSchema = z.object({
   fileName: z.string().regex(/^\d{4}-[a-z0-9-]+\.html$/),
   content: lessonContentSchema,
   quiz: z.array(quizQuestionSchema).min(2).max(4),
+  writtenIn: languageSchema.optional(),
+  translations: translationsOf(lessonTextSchema),
 });
 export type Lesson = z.infer<typeof lessonSchema>;
 
@@ -247,6 +322,8 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addNote"), text: z.string(), ideaId: z.string().optional() }),
   z.object({ type: z.literal("editNote"), noteId: z.string(), text: z.string(), ideaId: z.string().optional() }),
   z.object({ type: z.literal("deleteNote"), noteId: z.string() }),
+  // Translates every piece of the Session missing in the current Language, the Briefing first.
+  z.object({ type: z.literal("translateSession") }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 
@@ -333,12 +410,23 @@ export const sessionCommandSchema = z.discriminatedUnion("type", [
 ]);
 export type SessionCommand = z.infer<typeof sessionCommandSchema>;
 
-// What a Session page renders: the Session, each Mode's progress (null before that Mode starts), and the command
-// Claude is working on or the last one that failed (its Retry re-sends that command).
+// The offer to translate: how many pieces have no version in the current Language, and about how many minutes
+// translating them takes. Null when every piece has one.
+export const translationOfferSchema = z.object({
+  missingPieces: z.number().int().positive(),
+  minutes: z.number().int().positive(),
+});
+export type TranslationOffer = z.infer<typeof translationOfferSchema>;
+
+// What a Session page renders: the Session and each Mode's progress (null before that Mode starts) as shown in the
+// current Language (each piece's version in it, else its original, with no `writtenIn` or `translations`), the
+// offer to translate the rest, and the command Claude is working on or the last one that failed (its Retry re-sends
+// that command).
 export const sessionViewSchema = z.object({
   session: sessionSchema,
   grill: grillProgressSchema.nullable(),
   learn: learnProgressSchema.nullable(),
+  translation: translationOfferSchema.nullable(),
   busy: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
   error: z.object({ command: sessionCommandSchema, message: z.string() }).nullable(),
 });
@@ -402,6 +490,10 @@ export const settingsFileSchema = z.looseObject({
   language: languageSchema.optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
+
+// `rendered.json` in a Session folder: the Language its Summary file and Learn's saved pages were last rendered in, so
+// opening the Session in the other one renders them again.
+export const renderedFilesSchema = z.object({ language: languageSchema });
 
 // What the Windows folder picker returned: the chosen folder, or null when the learner cancelled.
 export const pickedFolderSchema = z.object({ folder: z.string().nullable() });

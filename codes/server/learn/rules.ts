@@ -7,7 +7,15 @@ import {
   isReviewUnlocked,
   nextReviewGroup,
 } from "../../shared/lessonProgress";
-import type { GrillProgress, KeyIdea, LearnProgress, Lesson, LessonContent, QuizQuestion } from "../../shared/schemas";
+import type {
+  GrillProgress,
+  KeyIdea,
+  Language,
+  LearnProgress,
+  Lesson,
+  LessonContent,
+  QuizQuestion,
+} from "../../shared/schemas";
 import { LearnRuleError } from "../errors";
 
 export type LearnEvent =
@@ -106,13 +114,13 @@ export function reviewGroupToWrite(
   return group;
 }
 
-// A Lesson as Learn keeps it: numbered after every Lesson so far, named after its title, its Quiz shuffled.
+// A Lesson as Learn keeps it: numbered after every Lesson so far, named after its title, its Quiz shuffled, with the
+// Language it was written in.
 export function newLesson(
   learn: LearnProgress,
   kind: Lesson["kind"],
   ideaIds: string[],
-  content: LessonContent,
-  quiz: readonly QuizQuestion[],
+  written: { content: LessonContent; quiz: readonly QuizQuestion[]; writtenIn: Language },
   createdAt: string,
 ): Lesson {
   const number = nextLessonNumber(learn);
@@ -121,9 +129,10 @@ export function newLesson(
     kind,
     ideaIds,
     createdAt,
-    fileName: lessonFileName(number, content.title),
-    content,
-    quiz: shuffleQuiz(quiz, number),
+    fileName: lessonFileName(number, written.content.title),
+    content: written.content,
+    quiz: shuffleQuiz(written.quiz, number),
+    writtenIn: written.writtenIn,
   };
 }
 

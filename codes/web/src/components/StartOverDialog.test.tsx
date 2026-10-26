@@ -32,6 +32,7 @@ function viewWith(grill: GrillProgress | null, busy: SessionView["busy"] = null)
     },
     grill,
     learn: null,
+    translation: null,
     busy,
     error: null,
   };

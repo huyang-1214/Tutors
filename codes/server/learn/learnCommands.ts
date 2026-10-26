@@ -11,9 +11,11 @@ import type {
   Session,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
+import { overlayLearn, overlaySession } from "../../shared/translations";
 import type { LearnTutor } from "../claude/learnTutor";
 import { LearnRuleError, RetryWithCommandError } from "../errors";
-import { lookUpAddedIdeas, writeBriefing } from "../sessions/briefing";
+import { mergeGlossary } from "../claude/stepCaller";
+import { lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 import {
@@ -32,6 +34,13 @@ export function createLearnCommands(
   language: () => Language,
 ): CommandHandler<LearnCommand> {
   const busy = () => stringsFor(language()).server.busy;
+  // The records as the learner sees them in the current Language: Claude's prompts are built from these, while every
+  // save goes to the originals.
+  const shown = (session: Session, learn: LearnProgress) => {
+    const shownIn = language();
+    return { session: overlaySession(session, shownIn), learn: overlayLearn(learn, shownIn) };
+  };
+
   // Claude writes the Lesson on the idea, and Learn keeps it with its Quiz shuffled.
   async function writeIdeaLesson(
     sessionId: string,
@@ -41,19 +50,20 @@ export function createLearnCommands(
     context: CommandContext,
   ): Promise<void> {
     context.setBusy(busy().writingLesson);
+    const seen = shown(session, learn);
     const written = await tutor.writeLesson({
-      session,
+      session: seen.session,
       sessionFolder: store.sessionFolder(sessionId),
       signal: context.signal,
       sdkSessionId: learn.sdkSessionId,
-      idea,
+      idea: ideaOf(seen.session, idea.id),
       lessonNumber: nextLessonNumber(learn),
-      lessonsDone: learn.lessons,
+      lessonsDone: seen.learn.lessons,
       grill: await store.readGrill(sessionId),
     });
-    const lesson = newLesson(learn, "idea", [idea.id], written.content, written.quiz, new Date().toISOString());
+    const lesson = newLesson(learn, "idea", [idea.id], written, new Date().toISOString());
     const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-    await store.write({ ...session, glossary: written.glossary });
+    await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
     await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
   }
 
@@ -121,26 +131,20 @@ export function createLearnCommands(
         const group = reviewGroupToWrite(learn, session.ideas);
         context.setBusy(busy().writingReviewLesson);
         const lessonNumber = nextLessonNumber(learn);
+        const seen = shown(session, learn);
         const written = await tutor.writeReviewLesson({
-          session,
+          session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
-          ideas: group.ideaIds.map((ideaId) => session.ideas.find(({ id }) => id === ideaId) as KeyIdea),
+          ideas: group.ideaIds.map((ideaId) => ideaOf(seen.session, ideaId)),
           lessonNumber,
           number: group.number,
           of: group.of,
         });
-        const lesson = newLesson(
-          learn,
-          "review",
-          group.ideaIds,
-          written.content,
-          written.quiz,
-          new Date().toISOString(),
-        );
+        const lesson = newLesson(learn, "review", group.ideaIds, written, new Date().toISOString());
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-        await store.write({ ...session, glossary: written.glossary });
+        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         return;
       }
@@ -155,13 +159,15 @@ export function createLearnCommands(
         if (asked === undefined) throw new LearnRuleError("There is no such Side question.");
         const session = await store.read(sessionId);
         context.setBusy(busy().rewritingLessonWithAnswer);
+        const seen = shown(session, learn);
         const written = await tutor.rewriteLesson({
-          session,
+          session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
-          lesson,
-          asked,
+          // The Lesson and the answer as the learner sees them.
+          lesson: lessonToRewrite(seen.learn, lesson.number),
+          asked: seen.learn.sideQuestions[command.sideQuestionIndex] ?? asked,
           ...(lesson.kind === "review" ? { reviewPlace: reviewPlace(learn, session.ideas, lesson) } : {}),
         });
         const progress = applyLearnEvent(learn, session.ideas, {
@@ -170,7 +176,7 @@ export function createLearnCommands(
           content: written.content,
           quiz: written.quiz,
         });
-        await store.write({ ...session, glossary: written.glossary });
+        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         return;
       }
@@ -182,8 +188,9 @@ export function createLearnCommands(
         if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
         const old = lessonToRewrite(learn, command.lessonNumber);
         const session = await store.read(sessionId);
+        const seen = shown(session, learn);
         const call = {
-          session,
+          session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           // A fresh conversation: `/teach ` and the Session's context come first.
@@ -196,14 +203,14 @@ export function createLearnCommands(
           old.kind === "idea"
             ? await tutor.writeLesson({
                 ...call,
-                idea: ideaOf(session, old.ideaIds[0] ?? ""),
+                idea: ideaOf(seen.session, old.ideaIds[0] ?? ""),
                 // Left out: this Lesson is the one written again.
-                lessonsDone: learn.lessons.filter(({ number }) => number !== old.number),
+                lessonsDone: seen.learn.lessons.filter(({ number }) => number !== old.number),
                 grill: await store.readGrill(sessionId),
               })
             : await tutor.writeReviewLesson({
                 ...call,
-                ideas: old.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
+                ideas: old.ideaIds.map((ideaId) => ideaOf(seen.session, ideaId)),
                 ...reviewPlace(learn, session.ideas, old),
               });
         const progress = applyLearnEvent(learn, session.ideas, {
@@ -212,7 +219,7 @@ export function createLearnCommands(
           content: written.content,
           quiz: written.quiz,
         });
-        await store.write({ ...session, glossary: written.glossary });
+        await store.write({ ...session, glossary: mergeGlossary(session.glossary, written.newGlossaryTerms) });
         await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
         if (learn.sdkSessionId !== undefined && learn.sdkSessionId !== written.sdkSessionId) {
           await store.deleteTranscript(sessionId, learn.sdkSessionId);
@@ -244,14 +251,14 @@ export function createLearnCommands(
         const session = await store.read(sessionId);
         context.setBusy(busy().askingClaude);
         const answered = await tutor.answerSideQuestion({
-          session,
+          session: shown(session, learn).session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
           question,
           ideaIds: open?.ideaIds ?? [],
         });
-        await store.write({ ...session, glossary: answered.glossary });
+        await store.write({ ...session, glossary: mergeGlossary(session.glossary, answered.newGlossaryTerms) });
         await store.writeLearn(sessionId, {
           ...learn,
           sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
@@ -303,10 +310,12 @@ export function createLearnCommands(
         if (learn === null) throw new LearnRuleError("Learn hasn't started yet.");
         const session = await store.read(sessionId);
         const { target } = command;
-        const text = textToSimplify(session, learn, target);
+        // The text as the learner sees it is what is said again.
+        const seen = shown(session, learn);
+        const text = textToSimplify(seen.session, seen.learn, target);
         context.setBusy(busy().simplifying);
         const simplified = await tutor.simplify({
-          session,
+          session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
           sdkSessionId: learn.sdkSessionId,
@@ -318,9 +327,9 @@ export function createLearnCommands(
         if (learn.sdkSessionId === undefined) await store.deleteTranscript(sessionId, simplified.sdkSessionId);
         else progress = { ...learn, sdkSessionId: simplified.sdkSessionId };
         switch (target.kind) {
-          // `text` is the Briefing summary, shared with Grill.
+          // The Briefing is shared with Grill.
           case "briefing":
-            await store.write({ ...session, briefing: { summary: text, simplerSummary: simplified.simpler } });
+            await store.write({ ...session, briefing: withSimplerSummary(session, simplified.simpler) });
             break;
           case "sideAnswer":
             progress = {

@@ -25,13 +25,15 @@ import {
   type SummarizeReply,
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
-import { callStep, mergeGlossary } from "./stepCaller";
+import { callStep, markedWrittenIn } from "./stepCaller";
 
 export type BuiltRound = {
   // One Question text per slot of the plan, in slot order.
   questions: string[];
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // The Language the Round was written in.
+  writtenIn: Language;
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
@@ -41,36 +43,37 @@ export type Graded = {
   feedback: string;
   // Present whenever a Verdict is short of correct.
   quote?: Question["quote"];
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
 export type Hinted = {
   hint: string;
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
 export type Explained = {
   explanation: string;
   quote: NonNullable<Question["quote"]>;
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
 export type SideQuestionAnswered = {
-  // Stored as Claude gave it; `isHint` marks a Hint for an open Question the answer would otherwise give away.
-  sideAnswer: Omit<GrillProgress["sideQuestions"][number], "question" | "simpler">;
-  // The Session glossary with any new terms merged in.
-  glossary: GlossaryTerm[];
+  // Stored as Claude gave it, with the Language it was written in; `isHint` marks a Hint for an open Question the
+  // answer would otherwise give away.
+  sideAnswer: Omit<GrillProgress["sideQuestions"][number], "question" | "simpler" | "translations">;
+  // Terms Claude used that the glossary may not have yet, for the command to merge in.
+  newGlossaryTerms: GlossaryTerm[];
   sdkSessionId: string;
 };
 
 export type Summarized = {
-  // One takeaway per Key idea, in Briefing order.
+  // One takeaway per Key idea, in Briefing order, with the Language it was written in.
   summary: GrillSummary;
   sdkSessionId: string;
 };
@@ -112,7 +115,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
         level: slot.level,
         ideas: slot.ideaIds.map((ideaId) => ideaOf(session, ideaId)),
       }));
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "buildRound",
         context: {
           round: plan.number,
@@ -144,7 +151,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       });
       return {
         questions: [...reply.questions].sort((a, b) => a.number - b.number).map(({ text }) => text),
-        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        writtenIn,
+        newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -152,7 +160,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
     async grade({ question, answer, ...call }) {
       const { session } = call;
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "grade",
         context: {
           questionId: question.id,
@@ -183,7 +195,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
         verdicts: reply.verdicts,
         feedback: reply.feedback,
         ...(reply.quote === undefined ? {} : { quote: reply.quote }),
-        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -191,7 +203,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
     async hint({ question, ...call }) {
       const { session } = call;
       const hintNumber = question.hints.length + 1;
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "hint",
         context: { questionId: question.id, question: question.text, hintNumber, hints: question.hints },
         prompt: [
@@ -206,7 +222,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       });
       return {
         hint: reply.hint,
-        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -214,7 +230,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
     async explain({ question, ...call }) {
       const { session } = call;
       const ideas = question.ideaIds.map((ideaId) => ideaOf(session, ideaId));
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "explain",
         context: {
           questionId: question.id,
@@ -234,14 +254,18 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       return {
         explanation: reply.explanation,
         quote: reply.quote,
-        glossary: mergeGlossary(session.glossary, reply.newGlossaryTerms ?? []),
+        newGlossaryTerms: markedWrittenIn(reply.newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
 
     async answerSideQuestion({ question, openQuestions, ...call }) {
       const { session } = call;
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "sideQuestion",
         context: {
           question,
@@ -261,8 +285,8 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       });
       const { newGlossaryTerms, ...sideAnswer } = reply;
       return {
-        sideAnswer,
-        glossary: mergeGlossary(session.glossary, newGlossaryTerms ?? []),
+        sideAnswer: { ...sideAnswer, writtenIn },
+        newGlossaryTerms: markedWrittenIn(newGlossaryTerms ?? [], writtenIn),
         sdkSessionId: conversation,
       };
     },
@@ -272,7 +296,11 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
       const finished = grill.stage === "finished";
       const ideas = session.ideas.map((idea) => ({ idea, status: ideaStandingOf(grill, idea.id).status }));
       const ideaIds = session.ideas.map(({ id }) => id);
-      const { reply, sdkSessionId: conversation } = await callStep(runner, {
+      const {
+        reply,
+        sdkSessionId: conversation,
+        writtenIn,
+      } = await callStep(runner, {
         step: "summarize",
         context: { finished, ideas: ideas.map(({ idea: { id, title }, status }) => ({ id, title, status })) },
         prompt: [
@@ -291,6 +319,7 @@ export function createGrillTutor(runner: ClaudeRunner, language: () => Language)
         summary: {
           overview: reply.overview,
           takeaways: ideaIds.flatMap((ideaId) => reply.takeaways.filter((takeaway) => takeaway.ideaId === ideaId)),
+          writtenIn,
         },
         sdkSessionId: conversation,
       };
