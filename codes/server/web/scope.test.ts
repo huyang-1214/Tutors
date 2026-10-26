@@ -66,6 +66,11 @@ describe("extracting links from a page", () => {
     expect(extractLinks(html, base)).toEqual(["https://x.com/guide/v2/page?a=1&b=2"]);
   });
 
+  it("reads malformed markup as a browser would", () => {
+    const html = `<p title="a > b"><a title="x>y" href="one.html">One<li><a href = "two.html" >Two</ul>`;
+    expect(extractLinks(html, base)).toEqual(["https://x.com/guide/one.html", "https://x.com/guide/two.html"]);
+  });
+
   it("skips links in comments and scripts, and links that aren't http or https", () => {
     const html = `<!-- <a href="old.html"> --><script>var s = '<a href="js.html">';</script>
       <a href="mailto:me@x.com">mail</a><a href="new.html">new</a>`;

@@ -1,34 +1,29 @@
 // The links a fetched HTML page holds: every `<a href>` and `<area href>`, in the order they appear, resolved against
-// the page's address (or its `<base href>`) and normalised as the Crawler compares addresses. A small tokenizer of
-// our own, not an HTML parser: comments, scripts and styles are skipped, and only the few entities an address uses
-// are decoded.
+// the page's address (or its first `<base href>`) and normalised as the Crawler compares addresses. Parsed with
+// parse5, as the HTML converter reads pages, so comments, scripts and malformed markup are read as a browser would.
+import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { normalisedAddress } from "./scope";
 
-const ignoredSections = /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<style\b[\s\S]*?<\/style\s*>/gi;
-const tagWithHref = /<(a|area|base)\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+type HtmlNode = DefaultTreeAdapterTypes.Node;
+type HtmlElement = DefaultTreeAdapterTypes.Element;
 
 export function extractLinks(html: string, baseUrl: string): string[] {
-  const markup = html.replace(ignoredSections, " ");
-  let base = baseUrl;
-  const links: string[] = [];
-  for (const match of markup.matchAll(tagWithHref)) {
-    const href = decodeEntities((match[2] ?? match[3] ?? match[4] ?? "").trim());
-    if (match[1]!.toLowerCase() === "base") {
-      base = normalisedAddress(href, baseUrl) ?? base;
-      continue;
-    }
-    const address = normalisedAddress(href, base);
-    if (address !== null) links.push(address);
-  }
-  return links;
+  const elements = elementsOf(parse(html));
+  const baseHref = elements.find((element) => element.tagName === "base" && hrefOf(element) !== undefined);
+  const base = (baseHref === undefined ? null : normalisedAddress(hrefOf(baseHref)!, baseUrl)) ?? baseUrl;
+  return elements.flatMap((element) => {
+    const href = element.tagName === "a" || element.tagName === "area" ? hrefOf(element) : undefined;
+    const address = href === undefined ? null : normalisedAddress(href.trim(), base);
+    return address === null ? [] : [address];
+  });
 }
 
-const namedEntities: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
+// Every element in document order. A template's content isn't part of the page, so it isn't looked into.
+function elementsOf(node: HtmlNode): HtmlElement[] {
+  if (!("childNodes" in node)) return [];
+  return node.childNodes.flatMap((child) => ("tagName" in child ? [child, ...elementsOf(child)] : elementsOf(child)));
+}
 
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
-    if (!name.startsWith("#")) return namedEntities[name.toLowerCase()] ?? entity;
-    const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-    return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-  });
+function hrefOf(element: HtmlElement): string | undefined {
+  return element.attrs.find((attribute) => attribute.name === "href")?.value;
 }
