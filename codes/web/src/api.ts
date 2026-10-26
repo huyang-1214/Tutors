@@ -25,6 +25,7 @@ import {
   type SessionsFolders,
   type SessionView,
   type Settings,
+  type SettingsChange,
 } from "../../shared/schemas";
 
 export class ApiError extends Error {}
@@ -65,12 +66,12 @@ export function fetchSettings(): Promise<Settings> {
   return request("/api/settings", settingsSchema);
 }
 
-// Saves the Settings; a refusal throws ApiError with the server's message.
-export function saveSettings(settings: Settings): Promise<Settings> {
+// Saves the Settings changed and answers them all; a refusal throws ApiError with the server's message.
+export function saveSettings(change: SettingsChange): Promise<Settings> {
   return request("/api/settings", settingsSchema, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(settings),
+    body: JSON.stringify(change),
   });
 }
 

@@ -1,8 +1,8 @@
 // The Settings store: the only reader and writer of the settings file. It reads the file once, at startup, holds the
 // settings in memory and writes each change through a temp file, so a crash never leaves half a file. The Language is
-// never saved: each launch starts in English, and a change lasts until the app is closed.
+// never saved: each launch starts in English, and a change lasts until the app is closed. The Quiz length is saved.
 import { readFileSync } from "node:fs";
-import { settingsFileSchema, type Language, type SettingsFile } from "../../shared/schemas";
+import { defaultQuizLength, settingsFileSchema, type Language, type SettingsFile } from "../../shared/schemas";
 import { errnoCode, writeJsonAtomically } from "../files";
 
 export type SettingsStore = {
@@ -12,6 +12,8 @@ export type SettingsStore = {
   language(): Language;
   // Changes the Language until the app is closed; nothing is written.
   setLanguage(language: Language): void;
+  // The Quiz length now, saved or the default: read it when it is used, never keep it, as the learner may change it.
+  quizLength(): number;
   // Merges the change into the settings and writes the file whole; the settings change only once it is written.
   save(change: Partial<SettingsFile>): Promise<void>;
 };
@@ -32,6 +34,7 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
     setLanguage(next) {
       language = next;
     },
+    quizLength: () => settings.quizLength ?? defaultQuizLength,
     save(change) {
       const done = saving.then(() => save(change));
       saving = done.then(

@@ -12,6 +12,11 @@ export type Mode = z.infer<typeof modeSchema>;
 export const languageSchema = z.enum(["en", "zh"]);
 export type Language = z.infer<typeof languageSchema>;
 
+// The Quiz length Setting: how many questions each new Quiz has, 4 until the learner picks another.
+export const maxQuizLength = 8;
+export const defaultQuizLength = 4;
+export const quizLengthSchema = z.number().int().min(1).max(maxQuizLength);
+
 // The Document types a Session accepts, in the order the drop box lists them.
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
@@ -592,9 +597,12 @@ export const sessionsFolderChangeSchema = z.object({
 });
 export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
 
-// The Settings the Settings page shows and changes: what GET /api/settings answers and PUT /api/settings takes.
-export const settingsSchema = z.object({ language: languageSchema });
+// The Settings the Settings page shows and changes: what GET /api/settings answers. PUT /api/settings takes one of them
+// or more (`settingsChangeSchema`) and answers them all.
+export const settingsSchema = z.object({ language: languageSchema, quizLength: quizLengthSchema });
 export type Settings = z.infer<typeof settingsSchema>;
+export const settingsChangeSchema = settingsSchema.partial().refine((change) => Object.keys(change).length > 0);
+export type SettingsChange = z.infer<typeof settingsChangeSchema>;
 
 // settings.json, as the Settings store reads and writes it: other keys are kept as they are, so a newer app's settings
 // survive this one saving. The Language isn't saved: each launch starts in English (an older app's `language` key is
@@ -602,6 +610,7 @@ export type Settings = z.infer<typeof settingsSchema>;
 export const settingsFileSchema = z.looseObject({
   sessionsFolders: z.array(z.string()).optional(),
   currentSessionsFolder: z.string().optional(),
+  quizLength: quizLengthSchema.optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
 

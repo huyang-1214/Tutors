@@ -2,19 +2,22 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Language, Settings } from "../../../shared/schemas";
+import type { Language, Settings, SettingsChange } from "../../../shared/schemas";
 import { ApiError } from "../api";
 import { LanguageProvider } from "../language";
 import { SettingsPage } from "./SettingsPage";
 
 afterEach(cleanup);
 
-// `reply` answers each save: the saved Settings, or a refusal.
-function renderPage(initial: Language, reply: (settings: Settings) => Settings = (settings) => settings) {
-  const saved: Settings[] = [];
-  const save = vi.fn(async (settings: Settings) => {
-    saved.push(settings);
-    return reply(settings);
+// `reply` answers each Language save: the saved Settings, or a refusal.
+function renderPage(
+  initial: Language,
+  reply: (change: SettingsChange) => Settings = (change) => ({ language: initial, quizLength: 4, ...change }),
+) {
+  const saved: SettingsChange[] = [];
+  const save = vi.fn(async (change: SettingsChange) => {
+    saved.push(change);
+    return reply(change);
   });
   render(
     <LanguageProvider initial={initial} save={save}>

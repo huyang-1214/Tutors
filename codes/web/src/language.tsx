@@ -11,7 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { Language, Settings } from "../../shared/schemas";
+import type { Language, Settings, SettingsChange } from "../../shared/schemas";
 import { languageTags, stringsFor, type Strings } from "../../shared/strings";
 import { problemOf, saveSettings } from "./api";
 
@@ -30,7 +30,7 @@ export function LanguageProvider({
   children,
 }: {
   initial: Language;
-  save?: (settings: Settings) => Promise<Settings>;
+  save?: (change: SettingsChange) => Promise<Settings>;
   children: ReactNode;
 }): ReactElement {
   const [language, setLanguageState] = useState(initial);
