@@ -36,6 +36,7 @@
     - The existing `structureProblem` holds the option count and the indexes. A moved option comes back as "questions[0].correctIndexes[0] must stay 0 (got 1)." and a dropped one as "questions[0].choices has 3 items; the original has 4."
     - Fake Claude's marker translation needed no change, since it marks every text and leaves numbers alone.
   - **Decision where the spec was silent (closing a choice Question after a Translation):** `withExplanationAsFeedback` in `server/grill/grillCommands.ts` still keeps the feedback on the Round's original (ticket 02). It now also sets each existing Translation's feedback for that Question to that Translation's own explanation. A choice Answer or Give up in the Translation's Language therefore shows the translated explanation at once, and the Round stays translated with no new call, instead of counting as missing. A Translation that has no explanation for the Question (none exist yet) still counts as missing, as before.
+  - **With ticket 04's `grillAsShown`:** it runs after the Language overlay, so an open choice Question's translated explanation, right options and quote stay out of the view too. The test "stays translated when…" checks this. The Summary screen reads `correctIndexes` only under a mistake, and a mistake is always a closed Question.
   - **Not changed:** switching Language doesn't re-render `summary.md` on its own. That is existing behaviour, and the file follows the next Grill write.
   - **Tests:**
     - `server/api/choiceQuestions.test.ts` ("the Summary of choice Questions");
