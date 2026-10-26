@@ -1,7 +1,8 @@
 // Crawls: the jobs the new-Session form starts, follows and cancels, one per Web link it crawls. A crawl belongs to no
 // Session. It runs the Crawler, keeping each fetched original in the fetched-pages store as it arrives (a job holds
-// only what each one is called, its size and whether it is readable), then lists what it found. Ended crawls stay in memory until the app
-// restarts, so Start can name their items. Views are worded in the Language when they are read.
+// only what each one is called, its size and whether it is readable), then lists what it found. Ended crawls stay in
+// memory for 30 minutes (the 20 that ended last at most), then are unknown, as after a restart. Views are worded in
+// the Language when they are read.
 import { randomUUID } from "node:crypto";
 import { documentTypeOf, extensionOf } from "../../shared/fileTypes";
 import type { CrawlRequest, CrawlView, DocumentType, FoundItem, Language, WebProblem } from "../../shared/schemas";
@@ -37,23 +38,43 @@ type Job = {
   maxPages: number;
   progress: { found: number; fetching: string | null };
   ended: Ended | null;
+  // When it ended, by `now`; null while it runs.
+  endedAt: number | null;
   controller: AbortController;
   listeners: Set<(view: CrawlView) => void>;
   finished: Promise<void>;
 };
 
+// How long an ended crawl is kept for Start to name its items, and how many ended crawls are kept at most.
+const keptEndedMs = 30 * 60_000;
+const maxEndedJobs = 20;
+
+// `now` is the clock ended crawls are forgotten by.
 export function createCrawls({
   crawler,
   fetchedPages,
   language,
+  now = Date.now,
 }: {
   crawler: Crawler;
   fetchedPages: FetchedPagesStore;
   language: () => Language;
+  now?: () => number;
 }): Crawls {
   const jobs = new Map<string, Job>();
 
+  // Forgets ended crawls older than 30 minutes, and all but the 20 that ended last; running crawls stay.
+  const prune = (): void => {
+    const ended = [...jobs.values()]
+      .filter((job): job is Job & { endedAt: number } => job.endedAt !== null)
+      .sort((a, b) => b.endedAt - a.endedAt);
+    ended.forEach((job, index) => {
+      if (index >= maxEndedJobs || now() - job.endedAt > keptEndedMs) jobs.delete(job.id);
+    });
+  };
+
   const jobOf = (crawlId: string): Job => {
+    prune();
     const job = jobs.get(crawlId);
     if (job === undefined) throw new CrawlNotFoundError();
     return job;
@@ -105,8 +126,10 @@ export function createCrawls({
       console.error(error);
       job.ended = { state: "refused", refusal: null };
     }
+    job.endedAt = now();
     changed(job);
     job.listeners.clear();
+    prune();
   };
 
   return {
@@ -119,6 +142,7 @@ export function createCrawls({
         maxPages,
         progress: { found: 0, fetching: null },
         ended: null,
+        endedAt: null,
         controller: new AbortController(),
         listeners: new Set(),
         finished: Promise.resolve(),
