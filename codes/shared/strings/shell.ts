@@ -14,6 +14,9 @@ const en = {
   languageRow: "Language",
   languageHelp:
     "The app and Claude use this language until you close the app; it starts in English each time. What's already written keeps its language.",
+  quizLengthRow: "Questions per quiz",
+  quizLengthHelp:
+    "How many questions each new quiz has. Quizzes already written keep theirs until you regenerate the lesson.",
 
   // What a failed request shows when no answer came.
   serverNoAnswer: "The server didn't respond.",
@@ -119,6 +122,8 @@ const zh: ShellStrings = {
   settingsHeading: "设置",
   languageRow: "语言",
   languageHelp: "关闭应用之前，应用和 Claude 都使用这种语言；每次启动时为英语。已经写好的内容保持原来的语言。",
+  quizLengthRow: "每次测验的题数",
+  quizLengthHelp: "每个新测验的题数。已经写好的测验保持原样，直到你重新生成那节课。",
 
   serverNoAnswer: "服务器没有响应。",
   cancel: "取消",

@@ -306,7 +306,8 @@ button {
 }
 
 .model-select,
-.folder-select {
+.folder-select,
+.settings-select {
   padding: 6px;
   font: inherit;
   color: var(--text);
