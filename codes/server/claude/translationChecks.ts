@@ -106,7 +106,7 @@ export function mathsProblem(original: Json, translated: Json): string | null {
 // translation changes a Visual's words, never its data. Digits are compared (`numbersIn`), so "£1,628.89" may become
 // "1628.89 英镑"; a number written out in words is a number dropped. The numbers in a Lesson's own text are left to
 // the translation.
-export function numbersProblem(original: Json, translated: Json): string | null {
+export function visualNumbersProblem(original: Json, translated: Json): string | null {
   for (const visual of visualPairs(original, translated)) {
     for (const { path, text, translatedText } of textPairs(visual.original, visual.translated, visual.path)) {
       const left = numbersIn(translatedText);

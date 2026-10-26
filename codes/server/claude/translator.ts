@@ -28,7 +28,7 @@ import {
 } from "./replySchemas";
 import type { ClaudeRunner } from "./runner";
 import { callStep } from "./stepCaller";
-import { mathsProblem, numbersProblem, quotesOf, quotesProblem, structureProblem } from "./translationChecks";
+import { mathsProblem, visualNumbersProblem, quotesOf, quotesProblem, structureProblem } from "./translationChecks";
 
 export type TranslatePieceCall = {
   // The Session's records as saved (the originals, with their Translations so far): the piece is taken from them,
@@ -189,7 +189,7 @@ export function createTranslator(runner: ClaudeRunner): Translator {
             structureProblem(sent, translated) ??
             quotesProblem(sent, translated) ??
             mathsProblem(sent, translated) ??
-            numbersProblem(sent, translated),
+            visualNumbersProblem(sent, translated),
           mode: null,
           sessionFolder,
           model: session.model,

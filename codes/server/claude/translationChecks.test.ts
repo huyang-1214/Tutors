@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mathsProblem, numbersProblem, quotesIn, quotesProblem, structureProblem } from "./translationChecks";
+import { mathsProblem, visualNumbersProblem, quotesIn, quotesProblem, structureProblem } from "./translationChecks";
 
 const lesson = {
   content: {
@@ -184,31 +184,33 @@ describe("the numbers check", () => {
   });
 
   it("accepts a Visual's words translated with every number kept, however its digits are grouped or written", () => {
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"]))).toBeNull();
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "1628.890 英镑"]))).toBeNull();
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£１,６２８.８９"]))).toBeNull();
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"]))).toBeNull();
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利", "1628.890 英镑"]))).toBeNull();
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利", "£１,６２８.８９"]))).toBeNull();
   });
 
   it("rejects a number in a Visual changed, dropped or added, naming where", () => {
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,629"]))).toBe(
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利", "£1,629"]))).toBe(
       "content.sections[0].visual.rows[1][1] must keep the number 1628.89 exactly as it is.",
     );
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { workedOutFrom: "复利公式" }))).toBe(
-      "content.example.visual.workedOutFrom must keep the number 1 exactly as it is.",
-    );
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { xLabel: "第 1 年起" }))).toBe(
+    expect(
+      visualNumbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { workedOutFrom: "复利公式" })),
+    ).toBe("content.example.visual.workedOutFrom must keep the number 1 exactly as it is.");
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], { xLabel: "第 1 年起" }))).toBe(
       "content.example.visual.xLabel has a number the original hasn't: 1.",
     );
   });
 
   it("keeps a number in its own text: one moved to another cell is changed", () => {
-    expect(numbersProblem(withVisuals, translatedWith(["复利 £1,628.89", ""]))).toBe(
+    expect(visualNumbersProblem(withVisuals, translatedWith(["复利 £1,628.89", ""]))).toBe(
       "content.sections[0].visual.rows[1][0] has a number the original hasn't: 1628.89.",
     );
   });
 
   it("leaves the numbers in a Lesson's own text to the translation", () => {
-    expect(numbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], {}, "差距在十年后很明显。"))).toBeNull();
-    expect(numbersProblem(lesson, lesson)).toBeNull();
+    expect(
+      visualNumbersProblem(withVisuals, translatedWith(["复利", "£1,628.89"], {}, "差距在十年后很明显。")),
+    ).toBeNull();
+    expect(visualNumbersProblem(lesson, lesson)).toBeNull();
   });
 });
