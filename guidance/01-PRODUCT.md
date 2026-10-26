@@ -52,7 +52,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 ## 1.3 How a Session goes
 
 ### Creating
-1. Home page (Learn home, the default at `/`, or Grill home). Drop files, name the Session, type Directions, pick a model, Start.
+1. The app opens on the Welcome page (`/`); its "＋ New Learn session" or "＋ New Grill session" leads to that Mode's home page (Learn home or Grill home). Drop files, name the Session, type Directions, pick a model, Start.
    - Name suggested as `<yyyy-mm-dd> <first file name>`; a Copy suggests `<original> copy`, `<original> copy (2)`…
    - Name rules: required, ≤60 chars, letters/digits/space/`- _ . · ( )` only, can't start with a space, can't end with space or dot, no Windows reserved names (CON, NUL, COM1…), unique among folders (case-insensitive, including removed ones). Checked live in the form and again on the server.
    - Each dropped file is hashed **in the browser**; the form shows "✓ already converted" / "will be converted" / a problem (e.g. Office not installed) before Start.
@@ -98,6 +98,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - Each Lesson ends with "🔥 Grill me on this" (opens Grill on that Session).
 
 ### Session management
+- **Welcome page:** what the app opens on. A card per Mode leads to its new-Session form; "Continue" lists up to 5 rows, one per Mode in progress, newest Session first, with links to each Mode's full list. Before there are any Sessions it shows "How it works" instead.
 - **Home pages:** Grill home and Learn home each list only Sessions that Mode has started (or was made in, until a Mode starts). "▶ Continue" items for in-progress Sessions, then "Recent sessions" with ⧉ copy, 🗑 delete, ↺ Restore. A picker offers to start this Mode on a Session the other Mode began. Damaged folders (missing/corrupt `session.json`) are listed with the problem.
 - **Rename:** changes the shown title only; the folder name (= Session id) never changes (resume depends on it).
 - **Delete:** asks "also delete the folder?" No (default) → sets `removedAt`, hidden, restorable. Yes → deletes the folder and the SDK transcripts for it. A running Claude call is cancelled first. Originals and the cache are never touched.

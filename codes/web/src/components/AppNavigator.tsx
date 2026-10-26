@@ -1,12 +1,13 @@
 import type { ReactElement } from "react";
 import type { Mode } from "../../../shared/schemas";
 import { useStrings } from "../language";
-import { modeButtonPath, navigate, settingsPath, useRoute } from "../router";
+import { modeButtonPath, navigate, settingsPath, useRoute, welcomePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 
 const modes: readonly Mode[] = ["learn", "grill"];
 
-// The left bar: a button per Mode, the current one active, then the theme toggle and Settings.
+// The left bar: the title and Home, both opening the Welcome page, a button per Mode, the current one active, then the
+// theme toggle and Settings.
 export function AppNavigator(): ReactElement {
   const [dark, setDark] = useDarkMode();
   const route = useRoute();
@@ -18,7 +19,12 @@ export function AppNavigator(): ReactElement {
   const navButton = (active: boolean): string => (active ? "nav-button active" : "nav-button");
   return (
     <nav className="app-navigator">
-      <div className="app-title">Tutors</div>
+      <button type="button" className="app-title" onClick={() => navigate(welcomePath)}>
+        Tutors
+      </button>
+      <button type="button" className={navButton(route.page === "welcome")} onClick={() => navigate(welcomePath)}>
+        {strings.homeButton}
+      </button>
       {modes.map((mode) => (
         <button
           key={mode}

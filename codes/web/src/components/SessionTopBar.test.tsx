@@ -173,9 +173,9 @@ describe("the top bar", () => {
     await user.click(screen.getByRole("button", { name: "🔥 Grill" }));
     expect(location.pathname).toBe("/sessions/Water%20cycle/grill");
     await user.click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
-    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
     await user.click(screen.getByRole("button", { name: "← Learn" }));
-    expect(location.pathname).toBe("/");
+    expect(location.pathname).toBe("/learn");
     history.replaceState(null, "", "/");
   });
 });

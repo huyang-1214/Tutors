@@ -227,7 +227,7 @@ describe("the Learn home lists", () => {
     await user.click(screen.getByRole("button", { name: /^▶ Continue Tides/ }));
     expect(location.pathname).toBe("/sessions/Tides");
     await user.click(screen.getAllByRole("button", { name: "⧉ copy" })[0] as HTMLElement);
-    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
   });
 
   it("offers to learn a Session begun in Grill, opening its Learn page", async () => {

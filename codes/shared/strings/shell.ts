@@ -3,6 +3,7 @@ import type { Language, Mode } from "../schemas";
 import { languageNames } from "./languages";
 
 const en = {
+  homeButton: "🏠 Home",
   learnButton: "📘 Learn",
   learnButtonTitle: "Learn: lessons on your documents",
   grillButton: "🔥 Grill",
@@ -116,6 +117,7 @@ const en = {
 };
 
 const zh: ShellStrings = {
+  homeButton: "🏠 首页",
   learnButton: "📘 学习",
   learnButtonTitle: "学习：用短课学懂你的文档",
   grillButton: "🔥 考问",

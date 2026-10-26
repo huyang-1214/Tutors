@@ -82,6 +82,10 @@ button {
   padding: 0 8px 12px;
   font-size: 1.15rem;
   font-weight: 700;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .nav-button {
@@ -1327,6 +1331,59 @@ button {
   flex-direction: column;
   gap: 8px;
   margin-top: 32px;
+}
+
+/* The Welcome page: a card per Mode side by side (stacked when narrow), then Continue or How it works. */
+.mode-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.mode-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.mode-card p {
+  flex: 1;
+  margin: 8px 0 16px;
+}
+
+.continue-sessions h2,
+.how-it-works h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.how-it-works {
+  margin-top: 32px;
+}
+
+.how-it-works ol {
+  margin: 8px 0 0;
+  padding-left: 1.4em;
+}
+
+.how-it-works li {
+  padding: 4px 0;
+}
+
+.all-sessions {
+  display: flex;
+  gap: 16px;
+  margin: 16px 0 0;
 }
 
 /* "Or learn a session you began in Grill": the label above its select, the Start button beside it. */

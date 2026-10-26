@@ -93,7 +93,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
                              # testApp.ts (test harness), translationTestSupport.ts (the Translation tests'
                              # helpers), *.test.ts
     web/                     # Vite root
-      index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, styles.css}
+      index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, sessionProgress.ts, styles.css}
       src/screens/  src/components/
 ```
 

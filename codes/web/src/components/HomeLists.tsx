@@ -7,6 +7,7 @@ import type { HomeStrings } from "../../../shared/strings/home";
 import { useStrings } from "../language";
 import { localDate } from "../localDate";
 import { copyPagePath, navigate, sessionPagePath } from "../router";
+import { isFinishedIn, progressText } from "../sessionProgress";
 import { DeleteSessionDialog } from "./DeleteSessionDialog";
 import { RestoreSessionDialog } from "./RestoreSessionDialog";
 
@@ -131,30 +132,7 @@ function OtherModePicker({ mode, sessions }: { mode: Mode; sessions: SessionList
   );
 }
 
-function isFinishedIn(mode: Mode, item: SessionListItem): boolean {
-  return mode === "grill" ? item.stage === "finished" : item.learnStage === "finished";
-}
-
 function stageChip(mode: Mode, item: SessionListItem, strings: ListStrings): string {
   if (isFinishedIn(mode, item)) return strings.finished;
   return item.stage === "reading" ? strings.reading : strings.inProgress;
-}
-
-// "Reading documents" until the Briefing, then each started Mode's part: Learn's, then Grill's.
-function progressText(item: SessionListItem, strings: ListStrings): string {
-  if (item.stage === "reading") return strings.readingDocuments;
-  const parts: string[] = [];
-  if (item.learnStage === "briefing") parts.push(strings.learnBriefing);
-  else if (item.learnStage !== undefined) {
-    parts.push(strings.learnLessons(item.lessonsDoneCount, item.ideaCount));
-    if (item.learnStage === "finished") parts.push(strings.learnFinished);
-  }
-  if (item.modes.includes("grill")) {
-    parts.push(
-      item.stage === "briefing"
-        ? strings.grillBriefing
-        : strings.grillRound(item.roundCount, item.understoodCount, item.ideaCount),
-    );
-  }
-  return parts.join(" · ");
 }

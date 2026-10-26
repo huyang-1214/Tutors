@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import type { Mode } from "../../shared/schemas";
 
-// Every page but Settings belongs to a Mode. The home's `copyFrom` names the Session its form copies ("Copy as new
-// session"); a Learn Session page's `ideaId` is the Key idea to open (`?idea=`).
+// Every page but Welcome and Settings belongs to a Mode. The home's `copyFrom` names the Session its form copies ("Copy
+// as new session"); a Learn Session page's `ideaId` is the Key idea to open (`?idea=`).
 export type Route =
+  | { page: "welcome"; mode: null }
   | { page: "home"; mode: Mode; copyFrom?: string }
   | { page: "session"; mode: Mode; sessionId: string; ideaId?: string }
   | { page: "settings"; mode: null };
 
+export const welcomePath = "/";
 export const settingsPath = "/settings";
 
 export function navigate(path: string): void {
@@ -18,9 +20,9 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-// Learn is the default Mode: it has the bare paths, and Grill's add `/grill`.
+// Learn is the default Mode: its Session pages have the bare paths, and Grill's add `/grill`.
 export function homePath(mode: Mode): string {
-  return mode === "learn" ? "/" : "/grill";
+  return mode === "learn" ? "/learn" : "/grill";
 }
 
 // The Session's page in a Mode; in Learn, opening the Key idea `ideaId` when given.
@@ -59,15 +61,16 @@ export function forgetSession(sessionId: string): void {
   }
 }
 
-// Where a left-bar Mode button goes: from another Mode or Settings, back to the last Session visited in this one;
-// within the Mode, or with nothing remembered, to its home.
+// Where a left-bar Mode button goes: from another Mode, Welcome or Settings, back to the last Session visited in this
+// one; within the Mode, or with nothing remembered, to its home.
 export function modeButtonPath(mode: Mode, route: Route): string {
   const remembered = lastSessions.get(mode);
   if (route.mode !== mode && remembered !== undefined) return sessionPagePath(remembered, mode);
   return homePath(mode);
 }
 
-// The old Learn paths (`/learn`, `/sessions/<id>/learn`), from before Learn was the default, still open Learn.
+// The old Learn Session path (`/sessions/<id>/learn`), from before Learn was the default, still opens Learn. Any path
+// not known opens the Welcome page.
 function parseRoute(pathname: string, search: string): Route {
   if (/^\/settings\/?$/.test(pathname)) return { page: "settings", mode: null };
   const params = new URLSearchParams(search);
@@ -81,10 +84,12 @@ function parseRoute(pathname: string, search: string): Route {
         ? { page: "session", mode: "learn", sessionId }
         : { page: "session", mode: "learn", sessionId, ideaId };
     } catch {
-      // A malformed id falls through to the home page.
+      // A malformed id falls through to the Welcome page.
     }
   }
-  const mode: Mode = /^\/grill\/?$/.test(pathname) ? "grill" : "learn";
+  const home = /^\/(learn|grill)\/?$/.exec(pathname)?.[1];
+  if (home === undefined) return { page: "welcome", mode: null };
+  const mode: Mode = home === "grill" ? "grill" : "learn";
   const copyFrom = params.get("copyFrom");
   return copyFrom === null || copyFrom === "" ? { page: "home", mode } : { page: "home", mode, copyFrom };
 }

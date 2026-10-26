@@ -35,6 +35,25 @@ const en = {
   homeLoadFailed: "Couldn't reach the Learn & Grill server. Is it running?",
   prefillFailed: (name: string, problem: string): string => `Couldn't load “${name}” to copy: ${problem}`,
 
+  // The Welcome page the app opens on: a card per Mode, then the Sessions to continue, or how it works before any.
+  welcome: {
+    title: "Tutors",
+    tagline: "Understand your documents, with Claude.",
+    modeCards: {
+      learn: "Short lessons on each key idea, each ending with a quick quiz.",
+      grill: "Questions until each key idea sticks, from warm-up to grill level.",
+    } satisfies Record<Mode, string>,
+    newSession: { learn: "＋ New Learn session", grill: "＋ New Grill session" } satisfies Record<Mode, string>,
+    continueHeading: "Continue",
+    allSessions: { learn: "All Learn sessions", grill: "All Grill sessions" } satisfies Record<Mode, string>,
+    howItWorks: "How it works",
+    steps: [
+      "Drop your documents, or add pages from a web link.",
+      "Say what matters: what to focus on, why, and how deep.",
+      "Learn with short lessons, or let Grill question you until it sticks.",
+    ],
+  },
+
   form: {
     // Around the original's name, in bold.
     copyingBefore: "⧉ Copying ",
@@ -202,6 +221,24 @@ const zh: HomeStrings = {
   },
   homeLoadFailed: "连接不上 Learn & Grill 服务器。它在运行吗？",
   prefillFailed: (name, problem) => `无法载入“${name}”来复制：${problem}`,
+
+  welcome: {
+    title: "Tutors",
+    tagline: "借助 Claude，弄懂你的文档。",
+    modeCards: {
+      learn: "用一节节短课讲解每个关键概念，每课最后有一个小测验。",
+      grill: "从热身级到考问级不断向你提问，直到每个关键概念都真正记住。",
+    },
+    newSession: { learn: "＋ 新建学习会话", grill: "＋ 新建考问会话" },
+    continueHeading: "继续",
+    allSessions: { learn: "全部学习会话", grill: "全部考问会话" },
+    howItWorks: "使用方法",
+    steps: [
+      "放入你的文档，或从网页链接添加网页。",
+      "说明哪些内容重要：侧重什么、为什么、学到多深。",
+      "用短课学习，或者让考问不断向你提问，直到你真正记住。",
+    ],
+  },
 
   form: {
     copyingBefore: "⧉ 正在复制 ",
