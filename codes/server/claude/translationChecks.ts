@@ -1,8 +1,9 @@
 // The translate step's checks (ADR 0005): a Translation must have the original's structure, keep every quote from the
-// Documents word for word, and keep every maths expression as it was. Each takes the JSON sent to Claude and the JSON
-// it returned, and gives the first problem, or null. Fields that name a part (`identityKeys`) must come back as they
-// were.
+// Documents word for word, keep every maths expression as it was, and keep every number of a Visual. Each takes the
+// JSON sent to Claude and the JSON it returned, and gives the first problem, or null. Fields that name a part
+// (`identityKeys`) must come back as they were.
 import { identityKeys, isRecord, type Json } from "../../shared/jsonWalk";
+import { numbersIn } from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
 
 // Opening and closing quotation marks: straight, curly and Chinese corner brackets.
@@ -99,6 +100,46 @@ export function mathsProblem(original: Json, translated: Json): string | null {
     if (left.length > 0) return `${path} has maths the original hasn't: ${left.join(", ")}.`;
   }
   return null;
+}
+
+// Each text of a Visual in the translation has the original's numbers, in any order, and no other (ADR 0007): a
+// translation changes a Visual's words, never its data. Digits are compared (`numbersIn`), so "£1,628.89" may become
+// "1628.89 英镑"; a number written out in words is a number dropped. The numbers in a Lesson's own text are left to
+// the translation.
+export function numbersProblem(original: Json, translated: Json): string | null {
+  for (const visual of visualPairs(original, translated)) {
+    for (const { path, text, translatedText } of textPairs(visual.original, visual.translated, visual.path)) {
+      const left = numbersIn(translatedText);
+      for (const number of numbersIn(text)) {
+        const index = left.indexOf(number);
+        if (index === -1) return `${path} must keep the number ${number} exactly as it is.`;
+        left.splice(index, 1);
+      }
+      if (left.length > 0) return `${path} has a number the original hasn't: ${left.join(", ")}.`;
+    }
+  }
+  return null;
+}
+
+// Each Visual's text in the original (a `visual` field, wherever it is) with the translation's at the same place.
+function visualPairs(
+  original: Json,
+  translated: Json,
+  path = "",
+): { path: string; original: Json; translated: Json }[] {
+  if (Array.isArray(original)) {
+    if (!Array.isArray(translated)) return [];
+    return original.flatMap((item: Json, index) => visualPairs(item, translated[index], `${path}[${index}]`));
+  }
+  if (isRecord(original) && isRecord(translated)) {
+    return Object.entries(original).flatMap(([key, value]) => {
+      const inner = path === "" ? key : `${path}.${key}`;
+      return key === "visual"
+        ? [{ path: inner, original: value, translated: translated[key] }]
+        : visualPairs(value, translated[key], inner);
+    });
+  }
+  return [];
 }
 
 // Each text of the original with the translation's at the same place, ids left out.
