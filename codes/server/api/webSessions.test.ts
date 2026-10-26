@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FetchedItem } from "../../shared/schemas";
@@ -128,6 +128,38 @@ describe("a Session from a Web link", () => {
 
     const { session } = await readView(app, "Chinese");
     expect(readFileSync(join(sessionFolder("Chinese"), session.files[0].extractedPath), "utf8")).toBe("中文\n");
+  });
+
+  it("reads a kept page in its server's charset when a Copy converts it again", async () => {
+    // "中文" in GBK, served without a <meta charset>.
+    const gbk = new Uint8Array([
+      ...new TextEncoder().encode("<html><body><p>"),
+      0xd6,
+      0xd0,
+      0xce,
+      0xc4,
+      ...new TextEncoder().encode("</p></body></html>"),
+    ]);
+    app.web.site.pages[link] = { contentType: "text/html; charset=gbk", body: gbk };
+    const crawl = await crawlToEnd(app, link);
+    await postSession(app, { name: "Chinese", files: [], fetchedItems: ticked(crawl.items) });
+    await app.whenIdle("Chinese");
+    const { session } = await readView(app, "Chinese");
+    // The conversion cache is emptied, so the copy converts the page again.
+    for (const entry of readdirSync(app.folders.cacheDir)) {
+      if (!entry.startsWith("fetched")) rmSync(join(app.folders.cacheDir, entry), { recursive: true, force: true });
+    }
+
+    const response = await postSession(app, {
+      name: "Chinese copy",
+      files: [],
+      copiedFrom: "Chinese",
+      keptFileNames: [session.files[0].name],
+    });
+
+    expect(response.status).toBe(201);
+    const copy = (await readView(app, "Chinese copy")).session;
+    expect(readFileSync(join(sessionFolder("Chinese copy"), copy.files[0].extractedPath), "utf8")).toBe("中文\n");
   });
 
   it("makes its Documents of what the crawl fetched, without fetching again, even after a restart", async () => {

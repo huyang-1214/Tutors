@@ -301,7 +301,8 @@ export function createSessionStore(
   };
 
   // The bytes of the original's Documents a Copy keeps, found by name in its record and read from its folder, under
-  // the names they have there. The original is only read.
+  // the names they have there. A web Document keeps its address, and is read in the charset its server declared, as
+  // the fetched-pages store recorded it for its content. The original is only read.
   const keptDocuments = async (original: Session, fileNames: string[]): Promise<DroppedDocument[]> => {
     const folder = sessionFolder(original.id);
     return Promise.all(
@@ -311,9 +312,11 @@ export function createSessionStore(
         const path = resolve(folder, document.path);
         if (!isInside(folder, path)) throw new DocumentError(`${fileName} can't be copied.`);
         const bytes = new Uint8Array(await readFile(path));
-        return document.address === undefined
-          ? { fileName: document.name, bytes }
-          : { fileName: document.name, bytes, address: document.address };
+        if (document.address === undefined) return { fileName: document.name, bytes };
+        const fetched = await fetchedPages.read(document.sha256);
+        const charset = fetched === null ? undefined : charsetOfContentType(fetched.page.contentType);
+        const kept = { fileName: document.name, bytes, address: document.address };
+        return charset === undefined ? kept : { ...kept, charset };
       }),
     );
   };
