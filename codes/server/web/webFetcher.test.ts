@@ -30,6 +30,50 @@ describe("WebFetcher", () => {
     expect(userAgent).toBe("Learn & Grill (personal study tool)");
   });
 
+  describe("validators", () => {
+    const site = {
+      pages: {
+        "https://x.com/tagged": { contentType: "text/html", body: "tagged", etag: '"v1"' },
+        "https://x.com/dated": {
+          contentType: "text/html",
+          body: "dated",
+          lastModified: "Mon, 05 Oct 2026 10:00:00 GMT",
+        },
+        "https://x.com/plain": { contentType: "text/html", body: "plain" },
+      },
+    };
+
+    it("gives the ETag and Last-Modified a response came with", async () => {
+      const fetcher = createFakeSiteFetcher(site);
+      expect(await fetcher.get("https://x.com/tagged")).toMatchObject({ validators: { etag: '"v1"' } });
+      expect(await fetcher.get("https://x.com/dated")).toMatchObject({
+        validators: { lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" },
+      });
+      expect(await fetcher.get("https://x.com/plain")).toMatchObject({ validators: {} });
+    });
+
+    it("asks for the page only if it changed, answering 304 as a response with no bytes", async () => {
+      const fetcher = createFakeSiteFetcher(site);
+      const tagged = await fetcher.get("https://x.com/tagged", { validators: { etag: '"v1"' } });
+      expect(tagged).toMatchObject({ status: 304, bytes: new Uint8Array() });
+      const dated = await fetcher.get("https://x.com/dated", {
+        validators: { lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" },
+      });
+      expect(dated).toMatchObject({ status: 304 });
+      expect(fetcher.requests.map((request) => request.validators)).toEqual([
+        { etag: '"v1"' },
+        { lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" },
+      ]);
+    });
+
+    it("gets a page that changed in full", async () => {
+      const fetcher = createFakeSiteFetcher(site);
+      const result = await fetcher.get("https://x.com/tagged", { validators: { etag: '"v0"' } });
+      expect(result).toMatchObject({ status: 200, validators: { etag: '"v1"' } });
+      expect(text(result)).toBe("tagged");
+    });
+  });
+
   it("answers an error status as a response, not a problem", async () => {
     const fetcher = createFakeSiteFetcher({ pages: {} });
     const result = await fetcher.get("https://x.com/missing.html");
@@ -279,6 +323,11 @@ describe("WebFetcher", () => {
       const server = createServer((request, response) => {
         response.setHeader("content-type", "text/plain");
         response.setHeader("etag", '"v1"');
+        if (request.headers["if-none-match"] === '"v1"') {
+          response.statusCode = 304;
+          response.end();
+          return;
+        }
         response.end(`host ${request.headers.host} agent ${request.headers["user-agent"]}`);
       });
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -292,6 +341,13 @@ describe("WebFetcher", () => {
         expect(response.status).toBe(200);
         expect(response.headers.get("etag")).toBe('"v1"');
         expect(await response.text()).toBe(`host site.invalid:${port} agent ${userAgent}`);
+        const unchanged = await nodeNetwork.request(new URL(`http://site.invalid:${port}/page`), {
+          headers: { "if-none-match": '"v1"' },
+          signal: AbortSignal.timeout(5000),
+          addresses: ["127.0.0.1"],
+        });
+        expect(unchanged.status).toBe(304);
+        expect(unchanged.body).toBeNull();
       } finally {
         server.close();
       }

@@ -3,27 +3,37 @@
 // they link to there under the same rule. One request at a time, with a pause before each after the first; it stops
 // at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
 // duplicates), and a page that fails is listed with its problem while the crawl carries on. Each fetched original's
-// bytes are handed to the caller's `keep` as they arrive, never held. Pure apart from the WebFetcher and the pause.
+// bytes are handed to the caller's `keep` as they arrive, never held. A page fetched before (by an earlier crawl) is
+// asked for only if it changed, and reused on 304. Pure apart from the WebFetcher, the pages fetched before and the
+// pause.
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
-import type { DocumentType, WebProblem } from "../../shared/schemas";
+import type { DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import { defaultMaxPages, maxMaxPages } from "../../shared/webLinks";
+import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
 import { allowEverything, parseRobots, type Robots } from "./robots";
 import { scopeOf, type Scope } from "./scope";
-import type { WebFetcher, WebFetchResult } from "./webFetcher";
+import type { WebFetcher, WebFetchResult, WebGetOptions, WebResponse } from "./webFetcher";
 
 export const defaultCrawlPauseMs = 1000;
 
 // What the crawl tells about a fetched original as it hands its bytes over: `address` is as linked (normalised, no
-// fragment); `finalAddress` is where redirects ended.
+// fragment); `finalAddress` is where redirects ended; `validators` are what its server sent to identify this version.
 export type FetchedOriginal = {
   sha256: string;
   address: string;
   finalAddress: string;
   type: DocumentType;
   contentType: string;
+  validators: Validators;
 };
+
+// What the crawl reads of the originals fetched before (the fetched-pages store): what an address held last and its
+// validators, to ask for the page only if it changed, and the original to reuse when it hasn't.
+export type CrawlPages = Pick<FetchedPagesStore, "latest" | "read">;
+
+const nothingFetchedBefore: CrawlPages = { latest: async () => null, read: async () => null };
 
 // One address the crawl fetched, in the order fetched. A fetched item's bytes went to `keep` as it arrived. A
 // duplicate's content is the same as the item at `duplicateOf` (its address), which is kept. A failed item's `type` is
@@ -61,12 +71,15 @@ export type CrawlOptions = {
 
 export type Crawler = { crawl(link: string, options?: CrawlOptions): Promise<CrawlResult> };
 
-// `pauseMs`: the pause before each request after the first, 1 s by default (0 in tests).
+// `pauseMs`: the pause before each request after the first, 1 s by default (0 in tests); none after a request answered
+// 304, which downloaded nothing. `pages`: what was fetched before, by default nothing.
 export function createCrawler({
   fetcher,
+  pages = nothingFetchedBefore,
   pauseMs = defaultCrawlPauseMs,
 }: {
   fetcher: WebFetcher;
+  pages?: CrawlPages;
   pauseMs?: number;
 }): Crawler {
   return {
@@ -76,13 +89,38 @@ export function createCrawler({
       const items: CrawlItem[] = [];
       const cancelled = (): CrawlResult => ({ end: "cancelled", items });
       // The WebFetcher's own result, or null once the crawl is cancelled.
-      const get = async (address: string, checkRedirect?: (to: URL) => WebProblem | null) => {
+      const get = async (address: string, options: Omit<WebGetOptions, "signal"> = {}) => {
         try {
-          return await fetcher.get(address, { signal, checkRedirect });
+          return await fetcher.get(address, { signal, ...options });
         } catch (error) {
           if (signal?.aborted) return null;
           throw error;
         }
+      };
+      // The address got as a page fetched before is asked for only if it changed; a 304 answer is the original held,
+      // as if fetched again. `unchanged` says it was.
+      const getAgain = async (address: string, checkRedirect: (to: URL) => WebProblem | null) => {
+        const before = await pages.latest(address);
+        const result = await get(address, { checkRedirect, ...(before === null ? {} : { validators: before }) });
+        if (result === null || before === null || "problem" in result || result.status !== 304) {
+          return { result, unchanged: false };
+        }
+        const held = await pages.read(before.sha256);
+        if (held === null) return { result, unchanged: false };
+        const { etag, lastModified } = before;
+        const validators = {
+          ...(etag === undefined ? {} : { etag }),
+          ...(lastModified === undefined ? {} : { lastModified }),
+          ...result.validators,
+        };
+        const reused: WebResponse = {
+          ...result,
+          status: 200,
+          contentType: held.page.contentType,
+          bytes: held.bytes,
+          validators,
+        };
+        return { result: reused, unchanged: true };
       };
 
       let start: URL;
@@ -108,16 +146,19 @@ export function createCrawler({
       const reached = new Set<string>();
       // The address of the item kept for each content hash.
       const kept = new Map<string, string>();
+      // Whether the last request downloaded anything, robots.txt's included.
+      let downloaded = true;
 
       while (queue.length > 0) {
         const address = queue.shift()!;
         if (reached.has(address)) continue;
         if (items.length >= limit) return { end: "stoppedAtLimit", items };
-        if (!(await pause(pauseMs, signal))) return cancelled();
+        if (!(await pause(downloaded ? pauseMs : 0, signal))) return cancelled();
         onProgress?.({ found: items.length, fetching: address });
         if (signal?.aborted) return cancelled();
-        const result = await get(address, checkRedirect);
+        const { result, unchanged } = await getAgain(address, checkRedirect);
         if (result === null) return cancelled();
+        downloaded = !unchanged;
         const item = itemOf(address, result, kept);
         items.push(item);
         if (item.kind === "failed") continue;
@@ -169,7 +210,8 @@ function itemOf(address: string, result: WebFetchResult, kept: Map<string, strin
   const original = kept.get(sha256);
   if (original !== undefined) return { kind: "duplicate", address, finalAddress, type, sha256, duplicateOf: original };
   kept.set(sha256, address);
-  return { kind: "fetched", sha256, address, finalAddress, type, contentType: result.contentType };
+  const { contentType, validators } = result;
+  return { kind: "fetched", sha256, address, finalAddress, type, contentType, validators };
 }
 
 // The path with its query string, as robots.txt rules match it.

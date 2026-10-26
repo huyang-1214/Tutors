@@ -117,7 +117,11 @@ export function createCrawls({
         keep: async (original, bytes) => {
           const alreadyFetched = await fetchedPages.has(original.sha256);
           const reading = await readingOf(original, bytes);
-          if (!alreadyFetched) await fetchedPages.store({ ...original, title: reading.title }, bytes);
+          const { sha256, address, finalAddress, type, contentType, validators } = original;
+          if (!alreadyFetched) {
+            await fetchedPages.store({ sha256, address, finalAddress, title: reading.title, type, contentType }, bytes);
+          }
+          await fetchedPages.remember({ address, sha256, ...validators });
           readings.set(original.sha256, { ...reading, alreadyFetched });
         },
       });

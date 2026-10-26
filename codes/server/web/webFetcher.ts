@@ -1,7 +1,8 @@
 // The WebFetcher seam: gets one web address for the Crawler. Only http and https, never this computer (localhost,
 // loopback, the machine's own addresses) nor a link-local address (a cloud server's metadata service), checked after
-// resolving the name and again at each redirect, with a time
-// limit, a size cap and a redirect limit, and our User-Agent. Each hop connects only to the addresses checked for it.
+// resolving the name and again at each redirect, with a time limit, a size cap and a redirect limit, and our
+// User-Agent; it can ask for a page only if it changed (ETag, Last-Modified). Each hop connects only to the addresses
+// checked for it.
 // Private network addresses are allowed, for an intranet wiki. The rules are the same for both adapters; only the
 // network under them differs: Node's http and https and name resolution in the app, a table of addresses → responses
 // (the fake site) in tests.
@@ -11,7 +12,7 @@ import https from "node:https";
 import { isIP, isIPv4, type LookupFunction } from "node:net";
 import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
-import type { WebProblem } from "../../shared/schemas";
+import type { Validators, WebProblem } from "../../shared/schemas";
 
 export const userAgent = "Learn & Grill (personal study tool)";
 
@@ -24,8 +25,15 @@ export const defaultWebFetchLimits: WebFetchLimits = {
   maxRedirects: 5,
 };
 
-// `finalUrl` is the address after any redirects, without a fragment. Any status is a response, an error one too.
-export type WebResponse = { finalUrl: string; status: number; contentType: string; bytes: Uint8Array };
+// `finalUrl` is the address after any redirects, without a fragment. Any status is a response, an error one too, and
+// 304 Not Modified (with no bytes). `validators` are the response's ETag and Last-Modified, if it sent them.
+export type WebResponse = {
+  finalUrl: string;
+  status: number;
+  contentType: string;
+  bytes: Uint8Array;
+  validators: Validators;
+};
 export type WebFetchResult = WebResponse | { problem: WebProblem };
 
 export type WebGetOptions = {
@@ -33,6 +41,8 @@ export type WebGetOptions = {
   signal?: AbortSignal;
   // Asked before each redirect is followed (after the WebFetcher's own refusals); a problem ends the get with it.
   checkRedirect?: (to: URL) => WebProblem | null;
+  // A version of the page already held: the server answers 304 when it hasn't changed since.
+  validators?: Validators;
 };
 
 export interface WebFetcher {
@@ -85,7 +95,7 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
       if ("problem" in addresses) return addresses;
       const refusal = redirects > 0 ? (options.checkRedirect?.(url) ?? null) : null;
       if (refusal !== null) return problem(refusal);
-      const response = await network.request(url, { headers: { "user-agent": userAgent }, signal, addresses });
+      const response = await network.request(url, { headers: requestHeaders(options.validators), signal, addresses });
       const next = redirectTarget(response, url);
       if (next !== null) {
         await response.body?.cancel();
@@ -100,6 +110,7 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
         status: response.status,
         contentType: response.headers.get("content-type") ?? "",
         bytes,
+        validators: validatorsOf(response.headers),
       };
     }
   };
@@ -188,6 +199,21 @@ function responseOf(incoming: IncomingMessage): Response {
     return new Response(null, { status, headers });
   }
   return new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status, headers });
+}
+
+// Our User-Agent, and the conditions that make the server answer 304 for the version held.
+function requestHeaders(validators: Validators = {}): Record<string, string> {
+  return {
+    "user-agent": userAgent,
+    ...(validators.etag === undefined ? {} : { "if-none-match": validators.etag }),
+    ...(validators.lastModified === undefined ? {} : { "if-modified-since": validators.lastModified }),
+  };
+}
+
+function validatorsOf(headers: Headers): Validators {
+  const etag = headers.get("etag");
+  const lastModified = headers.get("last-modified");
+  return { ...(etag === null ? {} : { etag }), ...(lastModified === null ? {} : { lastModified }) };
 }
 
 // Where a redirect response sends the request (without a fragment), or null when the response isn't one.
@@ -283,13 +309,17 @@ function isLinkLocal(address: string): boolean {
 }
 
 // A page of the fake site. A body's length is declared unless `undeclaredLength`; `hang` never answers (until the
-// get times out or is cancelled); `unreachable` fails as a refused connection does.
+// get times out or is cancelled); `unreachable` fails as a refused connection does. With an `etag` or `lastModified`,
+// it is sent with them, and a request whose If-None-Match is the ETag, or whose If-Modified-Since is no earlier than
+// Last-Modified, is answered 304 with no body.
 export type FakePage = {
   status?: number;
   contentType?: string;
   body?: string | Uint8Array<ArrayBuffer>;
   location?: string;
   headers?: Record<string, string>;
+  etag?: string;
+  lastModified?: string;
   undeclaredLength?: boolean;
   hang?: boolean;
   unreachable?: boolean;
@@ -302,7 +332,8 @@ export type FakeSite = {
   ownAddresses?: string[];
 };
 
-export type FakeRequest = { url: string; userAgent: string | null; at: number };
+// `validators`: the version of the page the request said it held.
+export type FakeRequest = { url: string; userAgent: string | null; validators: Validators; at: number };
 
 export type FakeSiteFetcher = WebFetcher & {
   // The site, changeable during a test.
@@ -325,7 +356,17 @@ export function createFakeSiteFetcher(
   const fetcher = createWebFetcher(
     {
       async request(url, { headers, signal }) {
-        requests.push({ url: url.href, userAgent: headers["user-agent"] ?? null, at: performance.now() });
+        const ifNoneMatch = headers["if-none-match"];
+        const ifModifiedSince = headers["if-modified-since"];
+        requests.push({
+          url: url.href,
+          userAgent: headers["user-agent"] ?? null,
+          validators: {
+            ...(ifNoneMatch === undefined ? {} : { etag: ifNoneMatch }),
+            ...(ifModifiedSince === undefined ? {} : { lastModified: ifModifiedSince }),
+          },
+          at: performance.now(),
+        });
         const page = table.pages[url.href] ?? { status: 404, contentType: "text/html", body: "<p>Not found</p>" };
         if (page.unreachable === true) throw new TypeError("fetch failed");
         if (page.hang === true) {
@@ -334,8 +375,16 @@ export function createFakeSiteFetcher(
             signal.addEventListener("abort", () => reject(signal.reason), { once: true });
           });
         }
-        const body = typeof page.body === "string" ? new TextEncoder().encode(page.body) : page.body;
         const responseHeaders = new Headers(page.headers);
+        if (page.etag !== undefined) responseHeaders.set("etag", page.etag);
+        if (page.lastModified !== undefined) responseHeaders.set("last-modified", page.lastModified);
+        const unchanged =
+          (page.etag !== undefined && ifNoneMatch === page.etag) ||
+          (page.lastModified !== undefined &&
+            ifModifiedSince !== undefined &&
+            Date.parse(ifModifiedSince) >= Date.parse(page.lastModified));
+        if (unchanged) return new Response(null, { status: 304, headers: responseHeaders });
+        const body = typeof page.body === "string" ? new TextEncoder().encode(page.body) : page.body;
         if (page.contentType !== undefined) responseHeaders.set("content-type", page.contentType);
         if (page.location !== undefined) responseHeaders.set("location", page.location);
         if (body !== undefined && page.undeclaredLength !== true && !responseHeaders.has("content-length")) {

@@ -185,6 +185,29 @@ describe("Crawl API", () => {
     });
   });
 
+  it("finds the same pages again quickly: an unchanged page isn't downloaded, and is listed as already fetched", async () => {
+    const guide = app.web.site.pages["https://x.com/guide/"]!;
+    app.web.site.pages["https://x.com/guide/"] = { ...guide, etag: '"guide-1"' };
+    app.web.site.pages["https://x.com/guide/a.html"] = {
+      ...app.web.site.pages["https://x.com/guide/a.html"]!,
+      lastModified: "Mon, 05 Oct 2026 10:00:00 GMT",
+    };
+    const first = await crawlToEnd("https://x.com/guide/");
+    app.restart();
+    app.web.requests.length = 0;
+
+    const second = await crawlToEnd("https://x.com/guide/");
+
+    const asked = (address: string) => app.web.requests.find((request) => request.url === address)?.validators;
+    expect(asked("https://x.com/guide/")).toEqual({ etag: '"guide-1"' });
+    expect(asked("https://x.com/guide/a.html")).toEqual({ lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" });
+    // A page whose server sent no validators is fetched in full again.
+    expect(asked("https://x.com/guide/b.html")).toEqual({});
+    expect(second.items).toEqual(
+      first.items.map((item: { id: string | null }) => ({ ...item, alreadyFetched: item.id !== null })),
+    );
+  });
+
   it("keeps a finished crawl to read again", async () => {
     const crawl = await crawlToEnd("https://x.com/guide/");
     expect(await readCrawl(crawl.id)).toEqual(crawl);

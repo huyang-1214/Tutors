@@ -1,18 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { createCrawler, type CrawlItem, type CrawlOptions, type CrawlProgress, type FetchedOriginal } from "./crawler";
+import type { FetchedAddress } from "../../shared/schemas";
+import {
+  createCrawler,
+  type CrawlItem,
+  type CrawlOptions,
+  type CrawlPages,
+  type CrawlProgress,
+  type FetchedOriginal,
+} from "./crawler";
 import { createFakeSiteFetcher, type FakePage, type FakeSite, type WebFetchLimits } from "./webFetcher";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
 const robots = (rules: string): FakePage => ({ contentType: "text/plain", body: rules });
 
+// A crawler on the fake site, keeping what it fetches in memory as the crawl API keeps it in the fetched-pages store:
+// each original by content hash, and what each address held last with its validators.
 function crawlOf(site: FakeSite, limits?: WebFetchLimits, pauseMs = 0) {
   const fetcher = createFakeSiteFetcher(site, limits);
-  const crawler = createCrawler({ fetcher, pauseMs });
   // What the crawl kept, by content hash, and how many requests had been made when each was kept.
   const kept = new Map<string, { original: FetchedOriginal; bytes: Uint8Array; requestsSoFar: number }>();
+  const addressIndex = new Map<string, FetchedAddress>();
+  const pages: CrawlPages = {
+    latest: async (address) => addressIndex.get(address) ?? null,
+    read: async (sha256) => {
+      const entry = kept.get(sha256);
+      if (entry === undefined) return null;
+      const { sha256: _sha256, validators: _validators, ...page } = entry.original;
+      return { page: { sha256, ...page, title: null, fetchedAt: "2026-10-26T00:00:00.000Z" }, bytes: entry.bytes };
+    },
+  };
   const keep = async (original: FetchedOriginal, bytes: Uint8Array): Promise<void> => {
     kept.set(original.sha256, { original, bytes, requestsSoFar: fetcher.requests.length });
+    addressIndex.set(original.address, { address: original.address, sha256: original.sha256, ...original.validators });
   };
+  const crawler = createCrawler({ fetcher, pages, pauseMs });
   return {
     fetcher,
     kept,
@@ -389,6 +410,80 @@ describe("Crawler", () => {
         bytes: new TextEncoder().encode("%PDF-1.4 b"),
       });
       for (const item of items) expect(item).not.toHaveProperty("bytes");
+    });
+  });
+
+  describe("finding pages again", () => {
+    const site = (): FakeSite => ({
+      pages: {
+        "https://x.com/guide/": {
+          ...html(`<a href="a.html">A</a> <a href="b.html">B</a>`),
+          etag: '"home-1"',
+        },
+        "https://x.com/guide/a.html": { ...html(`A`), lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" },
+        "https://x.com/guide/b.html": html(`B`),
+      },
+    });
+
+    it("asks for each page it holds only if it changed, reusing what it holds on 304", async () => {
+      const { crawl, fetcher } = crawlOf(site());
+      const first = await crawl("https://x.com/guide/");
+      fetcher.requests.length = 0;
+      const keptAgain: string[] = [];
+
+      const second = await crawl("https://x.com/guide/", {
+        keep: async (original) => {
+          keptAgain.push(original.address);
+        },
+      });
+
+      expect(second).toEqual(first);
+      expect(fetcher.requests.map(({ url, validators }) => [url, validators])).toEqual([
+        ["https://x.com/robots.txt", {}],
+        ["https://x.com/guide/", { etag: '"home-1"' }],
+        ["https://x.com/guide/a.html", { lastModified: "Mon, 05 Oct 2026 10:00:00 GMT" }],
+        // A server that sent no validators is asked again in full.
+        ["https://x.com/guide/b.html", {}],
+      ]);
+      // What it reused is handed over again, so the crawl lists it as it did.
+      expect(keptAgain).toEqual(["https://x.com/guide/", "https://x.com/guide/a.html", "https://x.com/guide/b.html"]);
+    });
+
+    it("gets a page that changed in full", async () => {
+      const { crawl, fetcher, kept } = crawlOf(site());
+      await crawl("https://x.com/guide/");
+      fetcher.site.pages["https://x.com/guide/"] = {
+        ...html(`<a href="a.html">A</a> <a href="c.html">C</a>`),
+        etag: '"home-2"',
+      };
+      fetcher.site.pages["https://x.com/guide/c.html"] = html(`C`);
+
+      const { items } = await crawl("https://x.com/guide/");
+
+      expect(addresses(items)).toEqual([
+        "https://x.com/guide/",
+        "https://x.com/guide/a.html",
+        "https://x.com/guide/c.html",
+      ]);
+      expect(items[0]).toMatchObject({ validators: { etag: '"home-2"' } });
+      expect(new TextDecoder().decode(kept.get(items[0]!.kind === "fetched" ? items[0]!.sha256 : "")?.bytes)).toContain(
+        "c.html",
+      );
+    });
+
+    it("doesn't pause after a request answered 304", async () => {
+      const { crawl, fetcher } = crawlOf(site(), undefined, 150);
+      await crawl("https://x.com/guide/");
+      fetcher.requests.length = 0;
+
+      await crawl("https://x.com/guide/");
+
+      const times = fetcher.requests.map((request) => request.at);
+      const gaps = times.slice(1).map((time, index) => time - times[index]!);
+      // robots.txt → the link (paused); 304 → a.html; 304 → b.html.
+      expect(gaps[0]).toBeGreaterThanOrEqual(140);
+      expect(gaps[1]).toBeLessThan(100);
+      expect(gaps[2]).toBeLessThan(100);
     });
   });
 

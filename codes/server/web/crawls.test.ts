@@ -20,6 +20,8 @@ function crawlsAt() {
     has: async () => false,
     read: async () => null,
     store: async () => {},
+    latest: async () => null,
+    remember: async () => {},
   };
   const crawls = createCrawls({ crawler, fetchedPages, language: () => "en", now: () => clock.now });
   // Starts a crawl and answers once it has ended.

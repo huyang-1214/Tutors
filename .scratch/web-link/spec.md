@@ -86,6 +86,7 @@ The new-Session form gains a row: **🌐 Add pages from a link: [address] [Find 
 - A page with no `<title>` is named by its first heading, else by its address's last part.
 - The crawl runs on the server (the browser can't fetch other sites). It is a job the form follows; it belongs to no Session until Start.
 - Fetched originals are kept in the app's cache folder, keyed by content hash, with their address and title, so Start and later crawls reuse them; the cache is not cleaned automatically (as today).
+- Finding pages again (story 26): each address's latest content is indexed with its server's ETag / Last-Modified. A later crawl sends `If-None-Match` / `If-Modified-Since`; on 304 it reuses the stored original, with no download and no pause after, and the page is tagged "already fetched". A server that sends no validators is fetched again in full (review fix, 2026-10-26).
 - When there are more than 12 Documents, the Briefing prompt gains one line asking for Key ideas that span the Documents rather than one per Document; with 12 or fewer it is unchanged.
 
 ### Modules

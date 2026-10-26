@@ -623,6 +623,19 @@ export const crawlViewSchema = z.discriminatedUnion("state", [
 ]);
 export type CrawlView = z.infer<typeof crawlViewSchema>;
 
+// What a server said identifies a version of a page (its ETag and Last-Modified), so a later request asks for the page
+// only if it changed.
+export const validatorsSchema = z.object({ etag: z.string().optional(), lastModified: z.string().optional() });
+export type Validators = z.infer<typeof validatorsSchema>;
+
+// The fetched-pages store's index entry for an address as linked: the content last fetched from it, by its hash, and
+// the validators its server sent with it.
+export const fetchedAddressSchema = validatorsSchema.extend({
+  address: z.string(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type FetchedAddress = z.infer<typeof fetchedAddressSchema>;
+
 // What the fetched-pages store keeps beside a fetched original: where it was found and fetched from, its title (an
 // HTML page's, else null), its Document type and its Content-Type as served, which gives the charset it is read in.
 export const fetchedPageSchema = z.object({
