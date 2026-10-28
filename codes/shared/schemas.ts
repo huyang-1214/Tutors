@@ -17,6 +17,13 @@ export const maxQuizLength = 8;
 export const defaultQuizLength = 4;
 export const quizLengthSchema = z.number().int().min(1).max(maxQuizLength);
 
+// The Text size Setting: how large the app's text is, Normal until the learner picks another. Each size's scale of the
+// browser's own text size.
+export const textSizeSchema = z.enum(["small", "normal", "large", "extraLarge"]);
+export type TextSize = z.infer<typeof textSizeSchema>;
+export const defaultTextSize: TextSize = "normal";
+export const textSizeScales: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.15, extraLarge: 1.3 };
+
 // The Document types a Session accepts, in the order the drop box lists them.
 export const documentTypeSchema = z.enum(["pdf", "docx", "pptx", "xlsx", "csv", "html", "txt", "md"]);
 export type DocumentType = z.infer<typeof documentTypeSchema>;
@@ -707,6 +714,7 @@ export const settingsSchema = z.object({
   language: languageSchema,
   quizLength: quizLengthSchema,
   grillFormats: grillFormatsSchema,
+  textSize: textSizeSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsChangeSchema = settingsSchema.partial().refine((change) => Object.keys(change).length > 0);
@@ -720,6 +728,7 @@ export const settingsFileSchema = z.looseObject({
   currentSessionsFolder: z.string().optional(),
   quizLength: quizLengthSchema.optional(),
   grillFormats: grillFormatsSchema.optional(),
+  textSize: textSizeSchema.optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
 

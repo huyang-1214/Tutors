@@ -2,25 +2,28 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Language, QuestionFormat, Settings, SettingsChange } from "../../../shared/schemas";
+import type { Language, QuestionFormat, Settings, SettingsChange, TextSize } from "../../../shared/schemas";
 import { ApiError } from "../api";
 import { LanguageProvider } from "../language";
 import { renderInChinese } from "../renderInChinese";
 import { SettingsPage } from "./SettingsPage";
 
-// The Settings API as the Quiz length and Grill question formats rows use it: GET answers the Settings, with
-// `quizLength` and `grillFormats` saved; PUT answers `putReply` for the change, by default the change saved. `puts`
-// lists each PUT's body.
+// The Settings API as the Text size, Quiz length and Grill question formats rows use it: GET answers the Settings,
+// with `textSize`, `quizLength` and `grillFormats` saved; PUT answers `putReply` for the change, by default the change
+// saved. `puts` lists each PUT's body.
+let textSize: TextSize = "normal";
 let quizLength = 4;
 let grillFormats: QuestionFormat[] = ["open"];
 let putReply: (change: SettingsChange) => Promise<Response>;
 let puts: unknown[] = [];
-const savedSettings = (): Settings => ({ language: "en", quizLength, grillFormats });
+const savedSettings = (): Settings => ({ language: "en", quizLength, grillFormats, textSize });
 beforeEach(() => {
+  textSize = "normal";
   quizLength = 4;
   grillFormats = ["open"];
   puts = [];
   putReply = async (change) => {
+    textSize = change.textSize ?? textSize;
     quizLength = change.quizLength ?? quizLength;
     grillFormats = change.grillFormats ?? grillFormats;
     return Response.json(savedSettings());
@@ -39,6 +42,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.documentElement.style.fontSize = "";
+  localStorage.clear();
 });
 
 // `reply` answers each Language save: the saved Settings, or a refusal.
@@ -48,6 +53,7 @@ function renderPage(
     language: initial,
     quizLength: 4,
     grillFormats: ["open"],
+    textSize: "normal",
     ...change,
   }),
 ) {
@@ -119,6 +125,72 @@ describe("the Settings page", () => {
   });
 });
 
+describe("the Text size row", () => {
+  const sizes = ["Small", "Normal", "Large", "Extra large"];
+  const help = "How large the app's text is. Your browser's zoom (Ctrl + / Ctrl −) makes everything larger instead.";
+
+  it("shows the saved Text size pressed under the Language, before the Quiz length, with its help", async () => {
+    textSize = "large";
+    renderPage("en");
+
+    const group = await screen.findByRole("group", { name: "Text size" });
+    expect(sizes.map(pressed)).toEqual(["false", "false", "true", "false"]);
+    expect(screen.getByRole("group", { name: "Language" }).compareDocumentPosition(group)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(group.compareDocumentPosition(select())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    screen.getByText(help);
+  });
+
+  it("saves a choice and shows the app's text at that size at once, keeping a copy in the browser", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Text size" });
+
+    await user.click(screen.getByRole("button", { name: "Extra large" }));
+
+    expect(puts).toEqual([{ textSize: "extraLarge" }]);
+    await vi.waitFor(() => expect(pressed("Extra large")).toBe("true"));
+    expect(pressed("Normal")).toBe("false");
+    expect(document.documentElement.style.fontSize).toBe("130%");
+    expect(localStorage.getItem("grill-tutor-text-size")).toBe("extraLarge");
+
+    await user.click(screen.getByRole("button", { name: "Normal" }));
+
+    await vi.waitFor(() => expect(pressed("Normal")).toBe("true"));
+    expect(document.documentElement.style.fontSize).toBe("");
+    expect(localStorage.getItem("grill-tutor-text-size")).toBe("normal");
+  });
+
+  it("saves nothing when the current size is chosen again", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Text size" });
+
+    await user.click(screen.getByRole("button", { name: "Normal" }));
+
+    expect(puts).toEqual([]);
+  });
+
+  it("shows a failed save's problem and keeps the old size", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("group", { name: "Text size" });
+    putReply = async () => Response.json({ error: "Invalid request." }, { status: 400 });
+
+    await user.click(screen.getByRole("button", { name: "Small" }));
+
+    expect((await screen.findByText("Invalid request.")).className).toBe("problem");
+    expect(pressed("Normal")).toBe("true");
+    expect(document.documentElement.style.fontSize).toBe("");
+  });
+
+  it("is in Chinese with 中文 chosen", async () => {
+    renderInChinese(<SettingsPage />);
+
+    await screen.findByRole("group", { name: "文字大小" });
+    expect(["小", "标准", "大", "特大"].map(pressed)).toEqual(["false", "true", "false", "false"]);
+    screen.getByText("应用里文字的大小。浏览器的缩放（Ctrl + / Ctrl −）则会放大所有内容。");
+  });
+});
+
 describe("the Quiz length row", () => {
   it("shows the saved Quiz length, chosen from 1 to 8, with its help", async () => {
     quizLength = 6;
@@ -171,6 +243,7 @@ describe("the Quiz length row", () => {
     expect((await screen.findByText("The server didn't respond.")).className).toBe("problem");
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Text size" })).toBeNull();
   });
 
   it("is in Chinese with 中文 chosen", async () => {

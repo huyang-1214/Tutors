@@ -168,6 +168,10 @@ _Avoid_: Quiz size, question count
 The Setting for which Question formats Grill may use: one or more of Open answer, Single choice and Multiple choice (Open answer only unless changed). It is remembered between launches. A change applies from the next Round; a Round already built keeps its Questions.
 _Avoid_: Question types, answer modes
 
+**Text size**:
+The Setting for how large the app's text is: Small, Normal, Large or Extra large (Normal unless changed). It is remembered between launches and applies at once in the app, and to pages opened in a new tab from then on; Visuals and exported PDFs keep their own size.
+_Avoid_: Font size, zoom
+
 **Translation**:
 A version of Claude's writing in a Session in the other Language, written by Claude on request and kept beside the original, so either Language can be shown. Quotes from the Documents and the learner's own words are never translated.
 _Avoid_: Localisation, conversion

@@ -16,6 +16,7 @@ import {
   type RemovedSessions,
   type SessionEvent,
   type SessionsFolders,
+  type TextSize,
   webAddressSchema,
 } from "../../shared/schemas";
 import {
@@ -30,15 +31,18 @@ import {
   WebLinkError,
 } from "../errors";
 import type { Ingest } from "../ingest/ingest";
+import { lessonCssForTextSize, lessonCssPath } from "../learn/lessonDocuments";
 import type { SessionService } from "../sessions/service";
 import type { DocumentContent, SessionStore } from "../sessions/store";
 
-// The routes about the open Sessions folder's Sessions. `sessionsFolders` is the folders list the home shows.
+// The routes about the open Sessions folder's Sessions. `sessionsFolders` is the folders list the home shows;
+// `textSize` the Text size Setting, read as each saved Learn page's stylesheet is served.
 export function createRoutes(
   store: SessionStore,
   service: SessionService,
   ingest: Ingest,
   sessionsFolders: () => SessionsFolders,
+  textSize: () => TextSize,
 ): Hono {
   const api = new Hono();
 
@@ -137,11 +141,14 @@ export function createRoutes(
     return new Response(document.bytes, { headers: documentHeaders(document) });
   });
 
-  // A saved Learn page or its stylesheet. The page is Claude's text, so it may run nothing and load nothing but its
-  // own stylesheet. Each folder stays a path segment, so the page's relative links resolve.
+  // A saved Learn page or its stylesheet, which gets the Text size's rules. The page is Claude's text, so it may run
+  // nothing and load nothing but its own stylesheet. Each folder stays a path segment, so the page's relative links
+  // resolve.
   api.get("/api/sessions/:id/learn/:path{.+}", async (c) => {
-    const file = await store.readLearnFile(c.req.param("id"), c.req.param("path"));
-    return new Response(file.bytes, {
+    const path = c.req.param("path");
+    const file = await store.readLearnFile(c.req.param("id"), path);
+    const sized = path === lessonCssPath ? lessonCssForTextSize(textSize()) : "";
+    return new Response(sized === "" ? file.bytes : Buffer.concat([file.bytes, Buffer.from(sized)]), {
       headers: {
         "content-type": file.contentType,
         "content-security-policy":

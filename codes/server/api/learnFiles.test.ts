@@ -124,6 +124,24 @@ describe("saved Lesson pages", () => {
     );
   });
 
+  it("follow the Text size on screen, while the saved stylesheet stays as written", async () => {
+    harness = await createTestApp();
+    await withLesson(harness);
+    const saved = readFileSync(join(sessionFolder(harness), "learn", "assets", "lesson.css"), "utf8");
+    expect(await (await get(harness, "learn/assets/lesson.css")).text()).toBe(saved);
+
+    await harness.request("/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ textSize: "large" }),
+    });
+
+    const served = await (await get(harness, "learn/assets/lesson.css")).text();
+    expect(served.startsWith(saved)).toBe(true);
+    expect(served.slice(saved.length)).toMatch(/@media screen \{[^]*font-size: 115%/);
+    expect(readFileSync(join(sessionFolder(harness), "learn", "assets", "lesson.css"), "utf8")).toBe(saved);
+  });
+
   it("aren't served for a removed Session", async () => {
     harness = await createTestApp();
     await withLesson(harness);

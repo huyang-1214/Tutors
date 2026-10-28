@@ -3,23 +3,28 @@ import {
   languageSchema,
   maxQuizLength,
   questionFormatSchema,
+  textSizeSchema,
   type Language,
   type QuestionFormat,
+  type TextSize,
 } from "../../../shared/schemas";
 import { languageNames, languageTags } from "../../../shared/strings";
 import { fetchSettings, saveSettings } from "../api";
 import { useLanguage, useProblemOf, useStrings } from "../language";
+import { applyTextSize } from "../textSize";
 
 const quizLengths = Array.from({ length: maxQuizLength }, (_, index) => index + 1);
 
 // The app-wide Settings: the Language row, a toggle of the Languages, each named in its own, the current one pressed;
-// then, once loaded, the Quiz length row, a list of 1 to 8 showing the saved one, and the Grill question formats row, a
-// box for each format with the saved ones ticked, the last ticked one disabled so one always stays ticked. A choice
-// saves at once, every control disabled while it does; a failed save shows its problem and keeps the old choice.
+// then, once loaded, the Text size row, a toggle of the sizes with the saved one pressed, the Quiz length row, a list
+// of 1 to 8 showing the saved one, and the Grill question formats row, a box for each format with the saved ones
+// ticked, the last ticked one disabled so one always stays ticked. A choice saves at once, every control disabled while
+// it does; a failed save shows its problem and keeps the old choice. A saved Text size is shown by the whole app at once.
 export function SettingsPage(): ReactElement {
   const { shell: strings, labels } = useStrings();
   const problemOf = useProblemOf();
   const [language, setLanguage] = useLanguage();
+  const [textSize, setTextSize] = useState<TextSize | null>(null);
   const [quizLength, setQuizLength] = useState<number | null>(null);
   const [grillFormats, setGrillFormats] = useState<QuestionFormat[] | null>(null);
   const [loadFailure, setLoadFailure] = useState<{ error: unknown } | null>(null);
@@ -31,6 +36,7 @@ export function SettingsPage(): ReactElement {
     fetchSettings().then(
       (settings) => {
         if (!current) return;
+        setTextSize(settings.textSize);
         setQuizLength(settings.quizLength);
         setGrillFormats(settings.grillFormats);
       },
@@ -57,6 +63,15 @@ export function SettingsPage(): ReactElement {
   const choose = async (next: Language): Promise<void> => {
     if (next === language) return;
     await saveWith(() => setLanguage(next));
+  };
+
+  const chooseTextSize = async (next: TextSize): Promise<void> => {
+    if (next === textSize) return;
+    await saveWith(async () => {
+      const saved = (await saveSettings({ textSize: next })).textSize;
+      setTextSize(saved);
+      applyTextSize(saved);
+    });
   };
 
   const chooseQuizLength = async (next: number): Promise<void> => {
@@ -94,6 +109,29 @@ export function SettingsPage(): ReactElement {
         </div>
       </div>
       <p className="muted">{strings.languageHelp}</p>
+      {textSize !== null && (
+        <>
+          <div className="settings-row">
+            <span id="settings-text-size" className="settings-label">
+              {strings.textSizeRow}
+            </span>
+            <div className="toggle" role="group" aria-labelledby="settings-text-size">
+              {textSizeSchema.options.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={option === textSize}
+                  disabled={saving}
+                  onClick={() => void chooseTextSize(option)}
+                >
+                  {strings.textSizeNames[option]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="muted">{strings.textSizeHelp}</p>
+        </>
+      )}
       {quizLength !== null && (
         <>
           <div className="settings-row">

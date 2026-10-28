@@ -36,7 +36,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
 
 ```
 <repo>/
-  settings.json              # the Sessions folders list, the Quiz length and the Grill question formats (gitignored); the Language isn't saved
+  settings.json              # the Sessions folders list, the Quiz length, the Grill question formats and the Text size (gitignored); the Language isn't saved
   sessions/                  # default Sessions folder (gitignored)
   codes/
     package.json  start.bat  vite.config.ts  vitest.config.ts  vitest.live.config.ts
@@ -93,7 +93,7 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
                              # testApp.ts (test harness), translationTestSupport.ts (the Translation tests'
                              # helpers), *.test.ts
     web/                     # Vite root
-      index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, sessionProgress.ts, styles.css}
+      index.html  src/{main.tsx, App.tsx, router.ts, api.ts, language.tsx, useSession.ts, useDarkMode.ts, textSize.ts, sessionProgress.ts, styles.css}
       src/screens/  src/components/
 ```
 
@@ -163,7 +163,7 @@ rendered.json         { language }: what summary.md and learn/'s pages were last
                       Session in the other Language renders them again
 learn/learn.json      Learn progress
 learn/lessons/0001-<slug>.html   learn/reference/key-ideas.html, how-it-all-fits.html
-learn/assets/lesson.css
+learn/assets/lesson.css          saved as written; served by the app with the Text size's screen rules added
 ```
 Session id = folder name = name typed on the form. Never moved or renamed (the SDK keys transcripts by working directory).
 
@@ -265,9 +265,9 @@ Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document
 
 ### settings.json (repo root)
 ```json
-{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions", "quizLength": 4, "grillFormats": ["open"] }
+{ "sessionsFolders": ["C:\\…\\sessions", "D:\\Study\\Sessions"], "currentSessionsFolder": "D:\\Study\\Sessions", "quizLength": 4, "grillFormats": ["open"], "textSize": "normal" }
 ```
-Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the SettingsStore only. Saved atomically. Folders default to `[<repo>/sessions]`. `quizLength` is an integer from 1 to 8; missing or not fitting, 4 is used. `grillFormats` is a non-empty list of distinct formats from `open`, `single`, `multiple`; missing or not fitting, `["open"]` is used. The Language isn't saved here: each launch starts in English (a `language` key an older version wrote is kept and never read).
+Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the SettingsStore only. Saved atomically. Folders default to `[<repo>/sessions]`. `quizLength` is an integer from 1 to 8; missing or not fitting, 4 is used. `grillFormats` is a non-empty list of distinct formats from `open`, `single`, `multiple`; missing or not fitting, `["open"]` is used. `textSize` is one of `small`, `normal`, `large`, `extraLarge`; missing or not fitting, `normal` is used. The Language isn't saved here: each launch starts in English (a `language` key an older version wrote is kept and never read).
 - **add:** absolute path only ("Give the folder's full path, e.g. D:\Study\Sessions"); refuse a folder containing `session.json` ("one Session's own folder"); create it; check it's writable; add and open.
 - **select:** must be listed and still exist ("… no longer exists. Remove it from the list, or add it again.").
 - **remove:** forget only; never the last ("The list needs at least one folder."); removing the open one opens the first remaining.
@@ -290,14 +290,14 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `GET /api/sessions/:id/copy-prefill` | | `{ copiedFrom, suggestedName, directions, model, files:[{name,sha256,address?,words?}], webLinks }` (`words`: `countWords` of the Document's extracted text, or of its copy when read as it is; none for a PDF) |
 | `GET /api/sessions/:id/documents/:fileName?as=original\|text\|pdf` | | the file for the source viewer |
 | `GET /api/sessions/:id/docs/<path>` | | a Document copy or PDF export (links from saved Lessons) |
-| `GET /api/sessions/:id/learn/<path>` | | saved Lesson/reference HTML or CSS, with CSP `default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:` |
+| `GET /api/sessions/:id/learn/<path>` | | saved Lesson/reference HTML or CSS (`assets/lesson.css` with the Text size's `@media screen` rules appended, except at Normal), with CSP `default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:` |
 | `GET /api/removed-sessions` | | `{ sessions }` |
 | `POST /api/restore` | `{sessionId}` or `{externalFolder}` | `SessionView` |
 | `POST /api/documents/check` | `{ files:[{name, sha256}] }` | per file `conversion: none\|cached\|needed`, `problem?` |
 | `POST /api/sessions-folders` | `{type:"select"\|"add"\|"remove", folder}` | `SessionsFolders { folders, currentFolder, lockedReason? }` |
 | `POST /api/sessions-folders/browse` | | `{ folder: string \| null }` |
-| `GET /api/settings` | | `Settings { language: "en"\|"zh", quizLength: 1–8, grillFormats: ("open"\|"single"\|"multiple")[] }` |
-| `PUT /api/settings` | `{ language?, quizLength?, grillFormats? }`, at least one | `Settings` after the change: `quizLength` and `grillFormats` (at least one format, each once) saved in settings.json in one save, the Language held until the app is closed, not saved; anything invalid is 400 "Invalid request." and changes nothing |
+| `GET /api/settings` | | `Settings { language: "en"\|"zh", quizLength: 1–8, grillFormats: ("open"\|"single"\|"multiple")[], textSize: "small"\|"normal"\|"large"\|"extraLarge" }` |
+| `PUT /api/settings` | `{ language?, quizLength?, grillFormats?, textSize? }`, at least one | `Settings` after the change: `quizLength`, `grillFormats` (at least one format, each once) and `textSize` saved in settings.json in one save, the Language held until the app is closed, not saved; anything invalid is 400 "Invalid request." and changes nothing |
 | `POST /api/crawls` | `{ url, maxPages? }` (1–200, default 50) | `CrawlView` (201), running; a link that isn't an http/https address is 400, worded in the Language |
 | `GET /api/crawls/:id` | | `CrawlView`: `running {found, fetching}` \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[], duplicates}` (`duplicates`: items left out because an earlier one has their content; the limit counts them) \| `refused {refusal}` |
 | `GET /api/crawls/:id/events` | | SSE: the `CrawlView` now, then at each change; the stream ends after the ended view |

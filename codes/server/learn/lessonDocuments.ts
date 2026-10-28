@@ -6,7 +6,16 @@ import { readFileSync } from "node:fs";
 import { readAsItIs } from "../../shared/fileTypes";
 import { escapeHtml, renderMarkup } from "../../shared/lessonMarkup";
 import { ideaLessonOf, writtenReferenceSheets, type ReferenceSheet } from "../../shared/lessonProgress";
-import type { Language, LearnProgress, Lesson, Session, SourceLocation, Visual } from "../../shared/schemas";
+import {
+  textSizeScales,
+  type Language,
+  type LearnProgress,
+  type Lesson,
+  type Session,
+  type SourceLocation,
+  type TextSize,
+  type Visual,
+} from "../../shared/schemas";
 import { languageTags, stringsFor } from "../../shared/strings";
 import { renderVisual } from "../../shared/visualRenderer";
 
@@ -15,6 +24,23 @@ export type LearnFiles = Map<string, string>;
 
 export const lessonCssPath = "assets/lesson.css";
 const lessonCss = readFileSync(new URL("./lesson.css", import.meta.url), "utf8");
+
+// The rules added to the stylesheet as the app serves it, so the pages show the Text size: nothing at Normal. Text
+// only and on screen only, so the reading width (42rem at Normal) and printed pages stay as they are.
+export function lessonCssForTextSize(textSize: TextSize): string {
+  const scale = textSizeScales[textSize];
+  if (scale === 1) return "";
+  return [
+    "",
+    "/* The Text size Setting, added as the app serves this stylesheet. */",
+    "@media screen {",
+    `  html { font-size: ${Math.round(scale * 100)}%; }`,
+    "  body { font-size: 1.0625rem; }",
+    "  .lesson, .sheet { max-width: 672px; }",
+    "}",
+    "",
+  ].join("\n");
+}
 
 // The pages' fixed text and `lang` are in `language`; what Claude wrote stays as written.
 export function renderLearnFiles(session: Session, learn: LearnProgress, language: Language): LearnFiles {

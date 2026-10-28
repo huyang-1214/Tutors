@@ -30,6 +30,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Lesson** | Learn: a short page teaching one Key idea, ending with a Quiz. |
 | **Quiz** | As many practice questions as the Quiz length (single or multiple choice) with instant feedback, checked without calling Claude. Never changes a Status. |
 | **Quiz length** | The Setting for how many questions each new Quiz has: 1 to 8, 4 by default, remembered between launches. |
+| **Text size** | The Setting for how large the app's text is: Small, Normal, Large or Extra large, Normal by default, remembered between launches. |
 | **Review lesson** | Learn: unlocked once every idea's Lesson is done; connects ideas. Learn's equivalent of the Final round. |
 | **Reference sheet** | Printable HTML pages built from Lessons: "Key ideas at a glance" and "How it all fits together". |
 | **Note for Claude** | A correction or instruction you write that sticks (Learn uses it in every later Lesson and answer). Can be pinned to one Key idea. |
@@ -106,6 +107,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - **Copy as new session:** form prefilled with the original's Directions, model and Documents (each can be kept or dropped, more can be added); progress starts fresh.
 - **Sessions folders:** a bar on the home page shows the open folder, a picker to switch, "＋ Add folder…" (type a path or 📂 Browse… the Windows folder picker) and "Remove from list" (forgets it; nothing is deleted; the last one can't be removed). Saved in `settings.json` at the repo root (gitignored). A switch is refused while Claude is working. If env `SESSIONS_DIR` is set, the folder is fixed and the bar just shows it with the reason.
 - **Quiz length:** "Questions per quiz" on the Settings page, 1 to 8 (default 4), saved in `settings.json`. Every Quiz written from then on has that many questions: idea Lessons, Review lessons, Add to this lesson and Regenerate. Quizzes already written keep theirs until their Lesson is regenerated.
+- **Text size:** "Text size" on the Settings page, Small / Normal / Large / Extra large (default Normal), saved in `settings.json`. It enlarges text only, at once, everywhere in the app, and in saved Learn pages opened (or reloaded) from then on; layout widths, Visuals and exported PDFs keep their size. The browser's zoom stays the way to enlarge everything.
 - **Model dropdown** and **dark mode** switch on every page.
 - **Errors:** a failed Claude call shows its message with **Retry** (re-sends the failed command). Invalid Claude JSON is retried once automatically first.
 

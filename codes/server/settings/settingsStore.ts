@@ -1,15 +1,17 @@
 // The Settings store: the only reader and writer of the settings file. It reads the file once, at startup, holds the
 // settings in memory and writes each change through a temp file, so a crash never leaves half a file. The Language is
-// never saved: each launch starts in English, and a change lasts until the app is closed. The Quiz length and the Grill
-// question formats are saved.
+// never saved: each launch starts in English, and a change lasts until the app is closed. The Quiz length, the Grill
+// question formats and the Text size are saved.
 import { readFileSync } from "node:fs";
 import {
   defaultGrillFormats,
   defaultQuizLength,
+  defaultTextSize,
   settingsFileSchema,
   type Language,
   type QuestionFormat,
   type SettingsFile,
+  type TextSize,
 } from "../../shared/schemas";
 import { errnoCode, writeJsonAtomically } from "../files";
 
@@ -24,6 +26,8 @@ export type SettingsStore = {
   quizLength(): number;
   // The Grill question formats now, saved or the default: read them when each Round is built, never keep them.
   grillFormats(): QuestionFormat[];
+  // The Text size now, saved or the default: read it when a saved Learn page's stylesheet is served.
+  textSize(): TextSize;
   // Merges the change into the settings and writes the file whole; the settings change only once it is written.
   save(change: Partial<SettingsFile>): Promise<void>;
 };
@@ -46,6 +50,7 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
     },
     quizLength: () => settings.quizLength ?? defaultQuizLength,
     grillFormats: () => [...(settings.grillFormats ?? defaultGrillFormats)],
+    textSize: () => settings.textSize ?? defaultTextSize,
     save(change) {
       const done = saving.then(() => save(change));
       saving = done.then(

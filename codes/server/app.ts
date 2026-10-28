@@ -117,8 +117,14 @@ function openSessionsFolder(
   fetchedPages: FetchedPagesStore,
   sessionsFolders: () => SessionsFolders,
   // The Language Setting, read when each Claude call is made and each text for the learner is written; the Quiz length
-  // Setting, read when each Lesson is written; the Grill question formats Setting, read when each Round is built.
-  { language, quizLength, grillFormats }: Pick<SettingsStore, "language" | "quizLength" | "grillFormats">,
+  // Setting, read when each Lesson is written; the Grill question formats Setting, read when each Round is built; the
+  // Text size Setting, read when a saved Learn page's stylesheet is served.
+  {
+    language,
+    quizLength,
+    grillFormats,
+    textSize,
+  }: Pick<SettingsStore, "language" | "quizLength" | "grillFormats" | "textSize">,
 ): OpenSessionsFolder {
   const store = createSessionStore(folder, deps.folders.claudeConfigDir, ingest, fetchedPages, language, pdfTexts);
   const shared = createSharedCommands(store, language);
@@ -144,7 +150,7 @@ function openSessionsFolder(
     language,
   );
   const app = new Hono();
-  app.route("/", createRoutes(store, service, ingest, sessionsFolders));
+  app.route("/", createRoutes(store, service, ingest, sessionsFolders, textSize));
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
   return { store, service, app };
 }

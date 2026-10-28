@@ -10,11 +10,12 @@ export function createSettingsRoutes(settings: SettingsStore): Hono {
     language: settings.language(),
     quizLength: settings.quizLength(),
     grillFormats: settings.grillFormats(),
+    textSize: settings.textSize(),
   });
 
   api.get("/api/settings", (c) => c.json(current()));
 
-  // The saved Settings (the Quiz length, the Grill question formats) are written first, in one save, so a save that
+  // The saved Settings (the Quiz length, the Grill question formats, the Text size) are written first, in one save, so a save that
   // fails leaves the Language as it was too.
   api.put("/api/settings", async (c) => {
     const { language, ...saved } = settingsChangeSchema.parse(await c.req.json().catch(() => null));

@@ -5,6 +5,7 @@ import type { Language } from "../../shared/schemas";
 import { fetchSettings } from "./api";
 import { App } from "./App";
 import { LanguageProvider } from "./language";
+import { applyTextSize, storedTextSize } from "./textSize";
 import "./styles.css";
 
 // A file dropped anywhere but the drop box must never open in the browser and replace the app.
@@ -19,10 +20,15 @@ window.addEventListener("drop", refuseDrop, { capture: true });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element in index.html");
-// Nothing renders until the Language is known (a local call), so the first paint is already in it. A server that
-// doesn't answer means English; the home then says it couldn't reach the server.
+// Nothing renders until the Language and the Text size are known (a local call), so the first paint is already in
+// them; the browser's copy of the Text size stands in until then. A server that doesn't answer means English and that
+// copy; the home then says it couldn't reach the server.
+applyTextSize(storedTextSize());
 void fetchSettings()
-  .then(({ language }) => language)
+  .then(({ language, textSize }) => {
+    applyTextSize(textSize);
+    return language;
+  })
   .catch((): Language => "en")
   .then((language) =>
     createRoot(root).render(
