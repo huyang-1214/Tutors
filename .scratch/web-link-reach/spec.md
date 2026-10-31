@@ -72,7 +72,7 @@ Found pages can also be saved as a **Page set**: a folder the learner picks, out
 ### Taken at a sensible default (change any of these)
 
 - The browser is driven with `playwright-core` (no bundled browser download) through `channel: "msedge"`, then `"chrome"`. One browser is launched per crawl, lazily on the first page that needs it, and closed when the crawl ends or is cancelled; one page at a time.
-- "Stops loading" means no network requests for 500 ms. Scrolling stops when the page height hasn't grown for 1 s. The 30 s cap covers load, scroll and toggles together.
+- "Stops loading" means no network requests for 500 ms, or the body text unchanged for 1.5 s after the load event, whichever comes first (a Notion page never goes network-quiet). A 429 answer waits its Retry-After (10 s if absent, at most 60 s) and is retried once. Scrolling stops when the page height hasn't grown for 1 s. The 30 s cap covers load, scroll and toggles together.
 - Toggle opening repeats until no closed toggle is left or the 30 s cap, at most 200 clicks a page, so nested toggles open too.
 - The kept original is the rendered page's HTML (`document.documentElement.outerHTML`), stored as `text/html; charset=utf-8` with its address and title; it goes through the existing main-text conversion like any page.
 - A rendered page whose main text is still under 30 words stays "nothing readable" (a login page, say).
