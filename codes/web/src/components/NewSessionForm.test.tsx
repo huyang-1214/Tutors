@@ -286,15 +286,15 @@ describe("a Web link on the new-Session form", () => {
     alreadyFetched: false,
     ...item,
   });
-  const running = (url = guide, found = 0, fetching: string | null = null, rendering = false): CrawlView => ({
+  const running = (url: string): CrawlView => ({
     id: `crawl ${url}`,
     url,
     maxPages: 50,
     reach: "under",
     state: "running",
-    found,
-    fetching,
-    rendering,
+    found: 0,
+    fetching: null,
+    rendering: false,
   });
   const ended = (state: CrawlEnd, items: FoundItem[], url = guide, duplicates = 0): CrawlView => ({
     id: `crawl ${url}`,
@@ -311,16 +311,11 @@ describe("a Web link on the new-Session form", () => {
   const linkedEnded = (items: FoundItem[], clicks: number, url = guide): CrawlView =>
     ({ ...ended("done", items, url), reach: "linked", clicks }) as CrawlView;
 
-  // Every request the form makes, and the answers: a started crawl runs, a cancel answers `cancelled`, a check
-  // answers "none" for each file; the folder picker answers `browsed`, saving a Page set `saveAnswer`, opening its
-  // folder nothing; Start never answers.
+  // Every request the form and its "Save pages from a link" dialog make, and the answers: a started crawl runs, a
+  // check answers "cached" for each file; the folder picker answers `browsed`, saving a Page set saves every item;
+  // Start never answers.
   const requests: { path: string; body: unknown }[] = [];
-  let cancelled: CrawlView = ended("cancelled", []);
-  let startAnswer: (url: string) => Response = (url) => Response.json(running(url), { status: 201 });
   let browsed: string | null = null;
-  const savedAll = (body: { folder: string; items: unknown[] }) =>
-    Response.json({ folder: body.folder, added: body.items.length, replaced: 0, kept: 0 });
-  let saveAnswer: (body: { folder: string; items: unknown[] }) => Response = savedAll;
   // What opening a Page set answers.
   let openAnswer: (body: { folder: string }) => Response = () => new Response(null, { status: 404 });
 
@@ -328,9 +323,7 @@ describe("a Web link on the new-Session form", () => {
     requests.length = 0;
     localStorage.clear();
     FakeEventSource.opened = [];
-    startAnswer = (url) => Response.json(running(url), { status: 201 });
     browsed = null;
-    saveAnswer = savedAll;
     openAnswer = () => new Response(null, { status: 404 });
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal(
@@ -338,15 +331,18 @@ describe("a Web link on the new-Session form", () => {
       vi.fn(async (path: string, init?: RequestInit) => {
         const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : null;
         requests.push({ path, body });
-        if (path === "/api/crawls") return startAnswer((body as { url: string }).url);
-        if (path.endsWith("/cancel")) return Response.json(cancelled);
+        if (path === "/api/crawls") {
+          return Response.json(running((body as { url: string }).url), { status: 201 });
+        }
         if (path === "/api/documents/check") {
           const { files } = body as { files: { name: string }[] };
           return Response.json({ files: files.map(({ name }) => ({ name, conversion: "cached" })) });
         }
         if (path === "/api/page-sets/browse") return Response.json({ folder: browsed });
-        if (path === "/api/page-sets/save") return saveAnswer(body as { folder: string; items: unknown[] });
-        if (path === "/api/page-sets/reveal") return new Response(null, { status: 204 });
+        if (path === "/api/page-sets/save") {
+          const { folder, items } = body as { folder: string; items: unknown[] };
+          return Response.json({ folder, added: items.length, replaced: 0, kept: 0 });
+        }
         if (path === "/api/page-sets/open") return openAnswer(body as { folder: string });
         return new Promise(() => {});
       }),
@@ -358,7 +354,11 @@ describe("a Web link on the new-Session form", () => {
     const user = userEvent.setup({ applyAccept: false });
     render(<NewSessionForm mode="learn" home={home} today={today} prefill={prefill} />);
     const start = screen.getByRole("button", { name: "Start →" }) as HTMLButtonElement;
+    // Finds a link's pages in the "Save pages from a link" dialog, opening it first.
     const find = async (link: string, maxPages?: string) => {
+      if (screen.queryByRole("dialog") === null) {
+        await user.click(screen.getByRole("button", { name: "💾 Save pages from a link…" }));
+      }
       await user.type(screen.getByLabelText("Web link"), link);
       if (maxPages !== undefined) {
         await user.clear(screen.getByLabelText("Most pages to find"));
@@ -367,8 +367,19 @@ describe("a Web link on the new-Session form", () => {
       await user.click(screen.getByRole("button", { name: "Find pages" }));
     };
     const stream = () => FakeEventSource.opened.at(-1)!;
+    // Finds the guide's pages in the dialog and saves them as a Page set, which the form adds as the server opens it
+    // (`opened`, by default the pages found).
+    const saveFromLink = async (found: FoundItem[], opened: FoundItem[] = found) => {
+      openAnswer = (body) => Response.json({ folder: body.folder, webLinks: [underGuide], items: opened });
+      await find(guide);
+      stream().emit(ended("done", found));
+      await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+      await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Study\\Guide");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    };
     const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
-    return { user, start, find, stream, drop };
+    return { user, start, find, stream, drop, saveFromLink };
   }
   const ticks = () =>
     (screen.queryAllByRole("checkbox") as HTMLInputElement[]).map((box) => [
@@ -378,133 +389,93 @@ describe("a Web link on the new-Session form", () => {
     ]);
   const posted = (): FormData => requests.find(({ path }) => path === "/api/sessions")!.body as FormData;
 
-  it("finds a link's pages with progress, then lists them with tick boxes, words and whether already fetched", async () => {
-    const { start, find, stream } = renderLinkForm();
-    expect(screen.getByText("🌐 Add pages from a link:")).toBeTruthy();
-    expect((screen.getByLabelText("Most pages to find") as HTMLInputElement).value).toBe("50");
+  it("offers Save pages from a link beside Add a Page set, opening the link dialog, with no link row in the form", async () => {
+    const { user } = renderLinkForm();
+    expect(screen.queryByLabelText("Web link")).toBeNull();
+    expect(screen.queryByText("🌐 Add pages from a link:")).toBeNull();
+    const entry = screen.getByRole("button", { name: "💾 Save pages from a link…" });
+    expect(entry.parentElement!.contains(screen.getByRole("button", { name: "📂 Add a Page set…" }))).toBe(true);
+
+    await user.click(entry);
+    const dialog = screen.getByRole("dialog", { name: "Save pages from a link" });
+    expect(dialog.textContent).toContain(
+      "Find a link's pages, tick the ones to keep, and save them to a folder as a Page set. It then joins this session's documents.",
+    );
+    expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Reach") as HTMLSelectElement).value).toBe("under");
+
+    await user.click(screen.getByTitle("Close"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("adds the Page set the dialog saves to the Documents list, as Add a Page set does, and closes the dialog", async () => {
+    const { user, find, stream, start } = renderLinkForm();
+    const folder = "D:\\Study\\The water cycle";
+    const nameField = () => (screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value;
+    openAnswer = (body) =>
+      Response.json({
+        folder: body.folder,
+        webLinks: [underGuide],
+        items: [page(1, { name: "The water cycle.html" })],
+      });
 
     await find(guide);
-    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50, reach: "under" } }]);
-    expect(stream().url).toBe("/api/crawls/crawl%20https%3A%2F%2Fexample.com%2Fguide%2F/events");
-    stream().emit(running(guide, 2, `${guide}page-2.html`));
-    expect(screen.getByText(`⏳ Found 2 pages… ${guide}page-2.html`)).toBeTruthy();
-    expect(start.disabled).toBe(true);
+    stream().emit(ended("done", [page(1, { name: "The water cycle.html" }), page(2)]));
+    await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
+    await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+    await user.type(screen.getByLabelText("Folder for the Page set"), folder);
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    stream().emit(
-      ended("done", [
-        page(1, { name: "The water cycle.html", words: 1200, alreadyFetched: true }),
-        page(2, { name: "rain.pdf", type: "pdf", words: null }),
-        page(3, { name: "Sign in.html", words: 4, readable: false }),
-        page(4, {
-          id: null,
-          name: "gone.html",
-          words: null,
-          readable: false,
-          problem: "The site answered with HTTP status 404.",
-        }),
-      ]),
-    );
-
-    expect(stream().readyState).toBe(FakeEventSource.CLOSED);
-    expect(screen.queryByText(/^⏳ Found/)).toBeNull();
-    expect(ticks()).toEqual([
-      ["🌐 The water cycle.html", true, false],
-      ["🌐 rain.pdf", true, false],
-      ["🌐 Sign in.html", false, false],
-      ["🌐 gone.html", false, true],
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(requests.filter(({ path }) => path === "/api/page-sets/save").map(({ body }) => body)).toEqual([
+      {
+        folder,
+        webLinks: [underGuide],
+        items: [{ id: page(1).id, name: "The water cycle.html", address: page(1).address }],
+      },
     ]);
-    expect(screen.getByText("1,200 words")).toBeTruthy();
-    expect(screen.getByText("✓ already fetched")).toBeTruthy();
-    expect(screen.getAllByText("newly fetched")).toHaveLength(2);
-    expect(screen.getByText(`${guide}page-1.html`)).toBeTruthy();
-    expect(screen.getByText("Nothing readable here; it may need a login or JavaScript.")).toBeTruthy();
-    expect(screen.getByText("The site answered with HTTP status 404.")).toBeTruthy();
-    expect(screen.getByText("In all: 1,200 words, plus 1 file not counted")).toBeTruthy();
-    expect((screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value).toBe(
-      "2026-10-24 The water cycle",
-    );
-    expect(start.disabled).toBe(false);
+    expect(requests.filter(({ path }) => path === "/api/page-sets/open").map(({ body }) => body)).toEqual([{ folder }]);
+    expect(screen.getByText("📂 The water cycle")).toBeTruthy();
+    expect(ticks()).toEqual([["🌐 The water cycle.html", true, false]]);
+    expect(screen.getByText("from Page set The water cycle")).toBeTruthy();
+    expect(screen.getByText("In all: 1,000 words")).toBeTruthy();
+    expect(nameField()).toBe("2026-10-24 The water cycle");
+
+    await user.click(start);
+    expect(
+      posted()
+        .getAll("fetchedItems")
+        .map((item) => JSON.parse(item as string)),
+    ).toEqual([{ id: page(1).id, name: "The water cycle.html", address: page(1).address }]);
+    expect(
+      posted()
+        .getAll("webLinks")
+        .map((link) => JSON.parse(link as string)),
+    ).toEqual([underGuide]);
   });
 
-  it.each([
-    ["example.com/guide/", "50", "This isn't a web address."],
-    ["ftp://example.com/guide/", "50", "Only http:// and https:// addresses can be fetched."],
-    [guide, "201", "The page limit is a whole number from 1 to 200."],
-    [guide, "0", "The page limit is a whole number from 1 to 200."],
-  ])("explains what is wrong with %j (at most %s pages) before crawling", async (link, maxPages, problem) => {
-    const { find } = renderLinkForm();
-
-    await find(link, maxPages);
-
-    expect(screen.getByText(problem)).toBeTruthy();
-    expect(requests).toEqual([]);
-  });
-
-  it("shows the server's refusal: a site that asks not to be crawled", async () => {
-    const { find, stream } = renderLinkForm();
-    const refusal =
-      "This site asks not to be crawled. To study its pages, save them from your browser (Ctrl+S) and drop the files in.";
+  it("keeps the dialog open, saying why, when the Page set saved can't be added", async () => {
+    const { user, find, stream } = renderLinkForm();
+    openAnswer = () => Response.json({ error: "This folder isn't a Page set." }, { status: 400 });
 
     await find(guide);
-    stream().emit({ ...running(), state: "refused", refusal } as CrawlView);
+    stream().emit(ended("done", [page(1)]));
+    await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+    await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Study\\Rain");
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(screen.getByText(refusal)).toBeTruthy();
-    expect(ticks()).toEqual([]);
-  });
-
-  it("cancels a crawl, keeping the pages found so far", async () => {
-    const { user, find } = renderLinkForm();
-    cancelled = ended("cancelled", [page(1)]);
-
-    await find(guide);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(requests.at(-1)?.path).toBe("/api/crawls/crawl%20https%3A%2F%2Fexample.com%2Fguide%2F/cancel");
-    expect(await screen.findByText("cancelled; the pages found by then are kept")).toBeTruthy();
+    expect(await screen.findByText("This folder isn't a Page set.")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
     expect(ticks()).toEqual([["🌐 Page 1.html", true, false]]);
   });
 
-  it("takes several links one after another, says where a crawl stopped at the limit, and removes a link's pages", async () => {
-    const { user, start, find, stream } = renderLinkForm();
-    const other = "https://example.org/notes";
-
-    await find(guide, "4");
-    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 4, reach: "under" });
-    const gone = page(9, {
-      id: null,
-      readable: false,
-      words: null,
-      problem: "The site answered with HTTP status 404.",
-    });
-    stream().emit({ ...ended("stoppedAtLimit", [page(1), page(2), gone], guide, 1), maxPages: 4 } as CrawlView);
-    // Every page checked counts towards the limit: those listed, those the same as another, and those that failed.
-    expect(screen.getByText("Stopped after checking 4 pages: 2 listed, 1 the same as another, 1 failed")).toBeTruthy();
-    expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
-    expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe("");
-
-    await find(other);
-    stream().emit(ended("done", [page(3, { address: `${other}/page-3.html` })], other));
-    expect(screen.getByText("Pages under https://example.org/notes/")).toBeTruthy();
-    expect(ticks().map(([name]) => name)).toEqual([
-      "🌐 Page 1.html",
-      "🌐 Page 2.html",
-      "🌐 Page 9.html",
-      "🌐 Page 3.html",
-    ]);
-
-    await user.click(screen.getAllByRole("button", { name: "remove" })[0]!);
-    expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 3.html"]);
-    await user.click(screen.getByRole("button", { name: "remove" }));
-    expect(ticks()).toEqual([]);
-    expect(start.disabled).toBe(true);
-  });
-
   it("sends the ticked pages, with the addresses they were found at, and the links with the files at Start, leaving out a page with a file's content", async () => {
-    const { user, find, stream, drop, start } = renderLinkForm();
+    const { user, saveFromLink, drop, start } = renderLinkForm();
+    const pages = [page(1), page(2), page(3, { id: abc }), page(4, { readable: false, words: 3 })];
 
     await drop(new File(["abc"], "notes.txt"));
-    await find(guide);
-    stream().emit(ended("done", [page(1), page(2), page(3, { id: abc }), page(4, { readable: false, words: 3 })]));
+    await saveFromLink([page(1)], pages);
+    expect(screen.getByText("1 page found is already in the list, so it was left out.")).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
     await user.click(start);
 
@@ -517,11 +488,10 @@ describe("a Web link on the new-Session form", () => {
   });
 
   it("warns above 150,000 words that Claude may not read it all, yet still starts", async () => {
-    const { user, find, stream, start } = renderLinkForm();
+    const { user, saveFromLink, start } = renderLinkForm();
     const warning = "⚠ Claude may not read all of this; untick some pages.";
 
-    await find(guide);
-    stream().emit(ended("done", [page(1, { words: 100_000 }), page(2, { words: 50_001 })]));
+    await saveFromLink([page(1, { words: 100_000 }), page(2, { words: 50_001 })]);
     expect(screen.getByText("In all: 150,001 words")).toBeTruthy();
     expect(screen.getByText(warning)).toBeTruthy();
 
@@ -532,30 +502,49 @@ describe("a Web link on the new-Session form", () => {
     expect(posted().getAll("fetchedItems")).toHaveLength(2);
   });
 
-  it("on Copy, offers the original's links to find again and lists kept web Documents with their address", async () => {
+  it("on Copy, lists kept web Documents with their address, and finds each link again in the dialog, filled with its Reach", async () => {
     const kept = "4".repeat(64);
+    const linkedGuide = { address: guide, reach: "linked", clicks: 1 } as const;
+    const notes = { address: "https://example.org/notes", reach: "under" } as const;
+    const folder = "D:\\Study\\Guide";
     const { user, stream, start } = renderLinkForm({
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
       model: "claude-opus-5-5",
       files: [{ name: "Page 4.html", sha256: kept, address: `${guide}page-4.html` }],
-      webLinks: [underGuide],
+      webLinks: [linkedGuide, notes],
     });
+    openAnswer = (body) => Response.json({ folder: body.folder, webLinks: [linkedGuide], items: [page(4), page(5)] });
     expect(await screen.findByText("🌐 Page 4.html")).toBeTruthy();
     expect(screen.getByText(`${guide}page-4.html`)).toBeTruthy();
     expect(screen.getByText(guide)).toBeTruthy();
+    expect(screen.getByText("Linked from this page, 1 click")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Find pages again" }));
+    await user.click(screen.getAllByRole("button", { name: "Find pages again…" })[0]!);
+    expect(screen.getByRole("dialog", { name: "Save pages from a link" })).toBeTruthy();
+    expect((screen.getByLabelText("Web link") as HTMLInputElement).value).toBe(guide);
+    expect((screen.getByLabelText("Reach") as HTMLSelectElement).value).toBe("linked");
+    expect((screen.getByLabelText("Clicks away") as HTMLSelectElement).value).toBe("1");
+    expect(requests.filter(({ path }) => path === "/api/crawls")).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Find pages" }));
     expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({
       url: guide,
       maxPages: 50,
-      reach: "under",
+      reach: "linked",
+      clicks: 1,
     });
-    stream().emit(ended("done", [page(4), page(5)]));
+    stream().emit(linkedEnded([page(4), page(5)], 1));
+    await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+    await user.type(screen.getByLabelText("Folder for the Page set"), folder);
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("1 page found is already in the list, so it was left out.")).toBeTruthy();
     expect(ticks()).toEqual([["🌐 Page 5.html", true, false]]);
+    // The link found again is now the Page set's; the other is still the Copy's.
+    expect(screen.queryByText("Linked from this page, 1 click")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Find pages again…" })).toHaveLength(1);
     await user.click(start);
     expect(posted().getAll("keptFileNames")).toEqual(["Page 4.html"]);
     expect(posted().getAll("fetchedItems")).toHaveLength(1);
@@ -563,16 +552,35 @@ describe("a Web link on the new-Session form", () => {
       posted()
         .getAll("webLinks")
         .map((link) => JSON.parse(link as string)),
-    ).toEqual([underGuide]);
+    ).toEqual([notes, linkedGuide]);
+  });
+
+  it("on Copy, keeps a link the dialog was closed on without saving", async () => {
+    const { user, find } = renderLinkForm({
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "",
+      model: "claude-opus-5-5",
+      files: [{ name: "notes.txt", sha256: abc }],
+      webLinks: [underGuide],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Find pages again…" }));
+    await user.click(screen.getByTitle("Close"));
+    await find("https://example.org/notes");
+    await user.click(screen.getByTitle("Close"));
+
+    expect(screen.getByText(guide)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Find pages again…" })).toBeTruthy();
   });
 
   it("suggests the name from the first page Start would send", async () => {
-    const { user, find, stream } = renderLinkForm();
+    const { user, saveFromLink } = renderLinkForm();
     const nameField = () => (screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value;
 
-    await find(guide);
-    stream().emit(
-      ended("done", [
+    await saveFromLink(
+      [page(3, { name: "The water cycle.html" })],
+      [
         page(1, {
           id: null,
           name: "gone.html",
@@ -582,7 +590,7 @@ describe("a Web link on the new-Session form", () => {
         }),
         page(2, { name: "Sign in.html", readable: false, words: 3 }),
         page(3, { name: "The water cycle.html" }),
-      ]),
+      ],
     );
     expect(nameField()).toBe("2026-10-24 The water cycle");
 
@@ -594,7 +602,7 @@ describe("a Web link on the new-Session form", () => {
   });
 
   it("counts a Copy's kept Documents whose words are known in the total, and warns when it is large", async () => {
-    const { user, drop, find, stream } = renderLinkForm({
+    const { user, drop, saveFromLink } = renderLinkForm({
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
@@ -613,8 +621,7 @@ describe("a Web link on the new-Session form", () => {
     // A dropped file's words aren't known, so it isn't counted.
     await drop(new File(["more"], "more.txt"));
     expect(await screen.findByText("In all: 140,000 words, plus 2 files not counted")).toBeTruthy();
-    await find(guide);
-    stream().emit(ended("done", [page(1, { words: 10_001 })]));
+    await saveFromLink([page(1, { words: 10_001 })]);
     expect(screen.getByText("In all: 150,001 words, plus 2 files not counted")).toBeTruthy();
     expect(screen.getByText(warning)).toBeTruthy();
 
@@ -643,299 +650,67 @@ describe("a Web link on the new-Session form", () => {
 
   it("speaks Chinese", async () => {
     const user = userEvent.setup();
-    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
-    expect(screen.getByText("🌐 从链接添加网页：")).toBeTruthy();
+    openAnswer = (body) =>
+      Response.json({
+        folder: body.folder,
+        webLinks: [underGuide],
+        items: [page(1, { words: 160_000 }), page(2, { words: 3, readable: false })],
+      });
+    renderInChinese(
+      <NewSessionForm
+        mode="learn"
+        home={home}
+        today={today}
+        prefill={{
+          copiedFrom: "Water cycle",
+          suggestedName: "Water cycle copy",
+          directions: "",
+          model: "claude-opus-5-5",
+          files: [],
+          webLinks: [underGuide],
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "💾 从链接保存网页…" })).toBeTruthy();
+    expect(screen.getByText("此地址下的网页")).toBeTruthy();
 
-    await user.type(screen.getByLabelText("网址"), "example.com");
+    await user.click(screen.getByRole("button", { name: "重新查找网页…" }));
+    const dialog = screen.getByRole("dialog", { name: "从链接保存网页" });
+    expect(dialog.textContent).toContain(
+      "查找链接的网页，勾选要保留的，然后作为网页集保存到文件夹。保存后它会加入本会话的文档。",
+    );
+    expect((screen.getByLabelText("网址") as HTMLInputElement).value).toBe(guide);
     await user.click(screen.getByRole("button", { name: "查找网页" }));
-    expect(screen.getByText("这不是网址。")).toBeTruthy();
+    FakeEventSource.opened.at(-1)!.emit(ended("done", [page(1, { words: 160_000 })]));
+    await user.click(screen.getByRole("button", { name: "💾 保存到文件夹…" }));
+    await user.type(screen.getByLabelText("网页集的文件夹"), "D:\\Study\\Guide");
+    await user.click(screen.getByRole("button", { name: "保存" }));
 
-    await user.clear(screen.getByLabelText("网址"));
-    await user.type(screen.getByLabelText("网址"), guide);
-    await user.clear(screen.getByLabelText("最多查找的网页数"));
-    await user.type(screen.getByLabelText("最多查找的网页数"), "2");
-    await user.click(screen.getByRole("button", { name: "查找网页" }));
-    FakeEventSource.opened.at(-1)!.emit(running(guide, 1, null));
-    expect(screen.getByText("⏳ 已找到 1 个网页…")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
-    FakeEventSource.opened.at(-1)!.emit({
-      ...ended("stoppedAtLimit", [
-        page(1, { words: 160_000, alreadyFetched: true }),
-        page(2, { words: 3, readable: false }),
-      ]),
-      maxPages: 2,
-    } as CrawlView);
-
-    expect(screen.getByText("检查了 2 个网页后停止：列出 2 个")).toBeTruthy();
-    expect(screen.getByText("https://example.com/guide/ 下的网页")).toBeTruthy();
-    expect(screen.getByText("160,000 字")).toBeTruthy();
-    expect(screen.getByText("✓ 已抓取过")).toBeTruthy();
-    expect(screen.getByText("新抓取")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("📂 Guide")).toBeTruthy();
+    expect(screen.getAllByText("来自网页集 Guide")).toHaveLength(2);
     expect(screen.getByText("这里没有可读的内容；可能需要登录或 JavaScript。")).toBeTruthy();
     expect(screen.getByText("合计 160,000 字")).toBeTruthy();
     expect(screen.getByText("⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "移除" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "重新查找网页…" })).toBeNull();
   });
 
-  it("offers each link's Reach: Under this address by default, or Linked from this page within 1–3 clicks", async () => {
-    const { user, find, stream, start } = renderLinkForm();
-    const reach = screen.getByLabelText("Reach") as HTMLSelectElement;
-    expect(reach.value).toBe("under");
-    expect([...reach.options].map((option) => option.text)).toEqual(["Under this address", "Linked from this page"]);
-    expect(screen.queryByLabelText("Clicks away")).toBeNull();
-
-    await user.selectOptions(reach, "linked");
-    const clicks = screen.getByLabelText("Clicks away") as HTMLSelectElement;
-    expect(clicks.value).toBe("2");
-    expect([...clicks.options].map((option) => option.text)).toEqual(["1", "2", "3"]);
-    expect(screen.getByText("clicks")).toBeTruthy();
-    await user.selectOptions(clicks, "3");
-    await find(guide);
-    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50, reach: "linked", clicks: 3 } }]);
-
-    stream().emit(linkedEnded([page(1), page(2)], 3));
-    expect(screen.getByText("Pages linked from https://example.com/guide/ (3 clicks)")).toBeTruthy();
-    await user.click(start);
-    expect(
-      posted()
-        .getAll("webLinks")
-        .map((link) => JSON.parse(link as string)),
-    ).toEqual([{ address: guide, reach: "linked", clicks: 3 }]);
-  });
-
-  it("says one click as one", async () => {
+  it("suggests the dialog's folder beside a Page set added to the form, named after the link's start page", async () => {
     const { user, find, stream } = renderLinkForm();
-    await user.selectOptions(screen.getByLabelText("Reach"), "linked");
-    await user.selectOptions(screen.getByLabelText("Clicks away"), "1");
+    browsed = "D:\\Notes\\Water cycle";
+    openAnswer = () => Response.json({ folder: browsed, webLinks: [], items: [page(7, { name: "Evaporation.html" })] });
+    await user.click(screen.getByRole("button", { name: "📂 Add a Page set…" }));
+    await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+    expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
     await find(guide);
-    stream().emit(linkedEnded([page(1)], 1));
-    expect(screen.getByText("Pages linked from https://example.com/guide/ (1 click)")).toBeTruthy();
-  });
+    stream().emit(ended("done", [page(1, { name: "Rain.html" })]));
 
-  it("hints at Linked from this page when Under this address found only the start page", async () => {
-    const { find, stream } = renderLinkForm();
-    const hint = "Nothing found under this address. Try 'Linked from this page'.";
-
-    await find(guide);
-    stream().emit({ ...ended("done", [page(1)]), onlyStartPage: true } as CrawlView);
-
-    expect(screen.getByText(hint)).toBeTruthy();
-    expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
-  });
-
-  it("on Copy, finds a link again with its own Reach and keeps it at Start", async () => {
-    const linkedGuide = { address: guide, reach: "linked", clicks: 1 } as const;
-    const { user, stream, start } = renderLinkForm({
-      copiedFrom: "Water cycle",
-      suggestedName: "Water cycle copy",
-      directions: "",
-      model: "claude-opus-5-5",
-      files: [{ name: "notes.txt", sha256: abc }],
-      webLinks: [linkedGuide],
-    });
-    expect(screen.getByText("Linked from this page, 1 click")).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Find pages again" }));
-    expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({
-      url: guide,
-      maxPages: 50,
-      reach: "linked",
-      clicks: 1,
-    });
-    stream().emit(linkedEnded([page(1)], 1));
-    expect(screen.getByText("Pages linked from https://example.com/guide/ (1 click)")).toBeTruthy();
-    await user.click(start);
-    expect(
-      posted()
-        .getAll("webLinks")
-        .map((link) => JSON.parse(link as string)),
-    ).toEqual([linkedGuide]);
-  });
-
-  it("says when it reads pages with the browser, and when no browser was found to read them", async () => {
-    const { find, stream } = renderLinkForm();
-    const noBrowser = "Install Microsoft Edge or Google Chrome to read pages like this.";
-
-    await find(guide);
-    stream().emit(running(guide, 12, `${guide}page-13`, true));
-    expect(
-      screen.getByText(`⏳ Found 12 pages… (reading with the browser, this is slower) ${guide}page-13`),
-    ).toBeTruthy();
-    stream().emit({ ...ended("done", [page(1, { words: 0, readable: false })]), noBrowser: true } as CrawlView);
-
-    expect(screen.getByText(noBrowser)).toBeTruthy();
-    expect(screen.getByText("Nothing readable here; it may need a login or JavaScript.")).toBeTruthy();
-  });
-
-  it("speaks Chinese about reading with the browser", async () => {
-    const user = userEvent.setup();
-    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
-    await user.type(screen.getByLabelText("网址"), guide);
-    await user.click(screen.getByRole("button", { name: "查找网页" }));
-    const stream = FakeEventSource.opened.at(-1)!;
-
-    stream.emit(running(guide, 12, null, true));
-    expect(screen.getByText("⏳ 已找到 12 个网页…（正在用浏览器读取，会慢一些）")).toBeTruthy();
-    stream.emit({ ...ended("done", [page(1, { words: 0, readable: false })]), noBrowser: true } as CrawlView);
-    expect(screen.getByText("安装 Microsoft Edge 或 Google Chrome 后才能读取这类网页。")).toBeTruthy();
-  });
-
-  it("speaks Chinese about Reach", async () => {
-    const user = userEvent.setup();
-    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
-    const reach = screen.getByLabelText("范围") as HTMLSelectElement;
-    expect([...reach.options].map((option) => option.text)).toEqual(["此地址下的网页", "此网页链接到的网页"]);
-
-    await user.selectOptions(reach, "linked");
-    expect((screen.getByLabelText("最多点击几次") as HTMLSelectElement).value).toBe("2");
-    expect(screen.getByText("次点击以内")).toBeTruthy();
-    await user.type(screen.getByLabelText("网址"), guide);
-    await user.click(screen.getByRole("button", { name: "查找网页" }));
-    FakeEventSource.opened.at(-1)!.emit(linkedEnded([page(1)], 2));
-    expect(screen.getByText("https://example.com/guide/ 链接到的网页（2 次点击以内）")).toBeTruthy();
-
-    await user.selectOptions(reach, "under");
-    await user.type(screen.getByLabelText("网址"), "https://example.org/");
-    await user.click(screen.getByRole("button", { name: "查找网页" }));
-    FakeEventSource.opened
-      .at(-1)!
-      .emit({ ...ended("done", [page(2)], "https://example.org/"), onlyStartPage: true } as CrawlView);
-    expect(screen.getByText("这个地址下没有找到其他网页。试试“此网页链接到的网页”。")).toBeTruthy();
-  });
-
-  describe("saving the ticked pages as a Page set", () => {
-    const saveTicked = "💾 Save ticked pages to a folder…";
-    const pathOf = (path: string) => requests.filter((request) => request.path === path);
-
-    it("offers Save beside Start once pages are listed, suggests a folder named after the start page, and saves the ticked pages", async () => {
-      const { user, find, stream, start } = renderLinkForm();
-      browsed = "D:\\Study";
-      expect(screen.queryByRole("button", { name: saveTicked })).toBeNull();
-
-      await find(guide);
-      stream().emit(ended("done", [page(1, { name: "The water cycle.html" }), page(2), page(3, { readable: false })]));
-      const save = screen.getByRole("button", { name: saveTicked });
-      expect(save.closest(".form-footer")).not.toBeNull();
-      await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
-      await user.click(save);
-      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
-      expect(pathOf("/api/page-sets/browse")).toHaveLength(1);
-      const folder = screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
-      expect(folder.value).toBe("D:\\Study\\The water cycle");
-      await user.click(screen.getByRole("button", { name: "Save" }));
-
-      expect(pathOf("/api/page-sets/save").map(({ body }) => body)).toEqual([
-        {
-          folder: "D:\\Study\\The water cycle",
-          webLinks: [underGuide],
-          items: [{ id: page(1).id, name: "The water cycle.html", address: page(1).address }],
-        },
-      ]);
-      expect(await screen.findByText("Saved 1 page to D:\\Study\\The water cycle")).toBeTruthy();
-      await user.click(screen.getByRole("button", { name: "📂 Open folder" }));
-      expect(pathOf("/api/page-sets/reveal").map(({ body }) => body)).toEqual([
-        { folder: "D:\\Study\\The water cycle" },
-      ]);
-      expect(pathOf("/api/sessions")).toEqual([]);
-      expect(start.disabled).toBe(false);
-    });
-
-    it("keeps a chosen folder that is already named after the start page, and says what saving into a Page set did", async () => {
-      const { user, find, stream } = renderLinkForm();
-      browsed = "D:\\Study\\Page 1";
-      saveAnswer = (body) => Response.json({ folder: body.folder, added: 1, replaced: 1, kept: 4 });
-
-      await find(guide);
-      stream().emit(ended("done", [page(1), page(2)]));
-      await user.click(screen.getByRole("button", { name: saveTicked }));
-      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
-      expect((screen.getByLabelText("Folder for the Page set") as HTMLInputElement).value).toBe("D:\\Study\\Page 1");
-      await user.click(screen.getByRole("button", { name: "Save" }));
-
-      expect(await screen.findByText("Saved 2 pages to D:\\Study\\Page 1")).toBeTruthy();
-      expect(screen.getByText("1 new, 1 updated; the Page set's other pages are kept")).toBeTruthy();
-    });
-
-    it("shows why a folder was refused, and saves to a typed folder", async () => {
-      const { user, find, stream } = renderLinkForm();
-      const refusal =
-        "D:\\Thesis holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.";
-      saveAnswer = (body) =>
-        body.folder === "D:\\Thesis"
-          ? Response.json({ error: refusal }, { status: 400 })
-          : Response.json({ folder: body.folder, added: 1, replaced: 0, kept: 0 });
-
-      await find(guide);
-      stream().emit(ended("done", [page(1)]));
-      await user.click(screen.getByRole("button", { name: saveTicked }));
-      await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Thesis");
-      await user.click(screen.getByRole("button", { name: "Save" }));
-      expect(await screen.findByText(refusal)).toBeTruthy();
-
-      await user.type(screen.getByLabelText("Folder for the Page set"), "\\Rain");
-      await user.click(screen.getByRole("button", { name: "Save" }));
-      expect(await screen.findByText("Saved 1 page to D:\\Thesis\\Rain")).toBeTruthy();
-      expect(screen.queryByText(refusal)).toBeNull();
-    });
-
-    it("suggests a folder beside the last Page set saved to, named after the start page", async () => {
-      const first = renderLinkForm();
-      const folderField = () => screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
-      await first.find(guide);
-      first.stream().emit(ended("done", [page(1, { name: "The water cycle.html" })]));
-      await first.user.click(screen.getByRole("button", { name: saveTicked }));
-      expect(folderField().value).toBe("");
-      await first.user.type(folderField(), "D:\\Study\\Rain");
-      await first.user.click(screen.getByRole("button", { name: "Save" }));
-      expect(await screen.findByText("Saved 1 page to D:\\Study\\Rain")).toBeTruthy();
-      cleanup();
-
-      const again = renderLinkForm();
-      await again.find(guide);
-      again.stream().emit(ended("done", [page(2, { name: "Tides.html" })]));
-      await again.user.click(screen.getByRole("button", { name: saveTicked }));
-
-      expect(folderField().value).toBe("D:\\Study\\Tides");
-    });
-
-    it("names the folder after a found link's start page, not an added Page set's, and suggests it beside that Page set", async () => {
-      const { user, find, stream } = renderLinkForm();
-      browsed = "D:\\Notes\\Water cycle";
-      openAnswer = () =>
-        Response.json({ folder: browsed, webLinks: [], items: [page(7, { name: "Evaporation.html" })] });
-      await user.click(screen.getByRole("button", { name: "📂 Add a Page set…" }));
-      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
-      expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
-      await find(guide);
-      stream().emit(ended("done", [page(1, { name: "Rain.html" })]));
-
-      await user.click(screen.getByRole("button", { name: saveTicked }));
-      const folderField = screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
-      expect(folderField.value).toBe("D:\\Notes\\Rain");
-      browsed = "E:\\Keep";
-      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
-      expect(folderField.value).toBe("E:\\Keep\\Rain");
-    });
-
-    it("speaks Chinese", async () => {
-      const user = userEvent.setup();
-      browsed = "D:\\Study";
-      saveAnswer = (body) => Response.json({ folder: body.folder, added: 1, replaced: 1, kept: 0 });
-      renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
-      await user.type(screen.getByLabelText("网址"), guide);
-      await user.click(screen.getByRole("button", { name: "查找网页" }));
-      FakeEventSource.opened.at(-1)!.emit(ended("done", [page(1), page(2)]));
-
-      await user.click(screen.getByRole("button", { name: "💾 把勾选的网页保存到文件夹…" }));
-      await user.click(screen.getByRole("button", { name: "📂 浏览…" }));
-      expect((screen.getByLabelText("网页集的文件夹") as HTMLInputElement).value).toBe("D:\\Study\\Page 1");
-      expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
-      await user.click(screen.getByRole("button", { name: "保存" }));
-
-      expect(await screen.findByText("已把 2 个网页保存到 D:\\Study\\Page 1")).toBeTruthy();
-      expect(screen.getByText("新增 1 个，更新 1 个；网页集里的其他网页都保留")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "📂 打开文件夹" })).toBeTruthy();
-    });
+    await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+    const folderField = screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
+    expect(folderField.value).toBe("D:\\Notes\\Rain");
+    browsed = "E:\\Keep";
+    await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+    expect(folderField.value).toBe("E:\\Keep\\Rain");
   });
   describe("adding a Page set", () => {
     const addPageSet = "📂 Add a Page set…";

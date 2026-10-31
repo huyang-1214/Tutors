@@ -1,6 +1,5 @@
-// Saving found pages to a folder as a Page set, without making a Session: the new-Session form's "💾 Save ticked
-// pages to a folder…" beside Start, and the Welcome page dialog's "💾 Save to a folder…". The folder is typed or
-// chosen with the Windows folder picker. The row opens with a folder named after the start page's title beside the
+// Saving found pages to a folder as a Page set, without making a Session: the "Save pages from a link" dialog's
+// "💾 Save to a folder…". The folder is typed or chosen with the Windows folder picker. The row opens with a folder named after the start page's title beside the
 // last Page set used (saved to or added), when there was one; a chosen folder gets that subfolder too, unless it is
 // already named so (saving the same link into its Page set again).
 import { useState, type ReactElement } from "react";
@@ -26,7 +25,8 @@ export type SavePageSet = {
   reveal(): Promise<void>;
 };
 
-export function useSavePageSet(listed: ListedLink[]): SavePageSet {
+// `onSaved`, when given, is told each saved Page set's folder; its failure shows as the save's would.
+export function useSavePageSet(listed: ListedLink[], onSaved?: (folder: string) => Promise<void>): SavePageSet {
   const problemOf = useProblemOf();
   const [folder, setFolder] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -77,28 +77,22 @@ export function useSavePageSet(listed: ListedLink[]): SavePageSet {
         rememberPageSetFolder(result.folder);
         setSaved({ count: items.length, result });
         setFolder(null);
+        await onSaved?.(result.folder);
       }),
     reveal: () => work(async () => (saved === null ? undefined : revealPageSet(saved.result.folder))),
   };
 }
 
-// The button that opens the folder row; `label` says what it saves.
-export function SavePageSetButton({
-  saving,
-  label,
-  disabled,
-}: {
-  saving: SavePageSet;
-  label: string;
-  disabled: boolean;
-}): ReactElement {
+// "💾 Save to a folder…", which opens the folder row.
+export function SavePageSetButton({ saving, disabled }: { saving: SavePageSet; disabled: boolean }): ReactElement {
+  const strings = useStrings().home.pageSet;
   return (
     <button
       type="button"
       disabled={disabled || saving.working || saving.toSave.fetchedItems.length === 0}
       onClick={saving.open}
     >
-      {label}
+      {strings.saveToFolder}
     </button>
   );
 }
@@ -128,7 +122,7 @@ export function SavePageSetPanel({ saving }: { saving: SavePageSet }): ReactElem
             disabled={working}
             onChange={(event) => saving.setFolder(event.target.value)}
             onKeyDown={(event) => {
-              // Enter saves rather than submitting the new-Session form.
+              // Enter saves at once.
               if (event.key !== "Enter") return;
               event.preventDefault();
               if (folder.trim() !== "") void saving.save();

@@ -113,7 +113,7 @@ const en = {
     reachOf: (reach: Reach, clicks: number): string =>
       reach === "under" ? enReaches.under : `${enReaches.linked}, ${enClicks(clicks)}`,
     find: "Find pages",
-    findAgain: "Find pages again",
+    findAgain: "Find pages again…",
     // A Copy's link, not found again yet.
     copiedLink: "from the copied session; find its pages again for the site's latest content",
     found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
@@ -155,13 +155,16 @@ const en = {
     tooMuch: "⚠ Claude may not read all of this; untick some pages.",
   },
 
-  // Saving found pages to a folder as a Page set: beside Start on the new-Session form, and the Welcome page's dialog.
+  // Saving found pages to a folder as a Page set: the "Save pages from a link" dialog, opened from the Welcome page and
+  // the new-Session form; and adding a Page set to the form.
   pageSet: {
-    saveTicked: "💾 Save ticked pages to a folder…",
     saveFromLink: "💾 Save pages from a link…",
     dialogTitle: "Save pages from a link",
     dialogNote:
       "Find a link's pages, tick the ones to keep, and save them to a folder as a Page set. No session is made.",
+    // The same dialog opened from the new-Session form, where the Page set saved joins the form's Documents.
+    dialogNoteInForm:
+      "Find a link's pages, tick the ones to keep, and save them to a folder as a Page set. It then joins this session's documents.",
     saveToFolder: "💾 Save to a folder…",
     folderLabel: "Folder for the Page set",
     folderPlaceholder: "D:\\Study\\Databricks",
@@ -333,7 +336,7 @@ const zh: HomeStrings = {
     clicks: "次点击以内",
     reachOf: (reach, clicks) => (reach === "under" ? zhReaches.under : `${zhReaches.linked}，${zhClicks(clicks)}`),
     find: "查找网页",
-    findAgain: "重新查找网页",
+    findAgain: "重新查找网页…",
     copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
     found: (count) => `已找到 ${count} 个网页…`,
     readingWithBrowser: "（正在用浏览器读取，会慢一些）",
@@ -362,10 +365,10 @@ const zh: HomeStrings = {
   },
 
   pageSet: {
-    saveTicked: "💾 把勾选的网页保存到文件夹…",
     saveFromLink: "💾 从链接保存网页…",
     dialogTitle: "从链接保存网页",
     dialogNote: "查找链接的网页，勾选要保留的，然后作为网页集保存到文件夹。不会创建会话。",
+    dialogNoteInForm: "查找链接的网页，勾选要保留的，然后作为网页集保存到文件夹。保存后它会加入本会话的文档。",
     saveToFolder: "💾 保存到文件夹…",
     folderLabel: "网页集的文件夹",
     folderPlaceholder: "D:\\Study\\Databricks",

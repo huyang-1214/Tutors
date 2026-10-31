@@ -3,22 +3,23 @@ import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
 import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import type { HomeStrings } from "../../../shared/strings/home";
-import { checkDocuments, createSession } from "../api";
+import { checkDocuments, createSession, openPageSet } from "../api";
 import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { AddPageSet } from "./AddPageSet";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
-import { SavePageSetButton, SavePageSetPanel, useSavePageSet } from "./SavePageSet";
+import { SavePagesDialog } from "./SavePagesDialog";
 import {
-  anyFound,
+  CopiedLinkRows,
   FoundItemRows,
   listedLinks,
   namingPage,
   totalWords,
   useWebLinks,
-  WebLinkRow,
+  webLinkOf,
   webLinksToSend,
+  type CrawledLink,
 } from "./WebLinks";
 
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
@@ -38,9 +39,10 @@ type DroppedFile = {
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// Starts a Session in `mode`, from dropped files, the pages found from Web links and the pages of Page sets added.
+// Starts a Session in `mode`, from dropped files and the pages of Page sets: added with "📂 Add a Page set…", or saved
+// from a link with "💾 Save pages from a link…" (the dialog the Welcome page has), which adds the Page set it saves.
 // `prefill` makes the form a Copy of another Session: its name, Directions, model, Documents and Web links, each
-// removable.
+// removable; a Copy's Web link is found again in that dialog.
 export function NewSessionForm({
   mode,
   home,
@@ -65,6 +67,8 @@ export function NewSessionForm({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const web = useWebLinks(prefill?.webLinks ?? []);
+  // The "Save pages from a link" dialog, while open; `copied` is the Copy's link it finds again, if any.
+  const [linkDialog, setLinkDialog] = useState<{ copied: CrawledLink | null } | null>(null);
 
   const { files, leftOut } = drops;
   const listed = listedLinks(
@@ -72,22 +76,19 @@ export function NewSessionForm({
     files.flatMap(({ sha256 }) => (sha256 === null ? [] : [sha256])),
   );
   const toSend = webLinksToSend(listed);
-  // Found pages can be saved to a Page set instead, or as well.
-  const saving = useSavePageSet(listed);
   const words = totalWords(
     listed,
     files.map((dropped) => dropped.words),
   );
-  // The name comes from the first file, else from the first page Start would send (the first crawl's starting page,
-  // unless it failed, is unticked or left out; a Page set's first Web link's starting page).
+  // The name comes from the first file, else from the first page Start would send (a Page set's first Web link's
+  // starting page, unless it is missing, unticked or left out).
   const nameFrom = files[0]?.name ?? namingPage(listed);
   const name = typedName ?? (nameFrom === undefined ? "" : suggestSessionName(today, nameFrom, home.takenNames));
   const nameProblem = sessionNameProblem(name, home.takenNames, homeStrings.nameRules);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
   const fileProblem = files.some((dropped) => dropped.problem !== null);
   const hasDocuments = files.length > 0 || toSend.fetchedItems.length > 0;
-  const canStart =
-    hasDocuments && web.running === null && nameProblem === null && !checking && !fileProblem && !creating;
+  const canStart = hasDocuments && nameProblem === null && !checking && !fileProblem && !creating;
 
   // A Copy's kept Documents are checked like dropped files as the form opens.
   useEffect(() => {
@@ -153,107 +154,118 @@ export function NewSessionForm({
   };
 
   return (
-    <form
-      className="new-session"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canStart) void start();
-      }}
-    >
-      {prefill !== undefined && (
-        <p className="copy-banner">
-          {strings.copyingBefore}
-          <strong>{prefill.copiedFrom}</strong>
-          {strings.copyingAfter}
-        </p>
-      )}
-      <DropZone onFiles={(added) => void addFiles(added)} />
-      <WebLinkRow web={web} disabled={creating} />
-      <AddPageSet web={web} disabled={creating} />
-      {leftOut.map((message, index) => (
-        <p key={index} className="muted">
-          {message}
-        </p>
-      ))}
-      {(files.length > 0 || words !== null) && (
-        <ul className="dropped-files">
-          {files.map((dropped) => (
-            <li key={dropped.key}>
-              <span>
-                {dropped.address === undefined ? "📄" : "🌐"} {dropped.name}
-              </span>
-              {dropped.address !== undefined && <span className="muted web-address">{dropped.address}</span>}
-              {dropped.problem === null && conversionTag(dropped.conversion, strings)}
-              <button
-                type="button"
-                className="link-button"
-                disabled={creating}
-                onClick={() =>
-                  setDrops((current) => ({ ...current, files: current.files.filter((f) => f.key !== dropped.key) }))
-                }
-              >
-                {strings.remove}
-              </button>
-              {dropped.problem !== null && <span className="problem">{dropped.problem}</span>}
-            </li>
-          ))}
-          {listed.map((link) => (
-            <FoundItemRows key={link.link.key} listed={link} web={web} disabled={creating} />
-          ))}
-        </ul>
-      )}
-      {words !== null && <p className="muted">{homeStrings.webLink.total(words.words, words.uncounted)}</p>}
-
-      <label className="field-label" htmlFor="session-name">
-        {strings.nameLabel} <span className="muted">{strings.nameHint}</span>
-      </label>
-      <input
-        id="session-name"
-        className="text-input"
-        value={name}
-        placeholder={strings.namePlaceholder}
-        disabled={creating}
-        onChange={(event) => setTypedName(event.target.value)}
-      />
-      {nameProblem === null ? (
-        <p className="muted">📁 {folderPath(home.sessionsRoot, name)}</p>
-      ) : (
-        // An untouched empty form isn't scolded for having no name yet.
-        (typedName !== null || nameFrom !== undefined) && <p className="problem">{nameProblem}</p>
-      )}
-
-      <label className="field-label" htmlFor="session-directions">
-        {strings.directionsLabel} <span className="muted">{strings.directionsHint}</span>
-      </label>
-      <textarea
-        id="session-directions"
-        className="text-input"
-        rows={4}
-        value={directions}
-        placeholder={strings.directionsPlaceholder}
-        disabled={creating}
-        onChange={(event) => setDirections(event.target.value)}
-      />
-
-      {words?.tooMany === true && <p className="warning">{homeStrings.webLink.tooMuch}</p>}
-      <div className="form-footer">
-        <ModelSelect value={model} disabled={creating} onChange={setModel} />
-        <span className="muted">{strings.lockNote}</span>
-        {anyFound(listed) && (
-          <SavePageSetButton
-            saving={saving}
-            label={homeStrings.pageSet.saveTicked}
-            disabled={creating || web.running !== null}
-          />
+    <>
+      <form
+        className="new-session"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canStart) void start();
+        }}
+      >
+        {prefill !== undefined && (
+          <p className="copy-banner">
+            {strings.copyingBefore}
+            <strong>{prefill.copiedFrom}</strong>
+            {strings.copyingAfter}
+          </p>
         )}
-        <button type="submit" className="primary-button" disabled={!canStart}>
-          {strings.start}
-        </button>
-      </div>
-      <SavePageSetPanel saving={saving} />
-      {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
-      {createError !== null && <p className="problem">{createError}</p>}
-    </form>
+        <DropZone onFiles={(added) => void addFiles(added)} />
+        <div className="page-set-entries">
+          <button type="button" disabled={creating} onClick={() => setLinkDialog({ copied: null })}>
+            {homeStrings.pageSet.saveFromLink}
+          </button>
+          <AddPageSet web={web} disabled={creating} />
+        </div>
+        <CopiedLinkRows web={web} disabled={creating} onFindAgain={(copied) => setLinkDialog({ copied })} />
+        {leftOut.map((message, index) => (
+          <p key={index} className="muted">
+            {message}
+          </p>
+        ))}
+        {(files.length > 0 || words !== null) && (
+          <ul className="dropped-files">
+            {files.map((dropped) => (
+              <li key={dropped.key}>
+                <span>
+                  {dropped.address === undefined ? "📄" : "🌐"} {dropped.name}
+                </span>
+                {dropped.address !== undefined && <span className="muted web-address">{dropped.address}</span>}
+                {dropped.problem === null && conversionTag(dropped.conversion, strings)}
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={creating}
+                  onClick={() =>
+                    setDrops((current) => ({ ...current, files: current.files.filter((f) => f.key !== dropped.key) }))
+                  }
+                >
+                  {strings.remove}
+                </button>
+                {dropped.problem !== null && <span className="problem">{dropped.problem}</span>}
+              </li>
+            ))}
+            {listed.map((link) => (
+              <FoundItemRows key={link.link.key} listed={link} web={web} disabled={creating} />
+            ))}
+          </ul>
+        )}
+        {words !== null && <p className="muted">{homeStrings.webLink.total(words.words, words.uncounted)}</p>}
+
+        <label className="field-label" htmlFor="session-name">
+          {strings.nameLabel} <span className="muted">{strings.nameHint}</span>
+        </label>
+        <input
+          id="session-name"
+          className="text-input"
+          value={name}
+          placeholder={strings.namePlaceholder}
+          disabled={creating}
+          onChange={(event) => setTypedName(event.target.value)}
+        />
+        {nameProblem === null ? (
+          <p className="muted">📁 {folderPath(home.sessionsRoot, name)}</p>
+        ) : (
+          // An untouched empty form isn't scolded for having no name yet.
+          (typedName !== null || nameFrom !== undefined) && <p className="problem">{nameProblem}</p>
+        )}
+
+        <label className="field-label" htmlFor="session-directions">
+          {strings.directionsLabel} <span className="muted">{strings.directionsHint}</span>
+        </label>
+        <textarea
+          id="session-directions"
+          className="text-input"
+          rows={4}
+          value={directions}
+          placeholder={strings.directionsPlaceholder}
+          disabled={creating}
+          onChange={(event) => setDirections(event.target.value)}
+        />
+
+        {words?.tooMany === true && <p className="warning">{homeStrings.webLink.tooMuch}</p>}
+        <div className="form-footer">
+          <ModelSelect value={model} disabled={creating} onChange={setModel} />
+          <span className="muted">{strings.lockNote}</span>
+          <button type="submit" className="primary-button" disabled={!canStart}>
+            {strings.start}
+          </button>
+        </div>
+        {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
+        {createError !== null && <p className="problem">{createError}</p>}
+      </form>
+      {linkDialog !== null && (
+        <SavePagesDialog
+          onClose={() => setLinkDialog(null)}
+          link={linkDialog.copied === null ? undefined : webLinkOf(linkDialog.copied)}
+          onSaved={async (folder) => {
+            web.addPageSet(await openPageSet(folder));
+            // A Copy's link found again is now the Page set's.
+            if (linkDialog.copied !== null) web.remove(linkDialog.copied.key);
+            setLinkDialog(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 

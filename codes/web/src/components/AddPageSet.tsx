@@ -1,7 +1,8 @@
-// "📂 Add a Page set…" under the new-Session form's link row: it opens a row where the Page set's folder is typed (Add,
-// or Enter) or chosen with the Windows folder picker (Browse, which adds it at once). The server puts its pages into
-// the fetched-pages store and lists them, so they join the Documents list (ticked, with their words and addresses)
-// without fetching. At Start they go as found pages do, with the Page set's Web links.
+// "📂 Add a Page set…" in the new-Session form, beside "💾 Save pages from a link…": it opens a row where the Page
+// set's folder is typed (Add, or Enter) or chosen with the Windows folder picker (Browse, which adds it at once). The
+// server puts its pages into the fetched-pages store and lists them, so they join the Documents list (ticked, with
+// their words and addresses) without fetching. At Start they go as found pages do, with the Page set's Web links. A
+// Page set saved from the "Save pages from a link" dialog joins the same way.
 import { useState, type ReactElement } from "react";
 import { browseForPageSetFolder, openPageSet } from "../api";
 import { useProblemOf, useStrings } from "../language";

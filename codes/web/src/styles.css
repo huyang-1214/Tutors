@@ -220,7 +220,7 @@ button {
   padding: 4px 0;
 }
 
-/* The Web link row under the drop box, and the found pages in the Documents list. */
+/* The Web link row in the "Save pages from a link" dialog, and the found pages in a Documents list. */
 .web-link {
   display: flex;
   flex-direction: column;
@@ -250,8 +250,10 @@ button {
   width: auto;
 }
 
-/* The new-Session form's plain buttons: the link row's, "📂 Add a Page set…", those beside Start and in a folder row. */
+/* Plain buttons: the link row's, "💾 Save pages from a link…" and "📂 Add a Page set…", those beside Start or Save and
+   in a folder row. */
 .web-link-row button,
+.page-set-entries > button,
 .page-set-add > button,
 .form-footer button:not(.link-button, .primary-button),
 .page-set-row button:not(.link-button, .primary-button) {
@@ -263,6 +265,7 @@ button {
 }
 
 .web-link-row button:disabled,
+.page-set-entries > button:disabled,
 .page-set-add > button:disabled,
 .form-footer button:disabled,
 .page-set-row button:disabled {
@@ -270,9 +273,18 @@ button {
   cursor: default;
 }
 
-/* "📂 Add a Page set…" under the link row, the folder row it opens, and why a folder couldn't be added. */
+/* Under the drop box: "💾 Save pages from a link…" beside "📂 Add a Page set…", the folder row Add opens, and why a
+   folder couldn't be added. */
+.page-set-entries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  margin: 10px 0 0;
+}
+
 .page-set-add {
-  margin: 6px 0 0;
+  flex: 1 1 auto;
 }
 
 .page-set-add .page-set-row {
@@ -1563,7 +1575,8 @@ button {
   box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
 }
 
-/* The Welcome page's "Save pages from a link": the link row and its found pages need a wider card. */
+/* "Save pages from a link" (the Welcome page's and the new-Session form's): the link row and its found pages need a
+   wider card. */
 .dialog.save-pages-dialog {
   width: min(880px, 94vw);
   max-height: 90vh;

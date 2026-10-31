@@ -29,11 +29,12 @@ type FoundPage = FoundItem & { ticked: boolean };
 // A crawl that ended with its items, as the server tells it.
 type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
 
-// What the form holds to find pages from: a Web link (`kind: "link"`) or a Page set added (`kind: "pageSet"`).
+// What the new-Session form or the "Save pages from a link" dialog holds: a Web link (`kind: "link"`), or in the form
+// a Page set added (`kind: "pageSet"`).
 export type HeldLink = CrawledLink | AddedPageSet;
 
-// A Web link, with its Reach (`clicks` for Linked from this page, else undefined): a Copy's, not found again yet
-// (`found` null), or one whose crawl ended, with how it ended and its items.
+// A Web link, with its Reach (`clicks` for Linked from this page, else undefined): in the form, a Copy's, not found
+// again yet (`found` null); in the dialog, one whose crawl ended, with how it ended and its items.
 export type CrawledLink = {
   kind: "link";
   key: number;
@@ -61,6 +62,11 @@ function sentReach({ reach, clicks }: Pick<CrawledLink, "reach" | "clicks">): Pi
   return clicks === undefined ? { reach } : { reach, clicks };
 }
 
+// A held Web link as a request carries it.
+export function webLinkOf(link: CrawledLink): WebLink {
+  return { address: link.url, ...sentReach(link) };
+}
+
 // The crawl being followed; `crawlId` is null until the server has started it. `rendering`: it reads pages with the
 // browser.
 type Running = { crawlId: string | null; found: number; fetching: string | null; rendering: boolean };
@@ -86,9 +92,9 @@ export type WebLinks = {
   setMaxPages(maxPages: string): void;
   setReach(reach: Reach): void;
   setClicks(clicks: number): void;
-  // Crawls the row's address with the row's Reach, or a link the form holds (a Copy's) with its own, up to the row's
-  // page limit; a crawl of a link the form already holds replaces it and its items.
-  find(link?: Pick<CrawledLink, "url" | "reach" | "clicks">): Promise<void>;
+  // Crawls the row's address with the row's Reach, up to the row's page limit; a crawl of a link already held replaces
+  // it and its items.
+  find(): Promise<void>;
   cancel(): Promise<void>;
   // Lists a Page set's pages with the found pages, replacing that Page set's if it was added already.
   addPageSet(opened: PageSetOpened): void;
@@ -96,9 +102,10 @@ export type WebLinks = {
   toggle(key: number, index: number): void;
 };
 
-// The form's Web links and the crawl it follows: started, followed on the crawl's events stream until it ends, and
-// cancelled. A Copy starts with the original's links, each with its Reach.
-export function useWebLinks(copiedLinks: readonly WebLink[]): WebLinks {
+// The Web links held and the crawl followed: started, followed on the crawl's events stream until it ends, and
+// cancelled (the dialog's). The new-Session form crawls nothing: a Copy starts with the original's links, each with its
+// Reach, and Page sets are added. `row` fills the dialog's row (address, Reach, clicks) as it opens.
+export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): WebLinks {
   const [links, setLinks] = useState<HeldLink[]>(() =>
     copiedLinks.map(({ address, reach, clicks }, key) => ({
       kind: "link",
@@ -110,10 +117,10 @@ export function useWebLinks(copiedLinks: readonly WebLink[]): WebLinks {
   );
   const nextKey = useRef(copiedLinks.length);
   const [running, setRunning] = useState<Running | null>(null);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(row?.address ?? "");
   const [maxPages, setMaxPages] = useState(String(defaultMaxPages));
-  const [reach, setReach] = useState<Reach>("under");
-  const [clicks, setClicks] = useState(defaultClicks);
+  const [reach, setReach] = useState<Reach>(row?.reach ?? "under");
+  const [clicks, setClicks] = useState(row?.clicks ?? defaultClicks);
   const [problem, setProblem] = useState<RowProblem | null>(null);
   // The crawl followed now and its stream; an event or answer about any other crawl is late, and ignored.
   const followed = useRef<{ crawlId: string; events: EventSource | null } | null>(null);
@@ -190,7 +197,8 @@ export function useWebLinks(copiedLinks: readonly WebLink[]): WebLinks {
     setMaxPages,
     setReach,
     setClicks,
-    async find(given = { url: address.trim(), ...heldReach(reach, clicks) }) {
+    async find() {
+      const given = { url: address.trim(), ...heldReach(reach, clicks) };
       const { url } = given;
       const limit = Number(maxPages);
       // Checked as the crawl API would refuse it.
@@ -290,7 +298,7 @@ export function anyFound(listed: ListedLink[]): boolean {
 export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: WebLink[] } {
   const webLinks: WebLink[] = [];
   for (const { link } of listed) {
-    for (const given of link.kind === "pageSet" ? link.webLinks : [{ address: link.url, ...sentReach(link) }]) {
+    for (const given of link.kind === "pageSet" ? link.webLinks : [webLinkOf(link)]) {
       if (!webLinks.some(({ address }) => address === given.address)) webLinks.push(given);
     }
   }
@@ -331,9 +339,8 @@ export function folderName(folder: string): string {
 
 const clickChoices = Array.from({ length: maxClicks }, (_, index) => index + 1);
 
-// The row under the drop box: the address, its Reach (and Linked from this page's clicks), the page limit and Find
-// pages; then the crawl's progress with Cancel, or why the link wasn't crawled; then a Copy's links that weren't found
-// again, each with its Reach.
+// The "Save pages from a link" dialog's row: the address, its Reach (and Linked from this page's clicks), the page
+// limit and Find pages; then the crawl's progress with Cancel, or why the link wasn't crawled.
 export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean }): ReactElement {
   const strings = useStrings();
   const problemOf = useProblemOf();
@@ -436,6 +443,25 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
                   : problemOf(problem.error)}
         </p>
       )}
+    </div>
+  );
+}
+
+// A Copy's Web links not found again yet, each with its Reach, "Find pages again…" (`onFindAgain`, which opens the
+// link dialog filled with it) and "remove".
+export function CopiedLinkRows({
+  web,
+  disabled,
+  onFindAgain,
+}: {
+  web: WebLinks;
+  disabled: boolean;
+  onFindAgain: (link: CrawledLink) => void;
+}): ReactElement {
+  const strings = useStrings().home;
+  const text = strings.webLink;
+  return (
+    <>
       {web.links
         .filter((link): link is CrawledLink => link.kind === "link" && link.found === null)
         .map((link) => (
@@ -443,15 +469,15 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
             🌐 <span>{link.url}</span>{" "}
             <span className="muted">{text.reachOf(link.reach, link.clicks ?? defaultClicks)}</span>{" "}
             <span className="muted">{text.copiedLink}</span>{" "}
-            <button type="button" className="link-button" disabled={busy} onClick={() => void web.find(link)}>
+            <button type="button" className="link-button" disabled={disabled} onClick={() => onFindAgain(link)}>
               {text.findAgain}
             </button>{" "}
             <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>
-              {strings.home.form.remove}
+              {strings.form.remove}
             </button>
           </p>
         ))}
-    </div>
+    </>
   );
 }
 
