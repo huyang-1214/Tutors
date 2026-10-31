@@ -125,8 +125,9 @@ const en = {
     // clicks.
     pagesUnder: (folder: string): string => `Pages under ${folder}`,
     pagesLinkedFrom: (link: string, clicks: number): string => `Pages linked from ${link} (${enClicks(clicks)})`,
-    // Under this address found only the start page.
-    onlyStartPage: "Nothing found under this address. Try 'Linked from this page'.",
+    // Under this address found only the start page; the button crawls the link again with Linked from this page.
+    onlyStartPage: "Nothing found under this address.",
+    findLinkedInstead: "Find linked pages instead",
     // The limit counts every page checked: listed, the same as another (left out), or failed (listed with its problem).
     stoppedAtLimit: ({ checked, listed, duplicates, failed }: CheckedPages): string =>
       `Stopped after checking ${checked} ${checked === 1 ? "page" : "pages"}: ` +
@@ -343,7 +344,8 @@ const zh: HomeStrings = {
     cancel: "取消",
     pagesUnder: (folder) => `${folder} 下的网页`,
     pagesLinkedFrom: (link, clicks) => `${link} 链接到的网页（${zhClicks(clicks)}）`,
-    onlyStartPage: "这个地址下没有找到其他网页。试试“此网页链接到的网页”。",
+    onlyStartPage: "这个地址下没有找到其他网页。",
+    findLinkedInstead: "改为查找此网页链接到的网页",
     stoppedAtLimit: ({ checked, listed, duplicates, failed }) =>
       `检查了 ${checked} 个网页后停止：` +
       [

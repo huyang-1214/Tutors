@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   crawlViewSchema,
   type CrawlEnd,
+  type CrawlRequest,
   type CrawlView,
   type FetchedItem,
   type FoundItem,
@@ -18,6 +19,7 @@ import {
   parseWebLink,
   reaches,
   scopeFolderOf,
+  suggestedReach,
   type Reach,
 } from "../../../shared/webLinks";
 import { cancelCrawl, crawlEventsPath, startCrawl } from "../api";
@@ -34,14 +36,16 @@ type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
 export type HeldLink = CrawledLink | AddedPageSet;
 
 // A Web link, with its Reach (`clicks` for Linked from this page, else undefined): in the form, a Copy's, not found
-// again yet (`found` null); in the dialog, one whose crawl ended, with how it ended and its items.
+// again yet (`found` null); in the dialog, one whose crawl ended, with its page limit, how it ended and its items.
 export type CrawledLink = {
   kind: "link";
   key: number;
   url: string;
   reach: Reach;
   clicks: number | undefined;
-  found: (Pick<EndedCrawl, "state" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] }) | null;
+  found:
+    | (Pick<EndedCrawl, "maxPages" | "state" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] })
+    | null;
 };
 
 // A Page set added: its folder, its pages, and its own Web links, which Start sends for it.
@@ -88,13 +92,18 @@ export type WebLinks = {
   reach: Reach;
   clicks: number;
   problem: RowProblem | null;
+  // Types the row's address; Reach follows it (`suggestedReach`) unless picked by hand for this link.
   setAddress(address: string): void;
   setMaxPages(maxPages: string): void;
+  // Picks the row's Reach by hand, kept while this link is typed.
   setReach(reach: Reach): void;
   setClicks(clicks: number): void;
   // Crawls the row's address with the row's Reach, up to the row's page limit; a crawl of a link already held replaces
   // it and its items.
   find(): Promise<void>;
+  // "Find linked pages instead": crawls a crawled link again with Linked from this page (2 clicks), up to the page
+  // limit it was crawled with, replacing it and its items; the row's address is left as typed.
+  findLinked(link: CrawledLink): Promise<void>;
   cancel(): Promise<void>;
   // Lists a Page set's pages with the found pages, replacing that Page set's if it was added already.
   addPageSet(opened: PageSetOpened): void;
@@ -117,11 +126,14 @@ export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): Web
   );
   const nextKey = useRef(copiedLinks.length);
   const [running, setRunning] = useState<Running | null>(null);
-  const [address, setAddress] = useState(row?.address ?? "");
+  const [address, setAddressTo] = useState(row?.address ?? "");
   const [maxPages, setMaxPages] = useState(String(defaultMaxPages));
-  const [reach, setReach] = useState<Reach>(row?.reach ?? "under");
+  const [reach, setReachTo] = useState<Reach>(row?.reach ?? "under");
   const [clicks, setClicks] = useState(row?.clicks ?? defaultClicks);
   const [problem, setProblem] = useState<RowProblem | null>(null);
+  // Whether the row's Reach was picked by hand (or came with the row's link, a Copy's): kept for that link until the
+  // row is emptied for the next one. Otherwise Reach follows the address as it is typed.
+  const reachPicked = useRef(row !== undefined);
   // The crawl followed now and its stream; an event or answer about any other crawl is late, and ignored.
   const followed = useRef<{ crawlId: string; events: EventSource | null } | null>(null);
 
@@ -146,16 +158,20 @@ export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): Web
       setProblem({ kind: "refused", refusal: view.refusal });
       return;
     }
-    const { state, duplicates, onlyStartPage, noBrowser } = view;
+    const { maxPages, state, duplicates, onlyStartPage, noBrowser } = view;
     const link: CrawledLink = {
       kind: "link",
       key: nextKey.current++,
       url: view.url,
       ...heldReach(view.reach, view.clicks),
-      found: { state, duplicates, onlyStartPage, noBrowser, items: tickedItems(view.items) },
+      found: { maxPages, state, duplicates, onlyStartPage, noBrowser, items: tickedItems(view.items) },
     };
     setLinks((current) => withLink(current, link));
-    setAddress((current) => (current === view.url ? "" : current));
+    setAddressTo((current) => {
+      if (current !== view.url) return current;
+      reachPicked.current = false;
+      return "";
+    });
   };
 
   const follow = (view: CrawlView): void => {
@@ -185,6 +201,25 @@ export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): Web
     };
   };
 
+  // Starts crawling and follows the crawl until it ends.
+  const crawl = async (request: CrawlRequest): Promise<void> => {
+    setProblem(null);
+    setRunning({ crawlId: null, found: 0, fetching: null, rendering: false });
+    const crawlId = `starting ${nextKey.current}`;
+    followed.current = { crawlId, events: null };
+    try {
+      const view = await startCrawl(request);
+      if (followed.current?.crawlId !== crawlId) return;
+      followed.current = { crawlId: view.id, events: null };
+      follow(view);
+    } catch (error) {
+      if (followed.current?.crawlId !== crawlId) return;
+      followed.current = null;
+      setRunning(null);
+      setProblem({ kind: "failed", error });
+    }
+  };
+
   return {
     links,
     running,
@@ -193,9 +228,17 @@ export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): Web
     reach,
     clicks,
     problem,
-    setAddress,
+    setAddress(typed) {
+      setAddressTo(typed);
+      if (typed.trim() === "") reachPicked.current = false;
+      const suggested = reachPicked.current ? null : suggestedReach(typed.trim());
+      if (suggested !== null) setReachTo(suggested);
+    },
     setMaxPages,
-    setReach,
+    setReach(picked) {
+      reachPicked.current = true;
+      setReachTo(picked);
+    },
     setClicks,
     async find() {
       const given = { url: address.trim(), ...heldReach(reach, clicks) };
@@ -205,22 +248,12 @@ export function useWebLinks(copiedLinks: readonly WebLink[], row?: WebLink): Web
       const link = parseWebLink(url);
       if ("problem" in link) return setProblem({ kind: "link", problem: link.problem });
       if (!Number.isInteger(limit) || limit < 1 || limit > maxMaxPages) return setProblem({ kind: "maxPages" });
-      setProblem(null);
-      setAddress(url);
-      setRunning({ crawlId: null, found: 0, fetching: null, rendering: false });
-      const crawlId = `starting ${nextKey.current}`;
-      followed.current = { crawlId, events: null };
-      try {
-        const view = await startCrawl({ url, maxPages: limit, ...sentReach(given) });
-        if (followed.current?.crawlId !== crawlId) return;
-        followed.current = { crawlId: view.id, events: null };
-        follow(view);
-      } catch (error) {
-        if (followed.current?.crawlId !== crawlId) return;
-        followed.current = null;
-        setRunning(null);
-        setProblem({ kind: "failed", error });
-      }
+      setAddressTo(url);
+      await crawl({ url, maxPages: limit, ...sentReach(given) });
+    },
+    async findLinked(link) {
+      if (link.found === null) return;
+      await crawl({ url: link.url, maxPages: link.found.maxPages, reach: "linked", clicks: defaultClicks });
     },
     async cancel() {
       const crawlId = running?.crawlId;
@@ -508,7 +541,7 @@ export function FoundItemRows({
             <span className="muted">{link.folder}</span>
           </>
         ) : (
-          <CrawlEnding link={link} />
+          <CrawlEnding link={link} web={web} disabled={disabled} />
         )}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>
           {strings.form.remove}
@@ -547,9 +580,17 @@ export function FoundItemRows({
   );
 }
 
-// A crawled link's group row, after the link: what it reaches, and how its crawl ended (only the start page, no
-// browser, stopped at the limit, cancelled).
-function CrawlEnding({ link }: { link: CrawledLink }): ReactElement | null {
+// A crawled link's group row, after the link: what it reaches, and how its crawl ended (only the start page, with
+// "Find linked pages instead"; no browser, stopped at the limit, cancelled).
+function CrawlEnding({
+  link,
+  web,
+  disabled,
+}: {
+  link: CrawledLink;
+  web: WebLinks;
+  disabled: boolean;
+}): ReactElement | null {
   const text = useStrings().home.webLink;
   if (link.found === null) return null;
   const { state, items, duplicates, onlyStartPage, noBrowser } = link.found;
@@ -565,7 +606,19 @@ function CrawlEnding({ link }: { link: CrawledLink }): ReactElement | null {
           ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
           : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
       </span>
-      {onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
+      {onlyStartPage && (
+        <>
+          <span className="muted">{text.onlyStartPage}</span>
+          <button
+            type="button"
+            className="link-button"
+            disabled={disabled || web.running !== null}
+            onClick={() => void web.findLinked(link)}
+          >
+            {text.findLinkedInstead}
+          </button>
+        </>
+      )}
       {noBrowser && <span className="muted">{text.noBrowser}</span>}
       {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
       {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
