@@ -68,6 +68,7 @@ Found pages can also be saved as a **Page set**: a folder the learner picks, out
 - Folder layout: `page-set.json` (the Web links with Reach; per page its file, address, title, words, saved-on date), `pages/<title>.html` (each page as fetched, as rendered for JavaScript pages), `text/<title>.md` (its main text). Only ticked pages are saved; a repeated title gets " (2)". *(Q18)*
 - Saving into an existing Page set: new pages added, changed pages replaced, pages not found or not ticked this time kept, new links added to its Web links. A non-empty folder that isn't a Page set is refused. *(Q19)*
 - The Welcome page entry sits below the Mode cards. *(Q20)*
+- **Amends Q16 (2026-10-31, after trying the app):** the inline link row leaves the new-Session form. In its place the form has the same "💾 Save pages from a link…" button as the Welcome page, opening the same dialog; once saved, the new Page set joins the form as if added with "📂 Add a Page set…". So every web page in a Session is also kept in a Page set, and "find and start without saving" goes away. Copy keeps its web Documents; each prefilled Web link offers "Find pages again…", opening the dialog filled with that link and its Reach. *(Q21)*
 
 ### Taken at a sensible default (change any of these)
 
