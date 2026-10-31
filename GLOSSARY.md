@@ -25,7 +25,7 @@ How far a Web link is followed on its own site: Under this address (pages whose 
 _Avoid_: Scope, depth, crawl mode
 
 **Page set**:
-A folder the learner picks, holding pages saved from one or more Web links: each page as fetched, its main text, its address and its title. Any new Session can take its pages as Documents without fetching them again. Never kept inside a Sessions folder.
+A folder the learner picks, holding pages saved from one or more Web links: each page as fetched, its main text, its address and its title. Any new Session can take its pages as Documents without fetching them again. It may sit in a Sessions folder, beside the Sessions, but is never a Session or inside one.
 _Avoid_: Archive, download, export, saved session
 
 **Directions**:
