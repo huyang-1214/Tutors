@@ -17,8 +17,16 @@ A file given to a Session to study from, or one web page fetched from a Web link
 _Avoid_: Source, upload, attachment
 
 **Web link**:
-A web address the learner gives a new Session. The pages under it on the same site, and the supported files they link to there, are fetched once and kept as Documents; the Session never fetches them again.
+A web address the learner gives a new Session, with its Reach. The pages it reaches, and the supported files they link to there, are fetched once and kept as Documents; the Session never fetches them again. Other sites are never followed.
 _Avoid_: URL source, crawl, website
+
+**Reach**:
+How far a Web link is followed on its own site: Under this address (pages whose address starts with the link's folder) or Linked from this page (pages reached by following links from it, up to three clicks away).
+_Avoid_: Scope, depth, crawl mode
+
+**Page set**:
+A folder the learner picks, holding pages saved from one or more Web links: each page as fetched, its main text, its address and its title. Any new Session can take its pages as Documents without fetching them again. Never kept inside a Sessions folder.
+_Avoid_: Archive, download, export, saved session
 
 **Directions**:
 What the learner wants to focus on, why, and how deep.
