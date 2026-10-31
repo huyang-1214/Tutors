@@ -187,6 +187,21 @@ describe("Under this address", () => {
     });
   });
 
+  it("still says so when nothing else it found is readable, as a `?query` copy of the start page", async () => {
+    const copy = `${course}?pvs=65`;
+    app.web.site.pages[course] = page("Course", [copy, "/Course-aaa/Gone-yyy"]);
+    app.web.site.pages[copy] = html(`<head><title>Notion</title></head><body></body>`);
+    // The copy's render came back empty (a rate-limited site, say); the other page is gone.
+    app.browser.pages[copy] = { html: `<html><head><title>Course</title></head><body><p>Loading</p></body></html>` };
+    const crawl = await crawlToEnd(app, course);
+    expect(crawl.items).toEqual([
+      expect.objectContaining({ address: course, readable: true }),
+      expect.objectContaining({ address: copy, readable: false }),
+      expect.objectContaining({ address: "https://n.site/Course-aaa/Gone-yyy", id: null }),
+    ]);
+    expect(crawl).toMatchObject({ state: "done", onlyStartPage: true });
+  });
+
   it("doesn't say so when the start page itself failed", async () => {
     const crawl = await crawlToEnd(app, "https://n.site/Gone-yyy");
     expect(crawl.items).toEqual([expect.objectContaining({ id: null, address: "https://n.site/Gone-yyy" })]);

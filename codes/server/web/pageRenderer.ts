@@ -1,12 +1,14 @@
 // The PageRenderer seam: renders one web page in the installed Microsoft Edge (else Google Chrome), headless and locked
 // down, and gives the finished HTML, for pages a plain fetch finds nothing readable in (ADR 0008). Every request the
 // browser makes goes by the WebFetcher's address rules (addressRules.ts) through a checking proxy (browserProxy.ts),
-// others refused; each launch gets a fresh temporary profile (no cookies, no sign-ins); images, media and fonts are
-// never downloaded; the User-Agent is the browser's own plus ours. It waits for the page to stop loading, scrolls it to
-// the end, opens every `<details>` and clicks closed toggles open, never navigating away, all within 30 s, keeping what
-// loaded by then. The real adapter drives the browser with playwright-core (below); tests use a table of addresses →
-// rendered HTML (fakePageRenderer.ts).
-import { chromium, errors, type Browser, type Page, type Request } from "playwright-core";
+// others refused; each launch gets a fresh temporary profile (no cookies, no sign-ins) and one context, so a crawl's
+// pages share only that crawl's cookies and HTTP cache (a site's scripts load once); images, media and fonts are never
+// downloaded; the User-Agent is the browser's own plus ours. It waits for the page to stop loading, grows the window to
+// the page's height (never scrolling: a page that keeps only what is in view, as Notion's does, then holds all of it),
+// opens every `<details>` and clicks closed toggles open and grows it again, never navigating away, all within 30 s,
+// keeping what loaded by then. The real adapter drives the browser with playwright-core (below); tests use a table of
+// addresses → rendered HTML (fakePageRenderer.ts).
+import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from "playwright-core";
 import type { WebProblem } from "../../shared/schemas";
 import { checkRequest, nodeNames, userAgent, type NameResolution } from "./addressRules";
 import { startCheckingProxy, type CheckingProxy } from "./browserProxy";
@@ -24,8 +26,8 @@ export type RenderOptions = {
   signal?: AbortSignal;
 };
 
-// One browser, launched on the first render and closed by `close` (the Crawler holds one per crawl). Pages are
-// rendered one at a time.
+// One browser, launched on the first render and closed by `close` (the Crawler holds one per crawl), its pages sharing
+// one context (cookies and HTTP cache). Pages are rendered one at a time.
 export type RenderSession = {
   render(address: string, options?: RenderOptions): Promise<RenderResult>;
   close(): Promise<void>;
@@ -35,16 +37,18 @@ export interface PageRenderer {
   session(): RenderSession;
 }
 
-// How long the browser waits. `timeoutMs`: the longest a page may take, load, scrolling and toggles together, keeping
+// How long the browser waits. `timeoutMs`: the longest a page may take, load, growing and toggles together, keeping
 // what loaded by then. `idleMs`: no request under way for this long means the page stopped loading, at first and after
 // each round of toggles; `textQuietMs`: so does its text not changing for this long after its load event (a Notion page
-// never stops asking for more), whichever comes first. `scrollQuietMs`: scrolling stops when the page hasn't grown for
-// this long. `maxToggleClicks`: the most closed toggles clicked open on one page.
+// never stops asking for more), whichever comes first. `growQuietMs`: the window stops growing when the page hasn't
+// grown for this long; `maxHeight`: the tallest it grows, in pixels. `maxToggleClicks`: the most closed toggles clicked
+// open on one page.
 export type RenderLimits = {
   timeoutMs: number;
   idleMs: number;
   textQuietMs: number;
-  scrollQuietMs: number;
+  growQuietMs: number;
+  maxHeight: number;
   maxToggleClicks: number;
 };
 
@@ -52,20 +56,23 @@ export const defaultRenderLimits: RenderLimits = {
   timeoutMs: 30_000,
   idleMs: 500,
   textQuietMs: 1500,
-  scrollQuietMs: 1000,
+  growQuietMs: 1000,
+  maxHeight: 30_000,
   maxToggleClicks: 200,
 };
 
 // Edge first, then Chrome: the installed browser, never one downloaded for the app.
 const channels = ["msedge", "chrome"];
 // Never downloaded: the text is what's kept, images only as their alt text.
-const blockedResourceTypes = new Set(["image", "media", "font"]);
+const blockedResourceTypes = ["Image", "Media", "Font"] as const;
 
-// A launched browser, the proxy its requests go through, and the User-Agent its pages send.
-type LaunchedBrowser = { browser: Browser; proxy: CheckingProxy; userAgent: string };
+// A launched browser, the one context its pages are rendered in, the proxy its requests go through, and what refuses
+// the requests it never makes.
+type LaunchedBrowser = { browser: Browser; context: BrowserContext; proxy: CheckingProxy; blocker: RequestBlocker };
 
 // The real adapter: Edge or Chrome through playwright-core, headless, with no profile of its own (playwright-core
-// launches each browser on a fresh temporary one), its requests through the checking proxy (browserProxy.ts).
+// launches each browser on a fresh temporary one), its requests through the checking proxy (browserProxy.ts), its
+// pages in one context made at launch.
 export function createBrowserPageRenderer(
   names: NameResolution = nodeNames,
   limits: RenderLimits = defaultRenderLimits,
@@ -86,7 +93,13 @@ export function createBrowserPageRenderer(
               // No WebRTC around the proxy.
               args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
             });
-            return { browser, proxy, userAgent: `${await ownUserAgent(browser)} ${userAgent}` };
+            const blocker = await blockRequests(browser);
+            const context = await browser.newContext({
+              userAgent: `${await ownUserAgent(browser)} ${userAgent}`,
+              serviceWorkers: "block",
+              acceptDownloads: false,
+            });
+            return { browser, context, proxy, blocker };
           } catch {
             // Not installed (or it wouldn't start): try the next.
             await browser?.close().catch(() => {});
@@ -127,37 +140,70 @@ async function ownUserAgent(browser: Browser): Promise<string> {
   }
 }
 
-// Renders one page in a context of its own (no cookies from the pages before), closed when done.
+// Refuses, in every page and frame of the browser, images, media and fonts, and any navigation of the `lock`ed page's
+// main frame. Done over the browser's own protocol, as Playwright's routes would turn the HTTP cache off.
+type RequestBlocker = {
+  // From now on (once the page has loaded) its main frame is never navigated away; null: no page is locked.
+  lock(page: Page | null): Promise<void>;
+};
+
+async function blockRequests(browser: Browser): Promise<RequestBlocker> {
+  const cdp = await browser.newBrowserCDPSession();
+  // The main frame of the page locked, by its protocol id.
+  let locked: string | null = null;
+  cdp.on("Fetch.requestPaused", ({ requestId, resourceType, frameId }) => {
+    const navigation = resourceType === "Document";
+    const sent =
+      navigation && frameId !== locked
+        ? cdp.send("Fetch.continueRequest", { requestId })
+        : // A navigation aborted leaves the page as it is; a refused one would show an error page in its place.
+          cdp.send("Fetch.failRequest", { requestId, errorReason: navigation ? "Aborted" : "BlockedByClient" });
+    sent.catch(() => {});
+  });
+  await cdp.send("Fetch.enable", {
+    patterns: [...blockedResourceTypes, "Document" as const].map((resourceType) => ({
+      resourceType,
+      requestStage: "Request" as const,
+    })),
+  });
+  return {
+    async lock(page) {
+      if (page === null) {
+        locked = null;
+        return;
+      }
+      const session = await page.context().newCDPSession(page);
+      try {
+        locked = (await session.send("Page.getFrameTree")).frameTree.frame.id;
+      } finally {
+        await session.detach().catch(() => {});
+      }
+    },
+  };
+}
+
+// Renders one page in the session's context (with the cookies and cache of the crawl's pages before), closed when done.
 async function renderPage(
-  { browser, proxy, userAgent }: LaunchedBrowser,
+  { context, proxy, blocker }: LaunchedBrowser,
   address: string,
   limits: RenderLimits,
   signal: AbortSignal | undefined,
 ): Promise<RenderResult> {
   const deadline = Date.now() + limits.timeoutMs;
-  const context = await browser.newContext({ userAgent, serviceWorkers: "block", acceptDownloads: false });
-  const onAbort = (): void => void context.close().catch(() => {});
+  const page = await context.newPage();
+  const onAbort = (): void => void page.close().catch(() => {});
   signal?.addEventListener("abort", onAbort, { once: true });
+  // Pages a click opens in a new window are closed at once.
+  const closeOthers = (opened: Page): void => void (opened !== page && opened.close().catch(() => {}));
+  context.on("page", closeOthers);
   try {
-    const page = await context.newPage();
-    // Pages a click opens in a new window are closed at once.
-    context.on("page", (opened) => void (opened !== page && opened.close().catch(() => {})));
     const loading = watchLoading(page);
-    // Once the page has loaded, its main frame is never navigated away.
-    let loaded = false;
     // The page's own navigation, its redirects included: the last request for it, and where the last answer came from
     // with what status (a challenge page that loads the page once it's passed included).
     let lastNavigation: Request | undefined;
     let finalUrl = withoutFragment(address);
     let status = 200;
     let retryAfter: string | undefined;
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (blockedResourceTypes.has(request.resourceType()) || (loaded && isPageNavigation(request))) {
-        return route.abort("blockedbyclient").catch(() => {});
-      }
-      return route.continue().catch(() => {});
-    });
     page.on("request", (request) => {
       if (isPageNavigation(request)) lastNavigation = request;
     });
@@ -179,15 +225,18 @@ async function renderPage(
       return { problem: refused ?? { kind: "unreachable" } };
     }
     await loading.settled(limits, deadline);
-    loaded = true;
+    // Once the page has loaded, its main frame is never navigated away.
+    await blocker.lock(page);
     if (status >= 400)
       return { problem: { kind: "status", status }, ...(retryAfter === undefined ? {} : { retryAfter }) };
-    await scrollToEnd(page, limits.scrollQuietMs, deadline);
+    await growToFit(page, limits, deadline);
     for (let clicks = 0; clicks < limits.maxToggleClicks && Date.now() < deadline;) {
       const clicked = await openToggles(page, limits.maxToggleClicks - clicks);
       if (clicked === 0) break;
       clicks += clicked;
       await loading.settled(limits, deadline);
+      // An opened toggle makes the page taller.
+      await growToFit(page, limits, deadline);
     }
     signal?.throwIfAborted();
     const html = await page.evaluate(() => document.documentElement.outerHTML);
@@ -197,7 +246,9 @@ async function renderPage(
     throw error;
   } finally {
     signal?.removeEventListener("abort", onAbort);
-    await context.close().catch(() => {});
+    context.off("page", closeOthers);
+    await blocker.lock(null);
+    await page.close().catch(() => {});
   }
 }
 
@@ -256,24 +307,33 @@ function watchLoading(page: Page): { settled(limits: RenderLimits, deadline: num
   };
 }
 
-// Scrolls the page, and every box in it that scrolls on its own (a Notion page does), to the bottom until none has
-// grown for `quietMs`, or the deadline.
-async function scrollToEnd(page: Page, quietMs: number, deadline: number): Promise<void> {
-  let height = -1;
+// Grows the window, its width unchanged, to the page's height until the page hasn't grown for `growQuietMs`, at most
+// `maxHeight` tall, or the deadline. Nothing is scrolled out of view: a page that keeps only what is in view (a
+// virtualized list, as Notion's blocks are) then holds all of it, and what loads as it comes into view loads. The
+// page's height is the window's plus the most any box holds below its bottom: the page itself, or a box at least half
+// the window tall that scrolls on its own (a Notion page does). A page that grows with the window (a box 100vh tall
+// below a header, say) stops it.
+async function growToFit(page: Page, { growQuietMs, maxHeight }: RenderLimits, deadline: number): Promise<void> {
+  let grewBy = 0;
   let grewAt = Date.now();
-  while (Date.now() < deadline && Date.now() - grewAt < quietMs) {
-    const now = await page.evaluate(() => {
+  while (Date.now() < deadline && Date.now() - grewAt < growQuietMs) {
+    const below = await page.evaluate(() => {
       const boxes = [document.scrollingElement, ...document.querySelectorAll("*")].filter(
         (box): box is Element =>
-          box !== null &&
-          box.scrollHeight > box.clientHeight &&
-          (box === document.scrollingElement || /auto|scroll/.test(getComputedStyle(box).overflowY)),
+          box === document.scrollingElement ||
+          (box !== null &&
+            box.clientHeight >= window.innerHeight / 2 &&
+            /auto|scroll/.test(getComputedStyle(box).overflowY)),
       );
-      for (const box of boxes) box.scrollTop = box.scrollHeight;
-      return boxes.reduce((sum, box) => sum + box.scrollHeight, 0);
+      return Math.max(0, ...boxes.map((box) => box.scrollHeight - box.clientHeight));
     });
-    if (now !== height) {
-      height = now;
+    if (grewBy > 0 && below === grewBy) return;
+    grewBy = 0;
+    const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const height = Math.min(maxHeight, viewport.height + below);
+    if (height > viewport.height) {
+      await page.setViewportSize({ width: viewport.width, height });
+      grewBy = height - viewport.height;
       grewAt = Date.now();
     }
     await page.waitForTimeout(Math.min(250, Math.max(1, deadline - Date.now())));

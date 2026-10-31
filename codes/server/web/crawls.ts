@@ -109,8 +109,15 @@ export function createCrawls({
     const items = ended.items.map(({ problem, ...item }) =>
       problem === undefined ? item : { ...item, problem: strings.problem(problem) },
     );
-    // The start page was fetched (readable or not) and nothing else was found: a failed start page isn't hinted at.
-    const onlyStartPage = reach === "under" && ended.state === "done" && items.length === 1 && items[0]!.id !== null;
+    // The start page (the first item) was fetched, readable or not, and nothing else found is readable (a `?query` copy
+    // of it with nothing readable doesn't hide the hint); a failed start page isn't hinted at.
+    const [start, ...others] = items;
+    const onlyStartPage =
+      reach === "under" &&
+      ended.state === "done" &&
+      start !== undefined &&
+      start.id !== null &&
+      others.every((item) => !item.readable);
     const { state, duplicates, noBrowser } = ended;
     return { ...fields, state, items, duplicates, onlyStartPage, noBrowser };
   };
