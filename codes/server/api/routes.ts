@@ -24,6 +24,7 @@ import {
   DocumentError,
   DocumentNotFoundError,
   InvalidFolderError,
+  PageSetError,
   RuleError,
   SessionNameError,
   SessionNotFoundError,
@@ -183,6 +184,7 @@ export function answerError(error: Error, c: Context): Response {
     error instanceof DocumentError ||
     error instanceof WebLinkError ||
     error instanceof SessionsFolderError ||
+    error instanceof PageSetError ||
     error instanceof InvalidFolderError
   ) {
     return c.json({ error: error.message }, 400);

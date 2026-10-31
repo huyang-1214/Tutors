@@ -1,5 +1,5 @@
-// The home pages' and Session management's own text: the heroes, the new-Session form, the lists, the Sessions
-// folder bar, Delete and Restore, and the Session name rules' messages.
+// The home pages' and Session management's own text: the heroes, the new-Session form, saving a Page set, the lists,
+// the Sessions folder bar, Delete and Restore, and the Session name rules' messages.
 import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
 import type { Reach } from "../webLinks";
@@ -145,6 +145,26 @@ const en = {
       `In all: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
       (uncounted === 0 ? "" : `, plus ${uncounted} ${uncounted === 1 ? "file" : "files"} not counted`),
     tooMuch: "⚠ Claude may not read all of this; untick some pages.",
+  },
+
+  // Saving found pages to a folder as a Page set: beside Start on the new-Session form, and the Welcome page's dialog.
+  pageSet: {
+    saveTicked: "💾 Save ticked pages to a folder…",
+    saveFromLink: "💾 Save pages from a link…",
+    dialogTitle: "Save pages from a link",
+    dialogNote:
+      "Find a link's pages, tick the ones to keep, and save them to a folder as a Page set. No session is made.",
+    saveToFolder: "💾 Save to a folder…",
+    folderLabel: "Folder for the Page set",
+    folderPlaceholder: "D:\\Study\\Databricks",
+    browse: "📂 Browse…",
+    save: "Save",
+    saving: "Saving…",
+    saved: (count: number, folder: string): string => `Saved ${count} ${count === 1 ? "page" : "pages"} to ${folder}`,
+    // Saved into a Page set already there.
+    savedInto: (added: number, replaced: number): string =>
+      `${added} new, ${replaced} updated; the Page set's other pages are kept`,
+    openFolder: "📂 Open folder",
   },
 
   lists: {
@@ -323,6 +343,22 @@ const zh: HomeStrings = {
     total: (words, uncounted) =>
       `合计 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
     tooMuch: "⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。",
+  },
+
+  pageSet: {
+    saveTicked: "💾 把勾选的网页保存到文件夹…",
+    saveFromLink: "💾 从链接保存网页…",
+    dialogTitle: "从链接保存网页",
+    dialogNote: "查找链接的网页，勾选要保留的，然后作为网页集保存到文件夹。不会创建会话。",
+    saveToFolder: "💾 保存到文件夹…",
+    folderLabel: "网页集的文件夹",
+    folderPlaceholder: "D:\\Study\\Databricks",
+    browse: "📂 浏览…",
+    save: "保存",
+    saving: "正在保存…",
+    saved: (count, folder) => `已把 ${count} 个网页保存到 ${folder}`,
+    savedInto: (added, replaced) => `新增 ${added} 个，更新 ${replaced} 个；网页集里的其他网页都保留`,
+    openFolder: "📂 打开文件夹",
   },
 
   lists: {

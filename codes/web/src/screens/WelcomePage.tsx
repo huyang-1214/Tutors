@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { HomeData, Mode } from "../../../shared/schemas";
 import { fetchHomeData } from "../api";
+import { SavePagesDialog } from "../components/SavePagesDialog";
 import { useStrings } from "../language";
 import { localDate } from "../localDate";
 import { homePath, navigate, sessionPagePath } from "../router";
@@ -11,11 +12,13 @@ const modes: readonly Mode[] = ["learn", "grill"];
 const maxContinueRows = 5;
 
 // The page the app opens on: a card per Mode leading to its new-Session form, then a row for each Mode in progress in
-// the open Sessions folder's Sessions, newest first, or how it works before there are any.
+// the open Sessions folder's Sessions, newest first, or how it works before there are any. Below the cards,
+// "💾 Save pages from a link…" saves a link's pages as a Page set, without a Session.
 export function WelcomePage(): ReactElement {
   const { home: strings, shell } = useStrings();
   const [home, setHome] = useState<HomeData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [savingPages, setSavingPages] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -46,6 +49,12 @@ export function WelcomePage(): ReactElement {
           </section>
         ))}
       </div>
+      <p className="save-pages-entry">
+        <button type="button" className="link-button" onClick={() => setSavingPages(true)}>
+          {strings.pageSet.saveFromLink}
+        </button>
+      </p>
+      {savingPages && <SavePagesDialog onClose={() => setSavingPages(false)} />}
       {loadFailed && <p className="problem">{strings.homeLoadFailed}</p>}
       {home !== null && (home.sessions.length === 0 ? <HowItWorks /> : <ContinueList home={home} />)}
     </div>

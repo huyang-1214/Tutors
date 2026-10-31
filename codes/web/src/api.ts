@@ -6,6 +6,7 @@ import {
   crawlViewSchema,
   documentChecksSchema,
   homeDataSchema,
+  pageSetSavedSchema,
   pickedFolderSchema,
   removedSessionsSchema,
   sessionsFoldersSchema,
@@ -18,6 +19,8 @@ import {
   type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
+  type PageSetSave,
+  type PageSetSaved,
   type RestoreRequest,
   type SessionCommand,
   type SessionListItem,
@@ -112,6 +115,30 @@ export function crawlEventsPath(crawlId: string): string {
 // Stops a crawl, keeping what it found; returns how it ended.
 export function cancelCrawl(crawlId: string): Promise<CrawlView> {
   return request(`/api/crawls/${encodeURIComponent(crawlId)}/cancel`, crawlViewSchema, { method: "POST" });
+}
+
+// Saves found items to a Page set; a folder the server won't use throws ApiError with its reason.
+export function savePageSet(save: PageSetSave): Promise<PageSetSaved> {
+  return request("/api/page-sets/save", pageSetSavedSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(save),
+  });
+}
+
+// Opens the Windows folder picker for a Page set's folder: the chosen folder, or null when cancelled.
+export async function browseForPageSetFolder(): Promise<string | null> {
+  return (await request("/api/page-sets/browse", pickedFolderSchema, { method: "POST" })).folder;
+}
+
+// Opens a Page set's folder in Explorer.
+export async function revealPageSet(folder: string): Promise<void> {
+  const response = await fetch("/api/page-sets/reveal", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ folder }),
+  });
+  if (!response.ok) throw await failure(response);
 }
 
 // Deletes a Session: hidden from the lists (restorable), or with `deleteFolder` its folder and Claude conversation too.

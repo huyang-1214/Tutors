@@ -15,7 +15,7 @@ export function createSessionsFolderRoutes(control: SessionsFolderControl, picke
 
   api.post("/api/sessions-folders/browse", async (c) => {
     control.refuseIfLocked();
-    return c.json({ folder: await picker.pickFolder() } satisfies PickedFolder);
+    return c.json({ folder: await picker.pickFolder("Choose a folder to keep Sessions in") } satisfies PickedFolder);
   });
 
   api.onError(answerError);

@@ -173,46 +173,53 @@ function errorCode(error: unknown): string {
 
 // The Windows folder picker, behind a seam: tests never open a real dialog.
 export type FolderPicker = {
-  // The folder the learner chose, or null when they cancelled.
-  pickFolder(): Promise<string | null>;
+  // The folder the learner chose, or null when they cancelled. The dialog says what the folder is for.
+  pickFolder(description: string): Promise<string | null>;
 };
 
-// A picker that answers `next` at once and counts how often it was opened.
-export type FakeFolderPicker = FolderPicker & { next: string | null; picks: number };
+// A picker that answers `next` at once and records each time it was opened, with what it said.
+export type FakeFolderPicker = FolderPicker & { next: string | null; picks: number; descriptions: string[] };
 
 export function createFakeFolderPicker(): FakeFolderPicker {
   const picker: FakeFolderPicker = {
     next: null,
     picks: 0,
-    async pickFolder() {
+    descriptions: [],
+    async pickFolder(description) {
       picker.picks++;
+      picker.descriptions.push(description);
       return picker.next;
     },
   };
   return picker;
 }
 
-const pickerScript = [
-  "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-  "Add-Type -AssemblyName System.Windows.Forms",
-  // An invisible top-most owner keeps the dialog in front of the browser.
-  "$owner = New-Object System.Windows.Forms.Form",
-  "$owner.TopMost = $true",
-  "$owner.ShowInTaskbar = $false",
-  "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog",
-  "$dialog.Description = 'Choose a folder to keep Sessions in'",
-  "$dialog.ShowNewFolderButton = $true",
-  "if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }",
-  "$owner.Dispose()",
-].join("\n");
+// The picker, its dialog saying what the folder is for.
+const pickerScript = (description: string): string =>
+  [
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+    "Add-Type -AssemblyName System.Windows.Forms",
+    // An invisible top-most owner keeps the dialog in front of the browser.
+    "$owner = New-Object System.Windows.Forms.Form",
+    "$owner.TopMost = $true",
+    "$owner.ShowInTaskbar = $false",
+    "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog",
+    `$dialog.Description = '${description.replaceAll("'", "''")}'`,
+    "$dialog.ShowNewFolderButton = $true",
+    "if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }",
+    "$owner.Dispose()",
+  ].join("\n");
 
 // The real picker: a FolderBrowserDialog from PowerShell in a single-threaded apartment, given ten minutes.
 export function createWindowsFolderPicker(): FolderPicker {
   return {
-    async pickFolder() {
+    async pickFolder(description) {
       let output: string;
       try {
-        output = await runPowerShell(encodedCommand(pickerScript), { timeoutMs: 10 * 60 * 1000, sta: true });
+        output = await runPowerShell(encodedCommand(pickerScript(description)), {
+          timeoutMs: 10 * 60 * 1000,
+          sta: true,
+        });
       } catch (error) {
         // Left open past the timeout counts as cancelled.
         if (error instanceof PowerShellError && error.timedOut) return null;

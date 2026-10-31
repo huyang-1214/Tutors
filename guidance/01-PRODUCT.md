@@ -34,6 +34,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Review lesson** | Learn: unlocked once every idea's Lesson is done; connects ideas. Learn's equivalent of the Final round. |
 | **Reference sheet** | Printable HTML pages built from Lessons: "Key ideas at a glance" and "How it all fits together". |
 | **Note for Claude** | A correction or instruction you write that sticks (Learn uses it in every later Lesson and answer). Can be pinned to one Key idea. |
+| **Page set** | A folder you pick, outside any Sessions folder, holding pages saved from one or more Web links: each page as fetched (`pages/`), its main text (`text/`) and an index of their addresses and titles (`page-set.json`). Readable without the app. Saving into it again adds and updates pages, never deletes. |
 | **Copy** | A new Session started from an existing one, with its Documents and Directions prefilled. Fresh progress. |
 | **Start over** | Reset **one Mode** to its Briefing. Keeps Documents, Directions, Key ideas, glossary. Deletes that Mode's progress and Claude conversation. |
 | **Delete / Restore** | Act on the whole Session. Delete either hides it (restorable) or deletes the folder. Restore brings it back, or copies one in from another folder. |
@@ -58,6 +59,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
    - Name rules: required, ≤60 chars, letters/digits/space/`- _ . · ( )` only, can't start with a space, can't end with space or dot, no Windows reserved names (CON, NUL, COM1…), unique among folders (case-insensitive, including removed ones). Checked live in the form and again on the server.
    - Each dropped file is hashed **in the browser**; the form shows "✓ already converted" / "will be converted" / a problem (e.g. Office not installed) before Start.
 2. Server copies files into the Session folder, converts (or copies from cache), then the starting Mode writes the Briefing ("Reading documents…").
+3. Pages found from a Web link can instead be saved as a **Page set**, with no Session made: "💾 Save ticked pages to a folder…" beside Start, or "💾 Save pages from a link…" on the Welcome page. Saving reads the pages already fetched, so it never fetches again, and works while Claude is busy.
 
 ### Briefing (shared)
 - Shows the summary (with "Say that again, simpler"), the Key ideas (editable: reword, delete, add) and the glossary.
