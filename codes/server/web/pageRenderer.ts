@@ -1,8 +1,8 @@
 // The PageRenderer seam: renders one web page in the installed Microsoft Edge (else Google Chrome), headless and
 // locked down, and gives the finished HTML, for pages a plain fetch finds nothing readable in (ADR 0008). Every
-// request the browser makes goes by the WebFetcher's address rules (addressRules.ts), others are aborted; each launch
-// gets a fresh temporary profile (no cookies, no sign-ins); images, media and fonts are never downloaded; the
-// User-Agent is the browser's own plus ours. It waits for the page to stop loading, scrolls it to the end, opens every
+// request the browser makes goes by the WebFetcher's address rules (addressRules.ts) through a checking proxy
+// (browserProxy.ts), others refused; each launch gets a fresh temporary profile (no cookies, no sign-ins); images,
+// media and fonts are never downloaded; the User-Agent is the browser's own plus ours. It waits for the page to stop loading, scrolls it to the end, opens every
 // `<details>` and clicks closed toggles open, never navigating away, all within 30 s, keeping what loaded by then. The
 // real adapter drives the browser with playwright-core (below); tests use a table of addresses → rendered HTML
 // (fakePageRenderer.ts).
@@ -53,6 +53,9 @@ const channels = ["msedge", "chrome"];
 // Never downloaded: the text is what's kept, images only as their alt text.
 const blockedResourceTypes = new Set(["image", "media", "font"]);
 
+// A launched browser, the proxy its requests go through, and the User-Agent its pages send.
+type LaunchedBrowser = { browser: Browser; proxy: CheckingProxy; userAgent: string };
+
 // The real adapter: Edge or Chrome through playwright-core, headless, with no profile of its own (playwright-core
 // launches each browser on a fresh temporary one), its requests through the checking proxy (browserProxy.ts).
 export function createBrowserPageRenderer(
@@ -62,12 +65,13 @@ export function createBrowserPageRenderer(
   return {
     session() {
       // The browser and its proxy, launched on the first render; null when neither Edge nor Chrome could be.
-      let launched: Promise<{ browser: Browser; proxy: CheckingProxy; userAgent: string } | null> | undefined;
-      const launch = async (): Promise<{ browser: Browser; proxy: CheckingProxy; userAgent: string } | null> => {
+      let launched: Promise<LaunchedBrowser | null> | undefined;
+      const launch = async (): Promise<LaunchedBrowser | null> => {
         const proxy = await startCheckingProxy(names);
         for (const channel of channels) {
+          let browser: Browser | undefined;
           try {
-            const browser = await chromium.launch({
+            browser = await chromium.launch({
               channel,
               headless: true,
               proxy: { server: proxy.server },
@@ -77,6 +81,7 @@ export function createBrowserPageRenderer(
             return { browser, proxy, userAgent: `${await ownUserAgent(browser)} ${userAgent}` };
           } catch {
             // Not installed (or it wouldn't start): try the next.
+            await browser?.close().catch(() => {});
           }
         }
         await proxy.close();
@@ -116,7 +121,7 @@ async function ownUserAgent(browser: Browser): Promise<string> {
 
 // Renders one page in a context of its own (no cookies from the pages before), closed when done.
 async function renderPage(
-  { browser, proxy, userAgent }: { browser: Browser; proxy: CheckingProxy; userAgent: string },
+  { browser, proxy, userAgent }: LaunchedBrowser,
   address: string,
   limits: RenderLimits,
   signal: AbortSignal | undefined,
