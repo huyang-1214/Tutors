@@ -8,9 +8,13 @@
 // bytes are handed to the caller's `keep` as they arrive, never held. A page fetched before (by an earlier crawl) is
 // asked for only if it changed, and reused on 304. A page with nothing readable (fewer than 30 words of main text) is
 // rendered in the browser (the PageRenderer, ADR 0008) and the finished page kept in its place; once a render on a site
-// gave something readable, the rest of the crawl's pages on that site are rendered straight away. A site that answers
-// 429 Too Many Requests is asked once more after the wait it names. Pure apart from the WebFetcher, the PageRenderer,
-// the pages fetched before and the waits.
+// gave something readable, the rest of the crawl's pages on that site are rendered straight away. A page of a public
+// Notion site (`*.notion.site/…<id>`) is read first from Notion's page data (NotionPages, ADR 0009), neither fetched nor
+// rendered: its sub-pages are its links; when that route answers in a format not known, can't be reached or answers an
+// error status other than 429, the page is rendered in the browser instead (and, unless it was a 4xx status, that page's
+// own, so are the rest of the crawl's pages on that site); a Notion page is read once, whatever address names it. A site that answers 429 Too Many Requests, Notion's
+// page data included, is asked once more after the wait it names. Pure apart from the WebFetcher, the PageRenderer,
+// NotionPages, the pages fetched before and the waits.
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import {
@@ -25,6 +29,8 @@ import { readHtmlPage } from "../ingest/converters";
 import { charsetOfContentType, mimeTypeOf } from "./contentType";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
+import { notionPageIdOf } from "./notionBlocks";
+import { isNotionSite, type NotionPages, type NotionReadResult } from "./notionPages";
 import type { PageRenderer, RenderedPage, RenderResult } from "./pageRenderer";
 import { renderedPageId, sha256Of } from "./reading";
 import { allowEverything, parseRobots, type Robots } from "./robots";
@@ -97,12 +103,16 @@ export type Sleep = (ms: number, signal: AbortSignal | undefined) => Promise<boo
 // What a fetch or render got before it is told apart from the items before it: the original, with its hash.
 type Got = Omit<FetchedOriginal, "address"> & { bytes: Uint8Array };
 
+// Without a Notion reader, every Notion page is rendered.
+const noNotionPages: NotionPages = { read: async () => ({ unsupported: true }) };
+
 // `pauseMs`: the pause before each request after the first, 1 s by default (0 in tests); none after a request answered
 // 304, which downloaded nothing. `pages`: what was fetched before, by default nothing. `sleep` and `now`: the waits
 // (the pause, a 429's Retry-After) and the clock a Retry-After date is read by.
 export function createCrawler({
   fetcher,
   renderer,
+  notion = noNotionPages,
   pages = nothingFetchedBefore,
   pauseMs = defaultCrawlPauseMs,
   sleep = pause,
@@ -110,6 +120,7 @@ export function createCrawler({
 }: {
   fetcher: WebFetcher;
   renderer: PageRenderer;
+  notion?: NotionPages;
   pages?: CrawlPages;
   pauseMs?: number;
   sleep?: Sleep;
@@ -192,13 +203,16 @@ export function createCrawler({
         const rule = reachOf(start, reach, clicks);
         // Addresses to fetch, each with the clicks taken to find it: breadth-first, so the fewest.
         const queue = [{ address: start.href, clicks: 0 }];
-        // Every address queued, and every address a fetched item ended at, so none is fetched twice.
-        const seen = new Set([start.href]);
+        // Every address queued, and every address a fetched item ended at, so none is fetched twice; a Notion page is
+        // known by its site and id, as its addresses differ (with its title or without).
+        const seen = new Set([start.href, notionKeyOf(start.href)]);
         const reached = new Set<string>();
         // The address of the item kept for each content hash.
         const kept = new Map<string, string>();
         // The sites (origins) whose pages are rendered straight away.
         const renderedSites = new Set<string>();
+        // The Notion sites whose page data couldn't be read: their pages are read as any site's.
+        const notionDownSites = new Set<string>();
         // Whether the last request downloaded anything, robots.txt's included.
         let downloaded = true;
         // Whether the crawl reads pages with the browser: from its first render on, unless no browser was found.
@@ -229,6 +243,17 @@ export function createCrawler({
           return result;
         };
 
+        // Reads the Notion page from Notion's page data after the pause; null once the crawl is cancelled.
+        const readNotion = async (address: string): Promise<NotionReadResult | null> => {
+          if (!(await pauseThenReport(address))) return null;
+          const result = await askingTwiceIfTooMany(
+            () => notion.read(address, { signal }),
+            (result) => ("problem" in result && isTooMany(result.problem) ? { retryAfter: result.retryAfter } : null),
+          );
+          downloaded = true;
+          return result;
+        };
+
         // Fetches the address after the pause; null once the crawl is cancelled.
         const fetchPage = async (address: string, checkRedirect: (to: URL) => WebProblem | null) => {
           if (!(await pauseThenReport(address))) return null;
@@ -243,13 +268,33 @@ export function createCrawler({
           if (reached.has(address)) continue;
           if (items.length >= limit) return ended("stoppedAtLimit");
           const checkRedirect = (to: URL): WebProblem | null => redirectProblem(to, taken, rule, robots);
-          // A rendered page, a fetched one, or why there is none.
+          // A rendered page, a fetched one, one read from Notion's page data, or why there is none; undefined: to be
+          // rendered.
           let got: Got | { problem: WebProblem } | null | undefined;
+          // The page's links, when Notion's page data gave them.
+          let notionLinks: string[] | undefined;
           const site = new URL(address).origin;
-          const straightToBrowser = renderedSites.has(site) && !noBrowser && typeSuggestedBy(address) === "html";
-          if (!straightToBrowser) got = await fetchPage(address, checkRedirect);
+          if (isNotionPage(address) && !notionDownSites.has(site)) {
+            const read = await readNotion(address);
+            if (read === null) return cancelled();
+            if ("unsupported" in read) notionDownSites.add(site);
+            else if ("problem" in read && !isTooMany(read.problem)) {
+              // A 4xx status is this page's (a page that isn't public, say); anything else is the route's.
+              const pagesOwn = read.problem.kind === "status" && read.problem.status < 500;
+              if (!pagesOwn) notionDownSites.add(site);
+            } else {
+              got = renderedOf(address, read, checkRedirect);
+              if (!("problem" in read)) notionLinks = read.links;
+            }
+          } else {
+            const straightToBrowser = renderedSites.has(site) && !noBrowser && typeSuggestedBy(address) === "html";
+            if (!straightToBrowser) got = await fetchPage(address, checkRedirect);
+          }
           if (got === null) return cancelled();
-          if (got === undefined || (!("problem" in got) && !noBrowser && hasNothingReadable(got))) {
+          // A page read from Notion's page data is kept as read, however short.
+          const needsRendering = (got: Got): boolean =>
+            notionLinks === undefined && !noBrowser && hasNothingReadable(got);
+          if (got === undefined || (!("problem" in got) && needsRendering(got))) {
             const result = await render(address);
             if (result === null) return cancelled();
             if ("unavailable" in result) got ??= await fetchPage(address, checkRedirect);
@@ -268,9 +313,11 @@ export function createCrawler({
           await keep?.(original, got.bytes);
           if (item.type !== "html" || !rule.follows(taken)) continue;
           const charset = charsetOfContentType(item.contentType);
-          for (const linked of extractLinks(got.bytes, item.finalAddress, charset)) {
-            if (seen.has(linked)) continue;
+          for (const linked of notionLinks ?? extractLinks(got.bytes, item.finalAddress, charset)) {
+            const notionKey = notionKeyOf(linked);
+            if (seen.has(linked) || seen.has(notionKey)) continue;
             seen.add(linked);
+            seen.add(notionKey);
             const url = new URL(linked);
             if (rule.fetches(url, taken + 1) && robots.allows(pathOf(url)) && mayHoldDocument(url)) {
               queue.push({ address: linked, clicks: taken + 1 });
@@ -292,6 +339,21 @@ function robotsOf(result: WebFetchResult): Robots | { problem: WebProblem } {
   if (result.status >= 200 && result.status < 300) return parseRobots(new TextDecoder().decode(result.bytes));
   if (result.status >= 400 && result.status < 500) return allowEverything;
   return { problem: { kind: "status", status: result.status } };
+}
+
+// Whether the address is a page of a public Notion site, read from Notion's page data: one naming a page's id.
+function isNotionPage(address: string): boolean {
+  return isNotionSite(address) && notionPageIdOf(address) !== null;
+}
+
+// What a Notion page's addresses have in common, its site and id; else the address itself.
+function notionKeyOf(address: string): string {
+  const id = isNotionSite(address) ? notionPageIdOf(address) : null;
+  return id === null ? address : `notion ${new URL(address).origin} ${id}`;
+}
+
+function isTooMany(problem: WebProblem): boolean {
+  return problem.kind === "status" && problem.status === 429;
 }
 
 // A redirect lands as many clicks from the link as the address redirected.

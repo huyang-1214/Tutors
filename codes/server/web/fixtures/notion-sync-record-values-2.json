@@ -1,0 +1,149 @@
+{
+  "recordMap": {
+    "__version__": 3,
+    "block": {
+      "f1b3081a-31d5-4512-9366-c4fda9009a02": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "f1b3081a-31d5-4512-9366-c4fda9009a02",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["May 2026", [["b"]]]],
+              "X^mn": [["November 2025", [["b"]]]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "2c749a21-48d4-418b-9028-a269d3274d03": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "2c749a21-48d4-418b-9028-a269d3274d03",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Databricks Intelligence Platform (6%)"]],
+              "X^mn": [["Databricks Intelligence Platform (10%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "59bf599c-4b91-494f-971b-3f547de19a16": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "59bf599c-4b91-494f-971b-3f547de19a16",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Data Ingestion and Loading (21%)"]],
+              "X^mn": [["Development and Ingestion (30%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "5037649a-f076-40b6-9b03-7edb23024ef1": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "5037649a-f076-40b6-9b03-7edb23024ef1",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Data Transformation and Modeling (22%)"]],
+              "X^mn": [["Data Processing & Transformations (31%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "942946b9-49ba-4bb6-8d7e-22165b6f9374": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "942946b9-49ba-4bb6-8d7e-22165b6f9374",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Working with Lakeflow Jobs (16%)"]],
+              "X^mn": [["Productionizing Data Pipelines (18%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "8a052dc9-0da7-494e-8fbd-c7d557ab02d0": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "8a052dc9-0da7-494e-8fbd-c7d557ab02d0",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Implementing CI/CD (10%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "dbd26fc2-ed1e-4cbc-8dc3-053956ac7a56": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "dbd26fc2-ed1e-4cbc-8dc3-053956ac7a56",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Troubleshooting, Monitoring, and Optimization (10%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "9316c0bc-0621-4444-bc6e-b7e6dfe00f3e": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "9316c0bc-0621-4444-bc6e-b7e6dfe00f3e",
+            "type": "table_row",
+            "properties": {
+              "@elv": [["Governance and Security (15%)"]],
+              "X^mn": [["Data Governance & Quality (11%)"]]
+            },
+            "parent_id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      }
+    }
+  }
+}

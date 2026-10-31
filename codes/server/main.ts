@@ -13,6 +13,7 @@ import { createScriptedRunner } from "./claude/scriptedRunner";
 import { createSdkRunner } from "./claude/sdkRunner";
 import { createPowerShellOfficePdfExporter } from "./ingest/officePdfExporter";
 import { createWindowsFolderPicker, sessionsFolderLock } from "./settings/sessionsFolders";
+import { createNotionPages } from "./web/notionPages";
 import { createBrowserPageRenderer } from "./web/pageRenderer";
 import { createNodeWebFetcher } from "./web/webFetcher";
 
@@ -29,12 +30,14 @@ const folders: AppFolders = {
   claudeConfigDir: process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
 };
 
+const webFetcher = createNodeWebFetcher();
 const app = createApp({
   folders,
   runner: fakeClaude ? createScriptedRunner(fakeClaudeScript) : createSdkRunner(),
   exporter: createPowerShellOfficePdfExporter(join(codesDir, "scripts", "export-pdf.ps1")),
-  webFetcher: createNodeWebFetcher(),
+  webFetcher,
   pageRenderer: createBrowserPageRenderer(),
+  notionPages: createNotionPages(webFetcher),
   folderPicker: createWindowsFolderPicker(),
   folderOpener: createDesktopFolderOpener(),
   sessionsFolderLock: sessionsFolderLock(process.env),

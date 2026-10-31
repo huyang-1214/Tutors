@@ -8,8 +8,10 @@ import {
   type CrawlProgress,
   type FetchedOriginal,
 } from "./crawler";
+import { createFakeNotionPages } from "./fakeNotionPages";
 import { createFakePageRenderer } from "./fakePageRenderer";
 import { createFakeSiteFetcher, type FakePage, type FakeSite } from "./fakeSiteFetcher";
+import { renderedPageId } from "./reading";
 import type { WebFetchLimits } from "./webFetcher";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
@@ -620,6 +622,7 @@ describe("Crawler", () => {
             steps.push(`fetch ${address}`);
             return fetcher.get(address, options);
           },
+          post: (address, body, options) => fetcher.post(address, body, options),
         },
         renderer: {
           session: () => {
@@ -741,6 +744,185 @@ describe("Crawler", () => {
       fetcher.site.pages["https://x.com/guide/"] = { status: 429, headers: { "retry-after": "60" } };
       whenWaiting(async () => false);
       expect(await crawler.crawl("https://x.com/guide/")).toEqual({ end: "cancelled", items: [], noBrowser: false });
+    });
+  });
+
+  describe("Notion sites, read from Notion's page data", () => {
+    const site = "https://study.notion.site";
+    const page = (digit: number): string => `${site}/${String(digit).repeat(32)}`;
+    const start = `${site}/Guide-${"1".repeat(32)}`;
+    const text = (name: string): string => Array.from({ length: 40 }, (_, i) => `${name}${i}`).join(" ");
+    const read = (name: string, links: string[] = []) => ({
+      html: `<html><head><title>${name}</title></head><body><main><h1>${name}</h1><p>${text(name)}</p></main></body></html>`,
+      links,
+    });
+
+    // A crawler on a Notion site whose page data gives the start page, which holds sub-pages 2 and 3 (2 holds 4, and
+    // links back to the start; 4 holds 5), with the fake browser and the waits recorded (ending at once unless the
+    // test says otherwise).
+    function notionCrawlerOf(pauseMs = 0) {
+      const fetcher = createFakeSiteFetcher({ pages: { [`${site}/robots.txt`]: robots("") } });
+      const notion = createFakeNotionPages({
+        [start]: read("Guide", [page(2), page(3)]),
+        [page(2)]: read("Two", [page(4), start]),
+        [page(3)]: read("Three"),
+        [page(4)]: read("Four", [page(5)]),
+        [page(5)]: read("Five"),
+      });
+      const renderer = createFakePageRenderer();
+      const waits: number[] = [];
+      const progress: CrawlProgress[] = [];
+      const kept: Array<{ original: FetchedOriginal; bytes: Uint8Array }> = [];
+      let onWait = async (): Promise<boolean> => true;
+      const crawler = createCrawler({
+        fetcher,
+        renderer,
+        notion,
+        pauseMs,
+        sleep: async (ms) => {
+          if (ms > 0) waits.push(ms);
+          return onWait();
+        },
+      });
+      return {
+        fetcher,
+        notion,
+        renderer,
+        waits,
+        progress,
+        kept,
+        whenWaiting: (wait: () => Promise<boolean>) => (onWait = wait),
+        crawl: (options: CrawlOptions = {}) =>
+          crawler.crawl(start, {
+            reach: "linked",
+            onProgress: (step) => progress.push(step),
+            keep: async (original, bytes) => void kept.push({ original, bytes }),
+            ...options,
+          }),
+      };
+    }
+
+    it("reads its pages from the page data, never the browser nor a plain fetch, sub-pages a click further", async () => {
+      const { crawl, fetcher, notion, renderer, progress, kept } = notionCrawlerOf();
+      const result = await crawl({ clicks: 2 });
+      expect(result.end).toBe("done");
+      expect(addresses(result.items)).toEqual([start, page(2), page(3), page(4)]);
+      expect(notion.reads).toEqual([start, page(2), page(3), page(4)]);
+      expect(renderer.renders).toEqual([]);
+      expect(fetcher.requests.map(({ url }) => url)).toEqual([`${site}/robots.txt`]);
+      expect(progress.every(({ rendering }) => !rendering)).toBe(true);
+      expect(result.items[0]).toMatchObject({
+        kind: "fetched",
+        finalAddress: start,
+        type: "html",
+        contentType: "text/html; charset=utf-8",
+        validators: {},
+      });
+      // Its id is its main text's hash, as a rendered page's is.
+      const [{ original, bytes }] = kept as [{ original: FetchedOriginal; bytes: Uint8Array }];
+      expect(original.sha256).toBe(renderedPageId(bytes, original.contentType));
+      expect(new TextDecoder().decode(bytes)).toBe(read("Guide").html);
+    });
+
+    it("reads a page once, whatever the address naming its id", async () => {
+      const { crawl, notion } = notionCrawlerOf();
+      notion.pages[page(2)] = read("Two", [page(1), `${site}/Three-${"3".repeat(32)}`]);
+      await crawl({ clicks: 2 });
+      expect(notion.reads).toEqual([start, page(2), page(3)]);
+    });
+
+    it("reads only the page and its sub-pages at 1 click", async () => {
+      const { crawl } = notionCrawlerOf();
+      expect(addresses((await crawl({ clicks: 1 })).items)).toEqual([start, page(2), page(3)]);
+    });
+
+    it("lists a page whose main text was read already as a duplicate", async () => {
+      const { crawl, notion } = notionCrawlerOf();
+      notion.pages[page(3)] = { ...read("Two"), title: "Copy" };
+      const { items } = await crawl({ clicks: 1 });
+      expect(items[2]).toMatchObject({ kind: "duplicate", address: page(3), duplicateOf: page(2) });
+    });
+
+    it("goes by robots.txt for the sub-pages", async () => {
+      const { crawl, fetcher, notion } = notionCrawlerOf();
+      fetcher.site.pages[`${site}/robots.txt`] = robots(`User-agent: *\nDisallow: /${"3".repeat(32)}`);
+      await crawl({ clicks: 1 });
+      expect(notion.reads).toEqual([start, page(2)]);
+    });
+
+    it("pauses before each page read, as before a fetch", async () => {
+      const { crawl, waits } = notionCrawlerOf(1000);
+      await crawl({ clicks: 1 });
+      expect(waits).toEqual([1000, 1000, 1000]);
+    });
+
+    it("renders the page in the browser when Notion's format changed, and the site's other pages too", async () => {
+      const { crawl, fetcher, notion, renderer, progress } = notionCrawlerOf();
+      notion.pages[start] = { unsupported: true };
+      renderer.pages[start] = { html: `<html><a href="${page(2)}">Two</a><p>${text("Rendered")}</p></html>` };
+      renderer.pages[page(2)] = { html: `<html><p>${text("RenderedTwo")}</p></html>` };
+      const { items } = await crawl({ clicks: 1 });
+      expect(addresses(items)).toEqual([start, page(2)]);
+      expect(items.every(({ kind }) => kind === "fetched")).toBe(true);
+      expect(notion.reads).toEqual([start]);
+      expect(renderer.renders).toEqual([start, page(2)]);
+      expect(fetcher.requests.map(({ url }) => url)).toEqual([`${site}/robots.txt`]);
+      expect(progress.at(-1)).toMatchObject({ rendering: true });
+    });
+
+    it("renders the site's pages in the browser when the page data can't be reached", async () => {
+      const { crawl, notion, renderer } = notionCrawlerOf();
+      notion.pages[start] = { problem: { kind: "unreachable" } };
+      renderer.pages[start] = { html: `<html><a href="${page(2)}">Two</a><p>${text("Rendered")}</p></html>` };
+      await crawl({ clicks: 1 });
+      expect(notion.reads).toEqual([start]);
+      expect(renderer.renders).toEqual([start, page(2)]);
+    });
+
+    it("renders one page Notion answers with an error status, reading the site's others from the page data", async () => {
+      const { crawl, notion, renderer } = notionCrawlerOf();
+      notion.pages[page(2)] = { problem: { kind: "status", status: 400 } };
+      renderer.pages[page(2)] = { html: `<html><p>${text("RenderedTwo")}</p></html>` };
+      const { items } = await crawl({ clicks: 1 });
+      expect(items.map(({ kind }) => kind)).toEqual(["fetched", "fetched", "fetched"]);
+      expect(notion.reads).toEqual([start, page(2), page(3)]);
+      expect(renderer.renders).toEqual([page(2)]);
+    });
+
+    it("asks once more after the Retry-After when Notion answers 429, never rendering the page", async () => {
+      const { crawl, notion, renderer, waits, whenWaiting } = notionCrawlerOf();
+      notion.pages[start] = { problem: { kind: "status", status: 429 }, retryAfter: "5" };
+      whenWaiting(async () => {
+        if (notion.reads.length > 0) notion.pages[start] = read("Guide");
+        return true;
+      });
+      const { items } = await crawl({ clicks: 1 });
+      expect(items).toEqual([expect.objectContaining({ kind: "fetched", address: start })]);
+      expect(waits).toEqual([5000]);
+      expect(notion.reads).toEqual([start, start]);
+      expect(renderer.renders).toEqual([]);
+    });
+
+    it("lists a page Notion answers 429 twice as failed with its status", async () => {
+      const { crawl, notion, renderer, waits } = notionCrawlerOf();
+      notion.pages[page(3)] = { problem: { kind: "status", status: 429 } };
+      const { items } = await crawl({ clicks: 1 });
+      expect(items[2]).toEqual({
+        kind: "failed",
+        address: page(3),
+        type: "html",
+        problem: { kind: "status", status: 429 },
+      });
+      expect(waits).toEqual([10_000]);
+      expect(renderer.renders).toEqual([]);
+    });
+
+    it("fetches a Notion site's address that names no page as any page", async () => {
+      const { fetcher, notion, renderer } = notionCrawlerOf();
+      fetcher.site.pages[`${site}/`] = html(`<p>${text("Home")}</p>`);
+      const crawler = createCrawler({ fetcher, renderer, notion, pauseMs: 0 });
+      expect((await crawler.crawl(`${site}/`)).items).toEqual([expect.objectContaining({ kind: "fetched" })]);
+      expect(notion.reads).toEqual([]);
     });
   });
 });

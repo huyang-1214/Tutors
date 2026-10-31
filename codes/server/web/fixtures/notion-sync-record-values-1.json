@@ -1,0 +1,119 @@
+{
+  "recordMap": {
+    "__version__": 3,
+    "block": {
+      "d0bc78cf-662a-4c1e-805d-2196b7b148de": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "d0bc78cf-662a-4c1e-805d-2196b7b148de",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "This version of the exam went live on 4 May 2026, replacing the version described in the November 2025 exam guide. The number of scored questions, the time limit and the fee are unchanged, but the outline has moved from five sections to seven:"
+                ]
+              ]
+            },
+            "parent_id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+            "type": "table",
+            "content": [
+              "f1b3081a-31d5-4512-9366-c4fda9009a02",
+              "2c749a21-48d4-418b-9028-a269d3274d03",
+              "59bf599c-4b91-494f-971b-3f547de19a16",
+              "5037649a-f076-40b6-9b03-7edb23024ef1",
+              "942946b9-49ba-4bb6-8d7e-22165b6f9374",
+              "8a052dc9-0da7-494e-8fbd-c7d557ab02d0",
+              "dbd26fc2-ed1e-4cbc-8dc3-053956ac7a56",
+              "9316c0bc-0621-4444-bc6e-b7e6dfe00f3e"
+            ],
+            "format": {
+              "table_block_column_order": ["X^mn", "@elv"],
+              "table_block_column_header": true
+            },
+            "parent_id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "f6dfbbe7-e5dc-4880-b109-ea602ed9a9fc": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "f6dfbbe7-e5dc-4880-b109-ea602ed9a9fc",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "New objectives include COPY INTO, Lakeflow Connect, JDBC/ODBC and REST ingestion, joins and Spark tuning parameters, data quality checks, conditional and looping tasks and trigger types in Lakeflow Jobs, Git folders and the Databricks CLI, job run history and diagnosing cluster failures, and fine-grained access control with column masks, row filters and ABAC policies."
+                ]
+              ]
+            },
+            "parent_id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "cd960c90-a3a6-4e01-9f49-d5de0c1de279": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "cd960c90-a3a6-4e01-9f49-d5de0c1de279",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "Databricks Connect, notebook features, the built-in debugging tools, Delta Sharing, Lakehouse Federation, lineage and Unity Catalog roles are no longer in the objectives. Audit logs no longer have an objective of their own, but one of the exam guide's sample questions is about audit log delivery, so Section 2 keeps a page on it."
+                ]
+              ]
+            },
+            "parent_id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "9f142e9a-cb8b-4f77-b97d-16dd46d567d4": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "9f142e9a-cb8b-4f77-b97d-16dd46d567d4",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "The pages written for the November 2025 curriculum are kept in the archive at the bottom of this page, so existing links still work."
+                ]
+              ]
+            },
+            "parent_id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      }
+    }
+  }
+}

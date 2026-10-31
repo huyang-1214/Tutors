@@ -1,7 +1,7 @@
-// The WebFetcher seam: gets one web address for the Crawler. It follows the address rules (addressRules.ts: http and
+// The WebFetcher seam: gets one web address for the Crawler (or posts to one, for the NotionPages reader). It follows the address rules (addressRules.ts: http and
 // https only, never this computer nor a link-local address, checked after resolving the name) at the address and again
 // at each redirect, with a time limit, a size cap and a redirect limit, and our User-Agent; it can ask for a page only
-// if it changed (ETag, Last-Modified). Each hop connects only to the addresses checked for it. The rules are the same
+// if it changed (ETag, Last-Modified). A post follows no redirect. Each hop connects only to the addresses checked for it. The rules are the same
 // for both adapters; only the network under them differs: Node's http and https and name resolution in the app, a
 // table of addresses → responses in tests (the fake site, fakeSiteFetcher.ts).
 import http, { type IncomingMessage } from "node:http";
@@ -41,17 +41,23 @@ export type WebGetOptions = {
   validators?: Validators;
 };
 
+// What a post sends: its Content-Type and its text (sent as UTF-8).
+export type WebPostBody = { contentType: string; text: string };
+
 export interface WebFetcher {
   get(address: string, options?: WebGetOptions): Promise<WebFetchResult>;
+  // Posts the body to the address by the same rules, following no redirect (a redirect is answered as a response).
+  post(address: string, body: WebPostBody, options?: { signal?: AbortSignal }): Promise<WebFetchResult>;
 }
 
 // What the WebFetcher's rules run on: one request with no redirect followed, name resolution, and this machine's own
 // addresses. A request connects only to `addresses`, the ones the WebFetcher resolved and checked for its host: a
 // name resolved again could answer differently (DNS rebinding). The host name still goes in the Host header and TLS.
+// A request is a GET unless it is a POST, with a body then.
 export type Network = NameResolution & {
   request(
     url: URL,
-    init: { headers: Record<string, string>; signal: AbortSignal; addresses: string[] },
+    init: { headers: Record<string, string>; signal: AbortSignal; addresses: string[]; method?: "POST"; body?: string },
   ): Promise<Response>;
 };
 
@@ -60,15 +66,33 @@ const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 export function createWebFetcher(network: Network, limits: WebFetchLimits = defaultWebFetchLimits): WebFetcher {
   const problem = (problem: WebProblem): WebFetchResult => ({ problem });
 
-  const follow = async (start: URL, signal: AbortSignal, options: WebGetOptions): Promise<WebFetchResult> => {
+  // A get follows redirects; a post (`body`) never does.
+  const follow = async (
+    start: URL,
+    signal: AbortSignal,
+    options: WebGetOptions,
+    body?: WebPostBody,
+  ): Promise<WebFetchResult> => {
     let url = start;
     for (let redirects = 0; ; redirects++) {
       const addresses = await checkedAddresses(url, network, signal);
       if ("problem" in addresses) return addresses;
       const refusal = redirects > 0 ? (options.checkRedirect?.(url) ?? null) : null;
       if (refusal !== null) return problem(refusal);
-      const response = await network.request(url, { headers: requestHeaders(options.validators), signal, addresses });
-      const next = redirectTarget(response, url);
+      const headers = requestHeaders(options.validators);
+      const response = await network.request(
+        url,
+        body === undefined
+          ? { headers, signal, addresses }
+          : {
+              headers: { ...headers, "content-type": body.contentType },
+              signal,
+              addresses,
+              method: "POST",
+              body: body.text,
+            },
+      );
+      const next = body === undefined ? redirectTarget(response, url) : null;
       if (next !== null) {
         await response.body?.cancel();
         if (redirects === limits.maxRedirects) return problem({ kind: "tooManyRedirects", limit: limits.maxRedirects });
@@ -89,26 +113,29 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
     }
   };
 
+  const send = async (address: string, options: WebGetOptions, body?: WebPostBody): Promise<WebFetchResult> => {
+    let url: URL;
+    try {
+      url = new URL(address);
+    } catch {
+      return problem({ kind: "invalidLink" });
+    }
+    url.hash = "";
+    const timeout = AbortSignal.timeout(limits.timeoutMs);
+    const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
+    try {
+      return await follow(url, signal, options, body);
+    } catch {
+      if (options.signal?.aborted) throw options.signal.reason;
+      if (timeout.aborted) return problem({ kind: "timeout", seconds: limits.timeoutMs / 1000 });
+      // Refused connections, unknown names and broken answers alike: the site couldn't be reached.
+      return problem({ kind: "unreachable" });
+    }
+  };
+
   return {
-    async get(address, options = {}) {
-      let url: URL;
-      try {
-        url = new URL(address);
-      } catch {
-        return problem({ kind: "invalidLink" });
-      }
-      url.hash = "";
-      const timeout = AbortSignal.timeout(limits.timeoutMs);
-      const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
-      try {
-        return await follow(url, signal, options);
-      } catch {
-        if (options.signal?.aborted) throw options.signal.reason;
-        if (timeout.aborted) return problem({ kind: "timeout", seconds: limits.timeoutMs / 1000 });
-        // Refused connections, unknown names and broken answers alike: the site couldn't be reached.
-        return problem({ kind: "unreachable" });
-      }
-    },
+    get: (address, options = {}) => send(address, options),
+    post: (address, body, { signal } = {}) => send(address, signal === undefined ? {} : { signal }, body),
   };
 }
 
@@ -116,10 +143,13 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
 // `pinnedLookup` so a request reaches only the addresses checked; the system's name resolution.
 export const nodeNetwork: Network = {
   ...nodeNames,
-  request: (url, { headers, signal, addresses }) =>
+  request: (url, { headers, signal, addresses, method = "GET", body }) =>
     new Promise((resolve, reject) => {
       const client = url.protocol === "https:" ? https : http;
-      const request = client.request(url, { headers, signal, lookup: pinnedLookup(addresses) }, (incoming) => {
+      const sent = body === undefined ? undefined : Buffer.from(body, "utf8");
+      const allHeaders = sent === undefined ? headers : { ...headers, "content-length": String(sent.byteLength) };
+      const options = { method, headers: allHeaders, signal, lookup: pinnedLookup(addresses) };
+      const request = client.request(url, options, (incoming) => {
         try {
           resolve(responseOf(incoming));
         } catch (error) {
@@ -128,7 +158,7 @@ export const nodeNetwork: Network = {
         }
       });
       request.on("error", reject);
-      request.end();
+      request.end(sent);
     }),
 };
 

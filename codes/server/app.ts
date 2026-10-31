@@ -30,6 +30,7 @@ import { createCrawls } from "./web/crawls";
 import type { FolderOpener } from "./folderOpener";
 import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
 import { createPageSetStore } from "./web/pageSetStore";
+import type { NotionPages } from "./web/notionPages";
 import type { PageRenderer } from "./web/pageRenderer";
 import type { WebFetcher } from "./web/webFetcher";
 
@@ -51,6 +52,8 @@ export type AppDeps = {
   webFetcher: WebFetcher;
   // Renders a Web link's pages built by JavaScript in the installed Edge or Chrome, for the Crawler.
   pageRenderer: PageRenderer;
+  // Reads a public Notion site's pages from Notion's page data, for the Crawler, before the browser (ADR 0009).
+  notionPages: NotionPages;
   // The Crawler's pause between requests: 1 s by default, 0 in tests.
   crawlPauseMs?: number;
   folderPicker: FolderPicker;
@@ -79,6 +82,7 @@ export function createApp(deps: AppDeps): App {
     crawler: createCrawler({
       fetcher: deps.webFetcher,
       renderer: deps.pageRenderer,
+      notion: deps.notionPages,
       pages: fetchedPages,
       pauseMs: deps.crawlPauseMs,
     }),

@@ -354,6 +354,68 @@ describe("WebFetcher", () => {
     });
   });
 
+  describe("posting", () => {
+    it("posts a body with its content type and our User-Agent, answering as a get does", async () => {
+      const fetcher = createFakeSiteFetcher({
+        pages: {
+          "https://api.x.com/load": {
+            answer: ({ method, body }) => ({ contentType: "application/json", body: JSON.stringify({ method, body }) }),
+          },
+        },
+      });
+      const result = await fetcher.post("https://api.x.com/load", { contentType: "application/json", text: '{"a":1}' });
+      expect(result).toMatchObject({ finalUrl: "https://api.x.com/load", status: 200 });
+      expect(JSON.parse(text(result))).toEqual({ method: "POST", body: '{"a":1}' });
+      expect(fetcher.requests).toMatchObject([
+        { url: "https://api.x.com/load", method: "POST", body: '{"a":1}', contentType: "application/json", userAgent },
+      ]);
+    });
+
+    it("goes by the same address rules", async () => {
+      const fetcher = createFakeSiteFetcher({ pages: {}, addresses: { "meta.example": ["169.254.169.254"] } });
+      const body = { contentType: "application/json", text: "{}" };
+      expect(await fetcher.post("http://localhost:4317/api", body)).toEqual({ problem: { kind: "thisComputer" } });
+      expect(await fetcher.post("http://meta.example/api", body)).toEqual({ problem: { kind: "linkLocal" } });
+      expect(await fetcher.post("file:///C:/x", body)).toEqual({ problem: { kind: "notHttp" } });
+      expect(fetcher.requests).toEqual([]);
+    });
+
+    it("follows no redirect, answering it as a response", async () => {
+      const fetcher = createFakeSiteFetcher({
+        pages: { "https://api.x.com/load": { status: 307, location: "https://elsewhere.example/" } },
+      });
+      const result = await fetcher.post("https://api.x.com/load", { contentType: "application/json", text: "{}" });
+      expect(result).toMatchObject({ finalUrl: "https://api.x.com/load", status: 307 });
+      expect(fetcher.requests).toHaveLength(1);
+    });
+
+    it("makes Node's request with the method and body", async () => {
+      const server = createServer((request, response) => {
+        let received = "";
+        request.on("data", (chunk) => (received += chunk));
+        request.on("end", () =>
+          response.end(
+            `${request.method} ${request.headers["content-type"]} ${request.headers["content-length"]} ${received}`,
+          ),
+        );
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const { port } = server.address() as AddressInfo;
+      try {
+        const response = await nodeNetwork.request(new URL(`http://site.invalid:${port}/api`), {
+          headers: { "content-type": "application/json" },
+          signal: AbortSignal.timeout(5000),
+          addresses: ["127.0.0.1"],
+          method: "POST",
+          body: '{"é":1}',
+        });
+        expect(await response.text()).toBe('POST application/json 8 {"é":1}');
+      } finally {
+        server.close();
+      }
+    });
+  });
+
   it("rejects with the caller's reason when the caller cancels", async () => {
     const fetcher = createFakeSiteFetcher({ pages: { "https://x.com/slow": { hang: true } } });
     const controller = new AbortController();

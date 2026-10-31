@@ -1,7 +1,13 @@
 // The fake site: a WebFetcher for tests, with the same rules as the real one over a table of addresses → responses
 // in place of the network (as scriptedRunner.ts stands in for Claude).
 import type { Validators } from "../../shared/schemas";
-import { createWebFetcher, defaultWebFetchLimits, type WebFetcher, type WebFetchLimits } from "./webFetcher";
+import {
+  createWebFetcher,
+  defaultWebFetchLimits,
+  type WebFetcher,
+  type WebFetchLimits,
+  type WebFetchResult,
+} from "./webFetcher";
 
 // A page of the fake site. A body's length is declared unless `undeclaredLength`; `hang` never answers (until the
 // get times out or is cancelled); `unreachable` fails as a refused connection does. With an `etag` or `lastModified`,
@@ -18,7 +24,12 @@ export type FakePage = {
   undeclaredLength?: boolean;
   hang?: boolean;
   unreachable?: boolean;
+  // Set, the page answers what it gives for what was sent (an API answering posts), its other fields unused.
+  answer?: (asked: FakeAsked) => FakePage;
 };
+
+// What a request to a page sent: its method, and its body (a post's).
+export type FakeAsked = { method: string; body: string | null };
 
 // Pages by full address (an address not listed answers 404); names resolve to `addresses`, else to a public address.
 export type FakeSite = {
@@ -27,8 +38,14 @@ export type FakeSite = {
   ownAddresses?: string[];
 };
 
-// `validators`: the version of the page the request said it held.
-export type FakeRequest = { url: string; userAgent: string | null; validators: Validators; at: number };
+// `validators`: the version of the page the request said it held; a post's `contentType` and `body`.
+export type FakeRequest = FakeAsked & {
+  url: string;
+  userAgent: string | null;
+  validators: Validators;
+  contentType: string | null;
+  at: number;
+};
 
 export type FakeSiteFetcher = WebFetcher & {
   // The site, changeable during a test.
@@ -50,7 +67,7 @@ export function createFakeSiteFetcher(
   let maxInFlight = 0;
   const fetcher = createWebFetcher(
     {
-      async request(url, { headers, signal }) {
+      async request(url, { headers, signal, method = "GET", body: sent }) {
         const ifNoneMatch = headers["if-none-match"];
         const ifModifiedSince = headers["if-modified-since"];
         requests.push({
@@ -60,9 +77,13 @@ export function createFakeSiteFetcher(
             ...(ifNoneMatch === undefined ? {} : { etag: ifNoneMatch }),
             ...(ifModifiedSince === undefined ? {} : { lastModified: ifModifiedSince }),
           },
+          method,
+          body: sent ?? null,
+          contentType: headers["content-type"] ?? null,
           at: performance.now(),
         });
-        const page = table.pages[url.href] ?? { status: 404, contentType: "text/html", body: "<p>Not found</p>" };
+        const listed = table.pages[url.href] ?? { status: 404, contentType: "text/html", body: "<p>Not found</p>" };
+        const page = listed.answer?.({ method, body: sent ?? null }) ?? listed;
         if (page.unreachable === true) throw new TypeError("fetch failed");
         if (page.hang === true) {
           return new Promise<Response>((_, reject) => {
@@ -92,20 +113,22 @@ export function createFakeSiteFetcher(
     },
     limits,
   );
+  const counted = async (ask: () => Promise<WebFetchResult>): Promise<WebFetchResult> => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      return await ask();
+    } finally {
+      inFlight--;
+    }
+  };
   return {
     site: table,
     requests,
     get maxInFlight() {
       return maxInFlight;
     },
-    async get(address, options) {
-      inFlight++;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      try {
-        return await fetcher.get(address, options);
-      } finally {
-        inFlight--;
-      }
-    },
+    get: (address, options) => counted(() => fetcher.get(address, options)),
+    post: (address, body, options) => counted(() => fetcher.post(address, body, options)),
   };
 }

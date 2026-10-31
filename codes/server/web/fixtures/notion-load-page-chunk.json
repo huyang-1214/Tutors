@@ -1,0 +1,1148 @@
+{
+  "cursor": {
+    "stack": []
+  },
+  "recordMap": {
+    "__version__": 3,
+    "block": {
+      "31741e81-b4cb-80a4-800a-c260d09bad64": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "type": "page",
+            "properties": {
+              "title": [["Databricks Certified Data Engineer Associate"]]
+            },
+            "content": [
+              "e773b950-3b3c-4f39-ac18-8248232873b1",
+              "31741e81-b4cb-8134-8869-c54d4487656b",
+              "31741e81-b4cb-81d7-a801-c167e66e050d",
+              "31741e81-b4cb-817e-bb3e-ee4efc0ca383",
+              "31741e81-b4cb-81c6-8347-f1ef129888ba",
+              "31741e81-b4cb-8114-ab34-d3a81ea3db6e",
+              "31741e81-b4cb-8169-a010-c0d8969afd55",
+              "31741e81-b4cb-8123-ad1f-e67ea4853803",
+              "40221c17-4f28-49c7-b3b7-6d15a62d1f63",
+              "31741e81-b4cb-81a3-afb6-e7b89ba3a934",
+              "31741e81-b4cb-810c-b239-f2524f0755a6",
+              "307b11e2-ac21-44fb-b847-fb2fca8888ec",
+              "2a99da59-9f4a-495e-956a-b88fbdd5f70c",
+              "31741e81-b4cb-818e-87c2-ddfdb5d4c251",
+              "25fdfbd1-5bbb-4815-8a19-e2544def674c",
+              "791cbda6-f7dd-42bc-ae0e-7ad460a60f5c",
+              "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+              "da68ed0b-97f6-4497-9a8c-353bad249d0e",
+              "8ac06430-a393-4439-bc17-bb48bd691fd5",
+              "33e6658a-da19-4f9f-b04f-f2be9d219e47",
+              "d2a6a4d7-67a8-4d86-95da-98f7364ffe78",
+              "d9d67275-3ba6-4ed2-8e2f-83508866d8ee",
+              "40fc95b8-675a-4925-bcea-467464049553",
+              "85594f52-7892-44d6-9f34-c3cd7c4615ab",
+              "3d9d8b7e-698f-4442-9951-5eeba52d82de",
+              "08ffb1e9-a5f6-478f-9865-75724c13564c",
+              "6f6e32b4-0bc5-4576-82f5-71151bb893f2",
+              "31741e81-b4cb-8189-ac8c-ca67c74e627e",
+              "31741e81-b4cb-814b-8725-e7dda4d65af8",
+              "31741e81-b4cb-816f-9506-c5ab5a915c05",
+              "31741e81-b4cb-81cf-af84-d22232a29e9a",
+              "31741e81-b4cb-8160-a36d-d44d6981f20a",
+              "40341e81-b4cb-8150-a8f5-f00cba8d9b2c",
+              "40341e81-b4cb-813e-bef6-c81ef55429c2",
+              "40341e81-b4cb-812b-9f8f-dfaea3a8d48b",
+              "40341e81-b4cb-812d-bee3-dcf79e8a8988",
+              "40341e81-b4cb-8189-8d6d-d857bc190545",
+              "40341e81-b4cb-8133-82d8-dea9f5065986",
+              "40341e81-b4cb-8135-8b7f-fa00736fb5a3",
+              "45eebd65-01aa-430a-a84c-bc8e33a89701",
+              "40441e81-b4cb-8102-aa5a-de951aed412e"
+            ],
+            "format": {
+              "page_icon": "📕"
+            },
+            "parent_id": "30841e81-b4cb-80f7-ab15-ce7f78ca84dc",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "30841e81-b4cb-80f7-ab15-ce7f78ca84dc": {
+        "spaceId": "fb48648b-6080-49b5-8131-8ef9f2650812",
+        "value": {
+          "value": {
+            "id": "30841e81-b4cb-80f7-ab15-ce7f78ca84dc",
+            "type": "page",
+            "properties": {
+              "title": [["Databricks Data Engineering Certification - Study Guide"]]
+            },
+            "content": [
+              "30941e81-b4cb-80d6-b160-e6f681a72581",
+              "30841e81-b4cb-811f-b070-ed58439c9507",
+              "30841e81-b4cb-81c6-93fc-e885c0f445ba",
+              "30941e81-b4cb-80f8-a191-d10dcc6cb97b",
+              "30841e81-b4cb-8186-9ad0-c16b21f36ff3",
+              "30841e81-b4cb-81c3-aa72-d08b5542464d",
+              "30841e81-b4cb-8105-965d-ce608672954b",
+              "30841e81-b4cb-81e8-8368-cb1161e25a85",
+              "30841e81-b4cb-81a5-926b-e645b8bf9f58",
+              "30841e81-b4cb-811b-b6a4-f4650c4105fa",
+              "30841e81-b4cb-8144-bf2c-db3783ff3182",
+              "30841e81-b4cb-81c7-aabe-eb1eb98fec11",
+              "30841e81-b4cb-8145-81f0-e8e8bf031fba",
+              "30841e81-b4cb-81a4-bc89-e85d83c6a47d",
+              "30841e81-b4cb-8135-a5f8-c4c497655942",
+              "30841e81-b4cb-811f-b241-dfc571cca06d",
+              "30841e81-b4cb-8175-967d-e9e2913270c9",
+              "30841e81-b4cb-818d-a232-c62354cca4a4",
+              "30841e81-b4cb-814b-9c3a-e00a6a01dd10",
+              "30841e81-b4cb-8142-b33b-d5b95d4fbb9c",
+              "31741e81-b4cb-80a4-800a-c260d09bad64",
+              "31741e81-b4cb-8013-b251-e9b5c07a78b5",
+              "30841e81-b4cb-8047-a6ad-fc6f07bdab2c"
+            ],
+            "parent_id": "fb48648b-6080-49b5-8131-8ef9f2650812",
+            "parent_table": "space",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "e773b950-3b3c-4f39-ac18-8248232873b1": {
+        "value": {
+          "value": {
+            "id": "e773b950-3b3c-4f39-ac18-8248232873b1",
+            "type": "callout",
+            "content": ["33557117-4088-4617-81d7-3b5d82f717b6", "a117ca6e-4c86-4849-a846-a8199d428275"],
+            "format": {
+              "page_icon": "📅"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8134-8869-c54d4487656b": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8134-8869-c54d4487656b",
+            "type": "sub_header",
+            "properties": {
+              "title": [["Exam Overview"]]
+            },
+            "format": {
+              "toggleable": false
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-81d7-a801-c167e66e050d": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-81d7-a801-c167e66e050d",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "The Databricks Certified Data Engineer Associate exam assesses your ability to use the Databricks Platform for foundational data engineering tasks. It covers the platform's workspace, architecture and capabilities; ingesting, loading, transforming and modeling data, including ETL with PySpark; orchestrating work with Lakeflow Jobs and deploying it with CI/CD; troubleshooting, monitoring and optimization; and governance and security with Unity Catalog."
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-817e-bb3e-ee4efc0ca383": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-817e-bb3e-ee4efc0ca383",
+            "type": "divider",
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-81c6-8347-f1ef129888ba": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-81c6-8347-f1ef129888ba",
+            "type": "sub_sub_header",
+            "properties": {
+              "title": [["Exam Details"]]
+            },
+            "format": {
+              "toggleable": false
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8114-ab34-d3a81ea3db6e": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8114-ab34-d3a81ea3db6e",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Scored questions: ", [["b"]]], ["45 multiple choice questions"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8169-a010-c0d8969afd55": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8169-a010-c0d8969afd55",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [
+                ["Unscored questions: ", [["b"]]],
+                ["up to 10 more may be included; they aren't identified and don't affect your score"]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8123-ad1f-e67ea4853803": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8123-ad1f-e67ea4853803",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Time limit: ", [["b"]]], ["90 minutes (time for the unscored questions is already included)"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40221c17-4f28-49c7-b3b7-6d15a62d1f63": {
+        "value": {
+          "value": {
+            "id": "40221c17-4f28-49c7-b3b7-6d15a62d1f63",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Registration fee: ", [["b"]]], ["USD 200, plus applicable taxes"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-81a3-afb6-e7b89ba3a934": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-81a3-afb6-e7b89ba3a934",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Delivery: ", [["b"]]], ["Online proctored or test center"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-810c-b239-f2524f0755a6": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-810c-b239-f2524f0755a6",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Languages: ", [["b"]]], ["English, Japanese, Brazilian Portuguese and Korean"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "307b11e2-ac21-44fb-b847-fb2fca8888ec": {
+        "value": {
+          "value": {
+            "id": "307b11e2-ac21-44fb-b847-fb2fca8888ec",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Test aides: ", [["b"]]], ["None allowed"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "2a99da59-9f4a-495e-956a-b88fbdd5f70c": {
+        "value": {
+          "value": {
+            "id": "2a99da59-9f4a-495e-956a-b88fbdd5f70c",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [
+                ["Prerequisites: ", [["b"]]],
+                [
+                  "None required; related training is highly recommended, along with six months of hands-on experience on the Databricks Platform"
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-818e-87c2-ddfdb5d4c251": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-818e-87c2-ddfdb5d4c251",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Validity: ", [["b"]]], ["2 years"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "25fdfbd1-5bbb-4815-8a19-e2544def674c": {
+        "value": {
+          "value": {
+            "id": "25fdfbd1-5bbb-4815-8a19-e2544def674c",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [
+                ["Recertification: ", [["b"]]],
+                [
+                  "Required every two years, either through the Data Engineer Associate Renewal Exam or by taking the current full exam"
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "791cbda6-f7dd-42bc-ae0e-7ad460a60f5c": {
+        "value": {
+          "value": {
+            "id": "791cbda6-f7dd-42bc-ae0e-7ad460a60f5c",
+            "type": "callout",
+            "content": ["c76ec234-b802-491b-a3c8-db4a58951d04"],
+            "format": {
+              "page_icon": "💡"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "eeed82c1-ac65-461d-8601-237e6eaf0ca1": {
+        "value": {
+          "value": {
+            "id": "eeed82c1-ac65-461d-8601-237e6eaf0ca1",
+            "type": "toggle",
+            "properties": {
+              "title": [["What changed from the November 2025 curriculum", [["b"]]]]
+            },
+            "content": [
+              "d0bc78cf-662a-4c1e-805d-2196b7b148de",
+              "5f75e983-b2a3-4b4a-9c8b-144c1e68bff0",
+              "f6dfbbe7-e5dc-4880-b109-ea602ed9a9fc",
+              "cd960c90-a3a6-4e01-9f49-d5de0c1de279",
+              "9f142e9a-cb8b-4f77-b97d-16dd46d567d4"
+            ],
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "da68ed0b-97f6-4497-9a8c-353bad249d0e": {
+        "value": {
+          "value": {
+            "id": "da68ed0b-97f6-4497-9a8c-353bad249d0e",
+            "type": "sub_header",
+            "properties": {
+              "title": [["Preparation"]]
+            },
+            "format": {
+              "toggleable": false
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "8ac06430-a393-4439-bc17-bb48bd691fd5": {
+        "value": {
+          "value": {
+            "id": "8ac06430-a393-4439-bc17-bb48bd691fd5",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "The exam guide recommends the instructor-led course Data Engineering with Databricks, along with these self-paced courses in Databricks Academy:"
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "33e6658a-da19-4f9f-b04f-f2be9d219e47": {
+        "value": {
+          "value": {
+            "id": "33e6658a-da19-4f9f-b04f-f2be9d219e47",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Data Ingestion with Lakeflow Connect"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "d2a6a4d7-67a8-4d86-95da-98f7364ffe78": {
+        "value": {
+          "value": {
+            "id": "d2a6a4d7-67a8-4d86-95da-98f7364ffe78",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Deploy Workloads with Lakeflow Jobs"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "d9d67275-3ba6-4ed2-8e2f-83508866d8ee": {
+        "value": {
+          "value": {
+            "id": "d9d67275-3ba6-4ed2-8e2f-83508866d8ee",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["DevOps Essentials for Data Engineering"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40fc95b8-675a-4925-bcea-467464049553": {
+        "value": {
+          "value": {
+            "id": "40fc95b8-675a-4925-bcea-467464049553",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Build Data Pipelines with Apache Spark™ Declarative Pipelines"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "85594f52-7892-44d6-9f34-c3cd7c4615ab": {
+        "value": {
+          "value": {
+            "id": "85594f52-7892-44d6-9f34-c3cd7c4615ab",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [["Getting started with Governance"]]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "3d9d8b7e-698f-4442-9951-5eeba52d82de": {
+        "value": {
+          "value": {
+            "id": "3d9d8b7e-698f-4442-9951-5eeba52d82de",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "Databricks also publishes an AI Prep Guide, linked from the exam page, which shows how to use an AI chatbot as a study aid alongside the exam guide and includes a prompt for generating hands-on practice tasks you can complete in Databricks Free Edition."
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "33557117-4088-4617-81d7-3b5d82f717b6": {
+        "value": {
+          "value": {
+            "id": "33557117-4088-4617-81d7-3b5d82f717b6",
+            "type": "text",
+            "properties": {
+              "title": [
+                ["Curriculum version:", [["b"]]],
+                [" this guide follows the exam version Databricks published on 4 May 2026, as set out in the "],
+                [
+                  "exam guide",
+                  [
+                    [
+                      "a",
+                      "https://www.databricks.com/sites/default/files/2026-10/Databricks-Certified-Data-Engineer-Associate-Exam-Guide-August-2026.pdf"
+                    ]
+                  ]
+                ],
+                [
+                  " updated on 6 August 2026. It stays valid until Databricks publishes a new version of the exam, so check the official exam guide two weeks before your exam date (as Databricks recommends) to make sure nothing has changed."
+                ]
+              ]
+            },
+            "parent_id": "e773b950-3b3c-4f39-ac18-8248232873b1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "a117ca6e-4c86-4849-a846-a8199d428275": {
+        "value": {
+          "value": {
+            "id": "a117ca6e-4c86-4849-a846-a8199d428275",
+            "type": "text",
+            "properties": {
+              "title": [["Last reviewed: 24 October 2026"]]
+            },
+            "parent_id": "e773b950-3b3c-4f39-ac18-8248232873b1",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "c76ec234-b802-491b-a3c8-db4a58951d04": {
+        "value": {
+          "value": {
+            "id": "c76ec234-b802-491b-a3c8-db4a58951d04",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "Databricks shows data manipulation code in SQL where possible and in Python otherwise, so make sure you're comfortable reading both before exam day."
+                ]
+              ]
+            },
+            "parent_id": "791cbda6-f7dd-42bc-ae0e-7ad460a60f5c",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "08ffb1e9-a5f6-478f-9865-75724c13564c": {
+        "value": {
+          "value": {
+            "id": "08ffb1e9-a5f6-478f-9865-75724c13564c",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [
+                ["Exam page", [["a", "https://www.databricks.com/learn/certification/data-engineer-associate"], ["b"]]],
+                [": registration, exam details and the AI Prep Guide"]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "6f6e32b4-0bc5-4576-82f5-71151bb893f2": {
+        "value": {
+          "value": {
+            "id": "6f6e32b4-0bc5-4576-82f5-71151bb893f2",
+            "type": "bulleted_list",
+            "properties": {
+              "title": [
+                [
+                  "Exam guide, updated 6 August 2026",
+                  [
+                    [
+                      "a",
+                      "https://www.databricks.com/sites/default/files/2026-10/Databricks-Certified-Data-Engineer-Associate-Exam-Guide-August-2026.pdf"
+                    ],
+                    ["b"]
+                  ]
+                ],
+                [": the full outline and sample questions"]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8189-ac8c-ca67c74e627e": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8189-ac8c-ca67c74e627e",
+            "type": "divider",
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-814b-8725-e7dda4d65af8": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-814b-8725-e7dda4d65af8",
+            "type": "header",
+            "properties": {
+              "title": [["Exam Sections"]]
+            },
+            "format": {
+              "toggleable": false
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-816f-9506-c5ab5a915c05": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-816f-9506-c5ab5a915c05",
+            "type": "text",
+            "properties": {
+              "title": [
+                [
+                  "The study material for each section is in the subpages below. Each topic page opens with the exam objective it covers, so you can check your coverage against the official outline. Sections 2 and 3 make up 43% of the exam between them, and Sections 4 to 6 add another 36%."
+                ]
+              ]
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-81cf-af84-d22232a29e9a": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "type": "table",
+            "content": [
+              "31741e81-b4cb-816f-a54a-fffe5ccb31da",
+              "141a4213-80d3-4b7b-b474-2e2d40f30290",
+              "3eeb8279-2fa6-4a31-a1da-b069de00078f",
+              "397c1400-a3ca-4805-b60d-59d03ada5ffd",
+              "5099fa09-29b6-4287-b045-460884e31d38",
+              "e335685b-a07b-403a-bf9a-b3b1216d24c0",
+              "2bfee83f-6f77-48d2-9516-8d38283232b1",
+              "83093e13-5982-4e6e-929a-9e36e6541bde"
+            ],
+            "format": {
+              "table_block_column_order": ["kQpF", "CrVP", "nWYz"],
+              "table_block_column_header": true,
+              "table_block_row_header": false
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-8160-a36d-d44d6981f20a": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-8160-a36d-d44d6981f20a",
+            "type": "text",
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-8150-a8f5-f00cba8d9b2c": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-8150-a8f5-f00cba8d9b2c",
+            "type": "page",
+            "properties": {
+              "title": [["Section 1: Databricks Intelligence Platform"]]
+            },
+            "content": [
+              "cb5c2f98-283e-4715-8dd9-9174caeebef6",
+              "ecfbcb1d-3e7b-4e3f-8f39-a996de71b134",
+              "49de9c70-6785-4d8e-9b2c-4d545dfbe1ed",
+              "40341e81-b4cb-81a0-9f69-dbd50a654fd6",
+              "40341e81-b4cb-8148-9695-eeffa819e8e7"
+            ],
+            "format": {
+              "page_icon": "🏗️"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-813e-bef6-c81ef55429c2": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-813e-bef6-c81ef55429c2",
+            "type": "page",
+            "properties": {
+              "title": [["Section 2: Data Ingestion and Loading"]]
+            },
+            "content": [
+              "a5129f12-2aba-42b4-9c98-b3d7026fe418",
+              "8b4f0e36-f124-46df-a2a9-9da3071fe558",
+              "a7b01ce7-ecca-418a-9737-11e5080f2c99",
+              "40341e81-b4cb-813c-9e99-eda8b501693f",
+              "40341e81-b4cb-8120-81a4-d1ceac34e7f3",
+              "40341e81-b4cb-818a-9fcd-d0049701be13",
+              "40341e81-b4cb-8181-9a08-e78c445faa73",
+              "40341e81-b4cb-8198-8649-debfe4599fad",
+              "40341e81-b4cb-8198-a8af-e9fefce8c167",
+              "40341e81-b4cb-8189-bdd2-d8515c9845a3",
+              "40341e81-b4cb-8120-9859-c3e8fb42822f"
+            ],
+            "format": {
+              "page_icon": "📥"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-812b-9f8f-dfaea3a8d48b": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-812b-9f8f-dfaea3a8d48b",
+            "type": "page",
+            "properties": {
+              "title": [["Section 3: Data Transformation and Modeling"]]
+            },
+            "content": [
+              "5612dbf5-40d1-478c-b840-ad914b65c0fc",
+              "192fa8b0-750f-4fab-9411-4e501c047f87",
+              "9f8d1dd5-4588-4ad5-8849-fa3a9c93996a",
+              "40341e81-b4cb-81f2-8fac-d0fdf4d8b6f8",
+              "40341e81-b4cb-81bb-bb6a-e720de36918e",
+              "40341e81-b4cb-817c-9567-f749192763ab",
+              "40341e81-b4cb-817d-a4b9-f3d160a9ba49",
+              "40341e81-b4cb-81d8-ad27-c1da3a0cd6e0",
+              "40341e81-b4cb-81fa-9d4f-f767080fb998",
+              "40341e81-b4cb-8198-8707-dc776ff1922e"
+            ],
+            "format": {
+              "page_icon": "⚙️"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-812d-bee3-dcf79e8a8988": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-812d-bee3-dcf79e8a8988",
+            "type": "page",
+            "properties": {
+              "title": [["Section 4: Working with Lakeflow Jobs"]]
+            },
+            "content": [
+              "70824d83-8c3d-43b6-9e20-951274bf1541",
+              "398fba71-d806-4412-8958-8f7ea69abfec",
+              "ea2932f3-d9dc-4fd2-bc36-ff0991c13c8d",
+              "40341e81-b4cb-81f6-adf6-dd5c5bf0c43c",
+              "40341e81-b4cb-8130-b57c-f3026847ebd2",
+              "40341e81-b4cb-815d-be28-cea1bba807ad"
+            ],
+            "format": {
+              "page_icon": "🗓️"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-8189-8d6d-d857bc190545": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-8189-8d6d-d857bc190545",
+            "type": "page",
+            "properties": {
+              "title": [["Section 5: Implementing CI/CD"]]
+            },
+            "content": [
+              "780a15f7-8254-41ee-86ce-dcd89799ea0b",
+              "c42e29e1-7b95-4a89-9f23-466289511e97",
+              "24865422-b4b7-4ec4-b6d9-3ea8ff6f81cf",
+              "40341e81-b4cb-8179-80b9-f5d31c22df2b",
+              "40341e81-b4cb-81c7-a13d-dffabe6e1490",
+              "40341e81-b4cb-8198-b6fe-e5c1f5fedd82",
+              "40341e81-b4cb-819f-9bb2-c3e24e518adf"
+            ],
+            "format": {
+              "page_icon": "🔀"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-8133-82d8-dea9f5065986": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-8133-82d8-dea9f5065986",
+            "type": "page",
+            "properties": {
+              "title": [["Section 6: Troubleshooting, Monitoring, and Optimization"]]
+            },
+            "content": [
+              "548f9b8b-bd98-4915-b9f1-a03d64cafc53",
+              "09ddbe09-7e3e-416e-b672-72291ffadb5f",
+              "ffaae805-fb4f-4ee2-acf2-6ee26af21d11",
+              "40341e81-b4cb-818e-a6d6-e8302fa78a5d",
+              "40341e81-b4cb-8120-af7d-e8029c252b2b",
+              "40341e81-b4cb-8174-924c-db9c0cdb8085",
+              "40341e81-b4cb-81a1-a09d-cc1171cf5b27",
+              "40341e81-b4cb-81cc-a228-d38d298e2022"
+            ],
+            "format": {
+              "page_icon": "🩺"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40341e81-b4cb-8135-8b7f-fa00736fb5a3": {
+        "value": {
+          "value": {
+            "id": "40341e81-b4cb-8135-8b7f-fa00736fb5a3",
+            "type": "page",
+            "properties": {
+              "title": [["Section 7: Governance and Security"]]
+            },
+            "content": [
+              "3ea229c6-6f01-4826-b7fd-d57899d8e94d",
+              "777adf5b-6671-4fd4-82ec-82f1cacc2245",
+              "c37b1edb-dee7-4c86-8a22-ec51cc521cf3",
+              "40341e81-b4cb-81f7-8535-fa8cd0fd94be",
+              "40341e81-b4cb-8197-bbf3-df9d93ba7615",
+              "40341e81-b4cb-813a-8f08-f7f085676e50",
+              "40341e81-b4cb-81f6-9a20-ccacacd3d425"
+            ],
+            "format": {
+              "page_icon": "🛡️"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "45eebd65-01aa-430a-a84c-bc8e33a89701": {
+        "value": {
+          "value": {
+            "id": "45eebd65-01aa-430a-a84c-bc8e33a89701",
+            "type": "divider",
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "40441e81-b4cb-8102-aa5a-de951aed412e": {
+        "value": {
+          "value": {
+            "id": "40441e81-b4cb-8102-aa5a-de951aed412e",
+            "type": "page",
+            "properties": {
+              "title": [["Archive: November 2025 Curriculum (replaced 4 May 2026)"]]
+            },
+            "content": [
+              "ca8858f0-aa1d-47d1-b7ac-fe9392f4698f",
+              "0a901194-3b77-4d81-a243-06c2a816ac78",
+              "31741e81-b4cb-81b0-b3e9-d22b8dcdc88a",
+              "31741e81-b4cb-810d-924e-cf312d5e2cb8",
+              "31741e81-b4cb-81e9-abfc-eacc5f91667d",
+              "31741e81-b4cb-81c3-8a70-ea95c7355a68",
+              "31741e81-b4cb-81af-9f2d-ceafa1ffba5d"
+            ],
+            "format": {
+              "page_icon": "🗄️"
+            },
+            "parent_id": "31741e81-b4cb-80a4-800a-c260d09bad64",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "31741e81-b4cb-816f-a54a-fffe5ccb31da": {
+        "value": {
+          "value": {
+            "id": "31741e81-b4cb-816f-a54a-fffe5ccb31da",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["Topic", [["b"]]]],
+              "kQpF": [["Section", [["b"]]]],
+              "nWYz": [["Exam Weight", [["b"]]]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "141a4213-80d3-4b7b-b474-2e2d40f30290": {
+        "value": {
+          "value": {
+            "id": "141a4213-80d3-4b7b-b474-2e2d40f30290",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["🏗️ Databricks Intelligence Platform"]],
+              "kQpF": [["1"]],
+              "nWYz": [["6%"]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "3eeb8279-2fa6-4a31-a1da-b069de00078f": {
+        "value": {
+          "value": {
+            "id": "3eeb8279-2fa6-4a31-a1da-b069de00078f",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["📥 Data Ingestion and Loading"]],
+              "kQpF": [["2"]],
+              "nWYz": [["21%", [["b"]]]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "397c1400-a3ca-4805-b60d-59d03ada5ffd": {
+        "value": {
+          "value": {
+            "id": "397c1400-a3ca-4805-b60d-59d03ada5ffd",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["⚙️ Data Transformation and Modeling"]],
+              "kQpF": [["3"]],
+              "nWYz": [["22%", [["b"]]]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "5099fa09-29b6-4287-b045-460884e31d38": {
+        "value": {
+          "value": {
+            "id": "5099fa09-29b6-4287-b045-460884e31d38",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["🗓️ Working with Lakeflow Jobs"]],
+              "kQpF": [["4"]],
+              "nWYz": [["16%"]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "e335685b-a07b-403a-bf9a-b3b1216d24c0": {
+        "value": {
+          "value": {
+            "id": "e335685b-a07b-403a-bf9a-b3b1216d24c0",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["🔀 Implementing CI/CD"]],
+              "kQpF": [["5"]],
+              "nWYz": [["10%"]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "2bfee83f-6f77-48d2-9516-8d38283232b1": {
+        "value": {
+          "value": {
+            "id": "2bfee83f-6f77-48d2-9516-8d38283232b1",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["🩺 Troubleshooting, Monitoring, and Optimization"]],
+              "kQpF": [["6"]],
+              "nWYz": [["10%"]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      },
+      "83093e13-5982-4e6e-929a-9e36e6541bde": {
+        "value": {
+          "value": {
+            "id": "83093e13-5982-4e6e-929a-9e36e6541bde",
+            "type": "table_row",
+            "properties": {
+              "CrVP": [["🛡️ Governance and Security"]],
+              "kQpF": [["7"]],
+              "nWYz": [["15%"]]
+            },
+            "parent_id": "31741e81-b4cb-81cf-af84-d22232a29e9a",
+            "parent_table": "block",
+            "alive": true,
+            "space_id": "fb48648b-6080-49b5-8131-8ef9f2650812"
+          },
+          "role": "reader"
+        }
+      }
+    }
+  }
+}

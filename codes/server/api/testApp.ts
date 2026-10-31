@@ -1,6 +1,6 @@
 // The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
 // the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms), the fake browser (a fake
-// PageRenderer), the fake folder picker and the fake folder opener. Those sit outside the app, so they survive
+// PageRenderer), the fake Notion page data (a fake NotionPages), the fake folder picker and the fake folder opener. Those sit outside the app, so they survive
 // restart() like the folders do.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +19,7 @@ import {
 import { createFakeFolderOpener, type FakeFolderOpener } from "../folderOpener";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
+import { createFakeNotionPages, type FakeNotionPages } from "../web/fakeNotionPages";
 import { createFakePageRenderer, type FakePageRenderer } from "../web/fakePageRenderer";
 import { createFakeSiteFetcher, type FakeSiteFetcher } from "../web/fakeSiteFetcher";
 
@@ -34,6 +35,9 @@ export type TestApp = {
   // The fake PageRenderer: set `browser.pages[address]` to the page as rendered, or `browser.unavailable` when no
   // browser is found; `browser.renders` lists what was rendered.
   browser: FakePageRenderer;
+  // The fake NotionPages: set `notion.pages[address]` to a Notion site's page as read from its page data (an address
+  // not listed is unsupported, so rendered); `notion.reads` lists what was read.
+  notion: FakeNotionPages;
   // Stands in for the Windows folder picker: set `next` to what the learner chooses.
   folderPicker: FakeFolderPicker;
   // Stands in for Explorer: `opened` lists the folders it was asked to open.
@@ -75,6 +79,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const exporter = createFakeOfficePdfExporter();
   const web = createFakeSiteFetcher();
   const browser = createFakePageRenderer();
+  const notion = createFakeNotionPages();
   const folderPicker = createFakeFolderPicker();
   const folderOpener = createFakeFolderOpener();
   const build = (): App =>
@@ -84,6 +89,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       exporter,
       webFetcher: web,
       pageRenderer: browser,
+      notionPages: notion,
       crawlPauseMs: 0,
       folderPicker,
       folderOpener,
@@ -98,6 +104,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     exporter,
     web,
     browser,
+    notion,
     folderPicker,
     folderOpener,
     folders,
