@@ -953,3 +953,59 @@ export const copyPrefillSchema = z.object({
   webLinks: z.array(webLinkSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;
+
+// Saves found items to a Page set: the folder the learner chose (a full path; created if it isn't there), the Web
+// links they were found from, with their Reach, and the ticked items, as Start sends them.
+export const pageSetSaveSchema = z.object({
+  folder: z.string(),
+  webLinks: z.array(webLinkSchema),
+  items: z.array(fetchedItemSchema).min(1),
+});
+export type PageSetSave = z.infer<typeof pageSetSaveSchema>;
+
+// What saving did: the folder saved to, as the server resolved it; how many items were new to the Page set (`added`),
+// replaced a page at the same address whose content changed (`replaced`), and how many of its pages are as they were
+// (`kept`: those not saved this time, and those saved with the same content).
+export const pageSetSavedSchema = z.object({
+  folder: z.string(),
+  added: z.number().int().nonnegative(),
+  replaced: z.number().int().nonnegative(),
+  kept: z.number().int().nonnegative(),
+});
+export type PageSetSaved = z.infer<typeof pageSetSavedSchema>;
+
+// A Page set's folder, for "📂 Open folder".
+export const pageSetFolderSchema = z.object({ folder: z.string() });
+
+// A file in a Page set, by its path from the Page set's folder: `pages/<name>` or `text/<name>`, the name a Document
+// name (never a folder of its own, nothing Windows forbids).
+const pageSetFileSchema = (folder: "pages" | "text") =>
+  z.string().refine((path) => {
+    const name = path.slice(folder.length + 1);
+    // eslint-disable-next-line no-control-regex -- control characters are exactly what a name can't hold
+    return path.startsWith(`${folder}/`) && /^[^\\/:*?"<>|\u0000-\u001f]+$/.test(name) && !/[ .]$/.test(name);
+  });
+
+// A Page set's index, `page-set.json`: its Web links, with their Reach, and per page: its original (`file`, as fetched,
+// as rendered for a JavaScript page), its main text as Markdown (`text`, null for a PDF, whose text the server doesn't
+// read), the address it was fetched from, its title, its main text's words (null for a PDF), its Document type, its
+// Content-Type as served (for the charset), its id (content hash) when saved, and when it was saved.
+export const pageSetPageSchema = z.object({
+  file: pageSetFileSchema("pages"),
+  text: pageSetFileSchema("text").nullable(),
+  address: webAddressSchema,
+  title: z.string().nullable(),
+  words: z.number().int().nonnegative().nullable(),
+  type: documentTypeSchema,
+  contentType: z.string(),
+  id: z.string().regex(/^[0-9a-f]{64}$/),
+  savedOn: z.iso.datetime(),
+});
+export type PageSetPage = z.infer<typeof pageSetPageSchema>;
+
+export const pageSetIndexSchema = z.object({
+  version: z.literal(1),
+  webLinks: z.array(webLinkSchema),
+  pages: z.array(pageSetPageSchema),
+});
+export type PageSetIndex = z.infer<typeof pageSetIndexSchema>;

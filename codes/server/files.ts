@@ -20,10 +20,15 @@ export async function orNullIfMissing<T>(reading: Promise<T>): Promise<T | null>
 }
 
 // Writes the file whole through a temp file beside it, so a crash never leaves half a file.
-export async function writeTextAtomically(path: string, text: string): Promise<void> {
+export function writeTextAtomically(path: string, text: string): Promise<void> {
+  return writeBytesAtomically(path, text);
+}
+
+// Writes the file whole, as writeTextAtomically does: text as UTF-8, bytes as they are.
+export async function writeBytesAtomically(path: string, data: string | Uint8Array): Promise<void> {
   const temp = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, text);
+    await writeFile(temp, data);
     await renameWithRetries(temp, path);
   } finally {
     await rm(temp, { force: true });

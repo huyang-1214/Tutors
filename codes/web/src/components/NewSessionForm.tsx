@@ -8,6 +8,7 @@ import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
+import { SavePageSetButton, SavePageSetPanel, useSavePageSet } from "./SavePageSet";
 import { FoundItemRows, listedLinks, totalWords, useWebLinks, WebLinkRow, webLinksToSend } from "./WebLinks";
 
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
@@ -60,6 +61,9 @@ export function NewSessionForm({
     files.flatMap(({ sha256 }) => (sha256 === null ? [] : [sha256])),
   );
   const toSend = webLinksToSend(listed);
+  // Found pages can be saved to a Page set instead, or as well.
+  const pageSet = useSavePageSet(listed);
+  const pagesListed = listed.some(({ link }) => link.ended !== null);
   const words = totalWords(
     listed,
     files.map((dropped) => dropped.words),
@@ -224,10 +228,18 @@ export function NewSessionForm({
       <div className="form-footer">
         <ModelSelect value={model} disabled={creating} onChange={setModel} />
         <span className="muted">{strings.lockNote}</span>
+        {pagesListed && (
+          <SavePageSetButton
+            pageSet={pageSet}
+            label={homeStrings.pageSet.saveTicked}
+            disabled={creating || web.running !== null}
+          />
+        )}
         <button type="submit" className="primary-button" disabled={!canStart}>
           {strings.start}
         </button>
       </div>
+      <SavePageSetPanel pageSet={pageSet} />
       {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
       {createError !== null && <p className="problem">{createError}</p>}
     </form>

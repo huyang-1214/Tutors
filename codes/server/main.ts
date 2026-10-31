@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { serverHost, serverPort, serverUrl } from "../shared/ports";
 import { createApp, type AppFolders } from "./app";
 import { fakeClaudeScript } from "./claude/fakeClaudeScript";
+import { createDesktopFolderOpener } from "./folderOpener";
 import { createScriptedRunner } from "./claude/scriptedRunner";
 import { createSdkRunner } from "./claude/sdkRunner";
 import { createPowerShellOfficePdfExporter } from "./ingest/officePdfExporter";
@@ -35,6 +36,7 @@ const app = createApp({
   webFetcher: createNodeWebFetcher(),
   pageRenderer: createBrowserPageRenderer(),
   folderPicker: createWindowsFolderPicker(),
+  folderOpener: createDesktopFolderOpener(),
   sessionsFolderLock: sessionsFolderLock(process.env),
   webRoot: dev ? undefined : join(codesDir, "dist", "web"),
 });

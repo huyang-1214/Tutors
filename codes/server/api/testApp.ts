@@ -1,7 +1,7 @@
 // The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
 // the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms), the fake browser (a fake
-// PageRenderer) and the fake folder picker.
-// Those sit outside the app, so they survive restart() like the folders do.
+// PageRenderer), the fake folder picker and the fake folder opener. Those sit outside the app, so they survive
+// restart() like the folders do.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,6 +16,7 @@ import {
   type CompactScript,
   type ScriptedRunner,
 } from "../claude/scriptedRunner";
+import { createFakeFolderOpener, type FakeFolderOpener } from "../folderOpener";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
 import { createFakePageRenderer, type FakePageRenderer } from "../web/fakePageRenderer";
@@ -35,6 +36,8 @@ export type TestApp = {
   browser: FakePageRenderer;
   // Stands in for the Windows folder picker: set `next` to what the learner chooses.
   folderPicker: FakeFolderPicker;
+  // Stands in for Explorer: `opened` lists the folders it was asked to open.
+  folderOpener: FakeFolderOpener;
   folders: AppFolders;
   // Replaces a step's default reply (fake Claude's) for the rest of the test.
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
@@ -73,6 +76,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const web = createFakeSiteFetcher();
   const browser = createFakePageRenderer();
   const folderPicker = createFakeFolderPicker();
+  const folderOpener = createFakeFolderOpener();
   const build = (): App =>
     createApp({
       folders,
@@ -82,6 +86,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       pageRenderer: browser,
       crawlPauseMs: 0,
       folderPicker,
+      folderOpener,
       sessionsFolderLock: sessionsFolderLock(options.env ?? {}),
       webRoot: options.webRoot,
     });
@@ -94,6 +99,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     web,
     browser,
     folderPicker,
+    folderOpener,
     folders,
     setReply(step, reply) {
       replies.set(step, reply as ClaudeScript);

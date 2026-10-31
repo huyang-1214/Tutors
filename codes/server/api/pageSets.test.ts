@@ -1,0 +1,293 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FakePage } from "../web/fakeSiteFetcher";
+import { crawlToEnd, createTestApp, gatedReply, postSession, setLanguage, type TestApp } from "./testApp";
+
+const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
+// A paragraph of `count` words.
+const words = (count: number, word = "rain"): string =>
+  `<p>${Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ")}</p>`;
+
+const link = "https://x.com/guide/";
+const underLink = { address: link, reach: "under" } as const;
+
+let app: TestApp;
+// Where the learner keeps Page sets: outside any Sessions folder.
+let studyFolder: string;
+
+beforeEach(async () => {
+  app = await createTestApp();
+  studyFolder = mkdtempSync(join(tmpdir(), "page-sets-"));
+  Object.assign(app.web.site.pages, {
+    "https://x.com/robots.txt": { contentType: "text/plain", body: "" },
+    [link]: html(
+      `<head><title>The water cycle</title></head><body><nav><a href="a.html">A</a> <a href="notes.txt">Notes</a></nav>
+       <main>${words(40)}</main></body>`,
+    ),
+    "https://x.com/guide/a.html": html(`<head><title>Evaporation</title></head><body>${words(35, "sun")}</body>`),
+    "https://x.com/guide/notes.txt": { contentType: "text/plain", body: "Notes on rain and snow." },
+  } satisfies Record<string, FakePage>);
+});
+
+afterEach(async () => {
+  await app.cleanup();
+  rmSync(studyFolder, { recursive: true, force: true });
+});
+
+// What the form sends for the ticked items: each by its id, with the name it showed.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- items are checked field by field
+const ticked = (items: any[]) => items.map(({ id, name }) => ({ id, name }));
+
+function savePageSet(body: unknown): Promise<Response> {
+  return app.request("/api/page-sets/save", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- checked field by field
+const readPageSet = (folder: string): any => JSON.parse(readFileSync(join(folder, "page-set.json"), "utf8"));
+
+describe("saving found pages as a Page set", () => {
+  it("writes each ticked page as fetched, its main text and an index, into a folder it creates", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const [home, evaporation, notes] = crawl.items;
+    const folder = join(studyFolder, "Water cycle");
+
+    const response = await savePageSet({ folder, webLinks: [underLink], items: ticked([home, notes]) });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ folder, added: 2, replaced: 0, kept: 0 });
+    expect(readdirSync(folder).sort()).toEqual(["page-set.json", "pages", "text"]);
+    expect(readdirSync(join(folder, "pages")).sort()).toEqual(["The water cycle.html", "notes.txt"]);
+    expect(readdirSync(join(folder, "text")).sort()).toEqual(["The water cycle.md", "notes.md"]);
+    expect(readFileSync(join(folder, "pages", "The water cycle.html"), "utf8")).toBe(
+      app.web.site.pages[link]!.body as string,
+    );
+    expect(readFileSync(join(folder, "text", "The water cycle.md"), "utf8")).toMatch(
+      /^# The water cycle\n\nrain0 rain1/,
+    );
+    expect(readFileSync(join(folder, "text", "notes.md"), "utf8")).toBe("Notes on rain and snow.\n");
+
+    const pageSet = readPageSet(folder);
+    expect(pageSet.webLinks).toEqual([underLink]);
+    expect(pageSet.pages).toEqual([
+      {
+        file: "pages/The water cycle.html",
+        text: "text/The water cycle.md",
+        address: link,
+        title: "The water cycle",
+        words: 40,
+        type: "html",
+        contentType: "text/html; charset=utf-8",
+        id: home.id,
+        savedOn: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+      },
+      {
+        file: "pages/notes.txt",
+        text: "text/notes.md",
+        address: "https://x.com/guide/notes.txt",
+        title: null,
+        words: 5,
+        type: "txt",
+        contentType: "text/plain",
+        id: notes.id,
+        savedOn: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+      },
+    ]);
+    expect(evaporation.id).not.toBeNull();
+  });
+
+  it("adds new pages, replaces changed ones keeping their file names, keeps the rest and merges the links", async () => {
+    const folder = join(studyFolder, "Water cycle");
+    const first = await crawlToEnd(app, link);
+    const [home, evaporation] = first.items;
+    await savePageSet({ folder, webLinks: [underLink], items: ticked([home, evaporation]) });
+    const homeSaved = readPageSet(folder).pages[0];
+
+    // The site changes a page, and another link has a page with a title already in the Page set.
+    const other = "https://x.com/other/";
+    const linkedOther = { address: other, reach: "linked", clicks: 1 } as const;
+    Object.assign(app.web.site.pages, {
+      "https://x.com/guide/a.html": html(
+        `<head><title>Evaporation and condensation</title></head><body>${words(50, "fog")}</body>`,
+      ),
+      [other]: html(`<head><title>The water cycle</title></head><body>${words(45, "sea")}</body>`),
+    });
+    const again = await crawlToEnd(app, link);
+    const [, changed, notes] = again.items;
+    expect(changed.id).not.toBe(evaporation.id);
+    const otherCrawl = await crawlToEnd(app, other, { reach: "linked", clicks: 1 });
+
+    const response = await savePageSet({
+      folder,
+      webLinks: [{ address: link, reach: "linked", clicks: 2 }, linkedOther],
+      items: ticked([again.items[0], changed, notes, otherCrawl.items[0]]),
+    });
+
+    expect(await response.json()).toEqual({ folder, added: 2, replaced: 1, kept: 1 });
+    const pageSet = readPageSet(folder);
+    expect(pageSet.webLinks).toEqual([{ address: link, reach: "linked", clicks: 2 }, linkedOther]);
+    expect(
+      pageSet.pages.map(({ file, text, title }: { file: string; text: string; title: string }) => [file, text, title]),
+    ).toEqual([
+      ["pages/The water cycle.html", "text/The water cycle.md", "The water cycle"],
+      ["pages/Evaporation.html", "text/Evaporation.md", "Evaporation and condensation"],
+      ["pages/notes.txt", "text/notes.md", null],
+      ["pages/The water cycle (2).html", "text/The water cycle (2).md", "The water cycle"],
+    ]);
+    expect(pageSet.pages[0]).toEqual(homeSaved);
+    expect(pageSet.pages[1]).toMatchObject({ id: changed.id, words: 50, address: "https://x.com/guide/a.html" });
+    expect(readFileSync(join(folder, "pages", "Evaporation.html"), "utf8")).toContain("fog49");
+    expect(readFileSync(join(folder, "text", "Evaporation.md"), "utf8")).toMatch(/^# Evaporation and condensation\n/);
+    expect(readFileSync(join(folder, "text", "The water cycle (2).md"), "utf8")).toContain("sea0");
+    expect(readdirSync(join(folder, "pages"))).toHaveLength(4);
+  });
+});
+
+describe("refusing to save a Page set", () => {
+  // Saves the start page into the folder as typed; answers the response.
+  const saveStartPage = async (folder: string): Promise<Response> => {
+    const crawl = await crawlToEnd(app, link);
+    return savePageSet({ folder, webLinks: [underLink], items: ticked([crawl.items[0]]) });
+  };
+
+  it.each([
+    [
+      "a folder holding other files",
+      (folder: string) => writeFileSync(join(folder, "thesis.docx"), "x"),
+      (folder: string) =>
+        `${folder} holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.`,
+    ],
+    [
+      "a folder whose page-set.json can't be read",
+      (folder: string) => writeFileSync(join(folder, "page-set.json"), "{"),
+      (folder: string) => `The page-set.json in ${folder} can't be read, so nothing was saved.`,
+    ],
+    [
+      "a Page set listing the start page at a file outside its folder",
+      (folder: string) =>
+        writeFileSync(
+          join(folder, "page-set.json"),
+          JSON.stringify({
+            version: 1,
+            webLinks: [],
+            pages: [
+              {
+                file: "pages/..\\..\\outside.html",
+                text: null,
+                address: link,
+                title: null,
+                words: 1,
+                type: "html",
+                contentType: "text/html",
+                id: "0".repeat(64),
+                savedOn: "2026-10-31T10:00:00.000Z",
+              },
+            ],
+          }),
+        ),
+      (folder: string) => `The page-set.json in ${folder} can't be read, so nothing was saved.`,
+    ],
+  ])("refuses %s, writing nothing", async (_, prepare, refusal) => {
+    const folder = join(studyFolder, "Mine");
+    mkdirSync(folder);
+    prepare(folder);
+    const before = readdirSync(folder);
+
+    const response = await saveStartPage(folder);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: refusal(folder) });
+    expect(readdirSync(folder)).toEqual(before);
+  });
+
+  it("refuses a path that isn't a full one, a file, and a folder inside a Sessions folder", async () => {
+    writeFileSync(join(studyFolder, "notes.txt"), "x");
+
+    for (const [folder, error] of [
+      ["Water cycle", "Give the folder's full path, e.g. D:\\Study\\Databricks"],
+      [join(studyFolder, "notes.txt"), `${join(studyFolder, "notes.txt")} is a file, not a folder.`],
+      [app.folders.sessionsFolder, "Page sets are kept outside Sessions folders. Choose another folder."],
+      [
+        join(app.folders.sessionsFolder, "Pages"),
+        "Page sets are kept outside Sessions folders. Choose another folder.",
+      ],
+    ]) {
+      const response = await saveStartPage(folder!);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error });
+    }
+    expect(readdirSync(app.folders.sessionsFolder)).toEqual([]);
+  });
+
+  it("refuses in Chinese when the Language is Chinese", async () => {
+    await setLanguage(app, "zh");
+    const folder = join(studyFolder, "Mine");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "thesis.docx"), "x");
+
+    const response = await saveStartPage(folder);
+
+    expect(await response.json()).toEqual({
+      error: `${folder} 里有其他文件，不是网页集。请选择一个空文件夹，或要添加到的网页集。`,
+    });
+  });
+});
+
+describe("saving a Page set while Claude is working", () => {
+  it("saves at once and fetches nothing", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const gate = gatedReply({ summary: "Rain falls.", ideas: [], glossary: [] });
+    app.setReply("brief", gate.reply);
+    await postSession(app, { name: "Rain", files: [{ name: "rain.txt", content: "Rain falls from clouds." }] });
+    await gate.reached;
+    const fetched = app.web.requests.length;
+
+    const response = await savePageSet({
+      folder: join(studyFolder, "Water cycle"),
+      webLinks: [underLink],
+      items: ticked(crawl.items),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ added: 3 });
+    expect(app.web.requests).toHaveLength(fetched);
+    gate.release();
+    await app.whenIdle("Rain");
+  });
+});
+
+describe("choosing and opening a Page set's folder", () => {
+  it("opens the Windows folder picker, asking for a folder for the Page set", async () => {
+    app.folderPicker.next = "D:\\Study\\Databricks";
+
+    const response = await app.request("/api/page-sets/browse", { method: "POST" });
+
+    expect(await response.json()).toEqual({ folder: "D:\\Study\\Databricks" });
+    expect(app.folderPicker.descriptions).toEqual(["Choose a folder for the Page set"]);
+  });
+
+  it("opens a saved Page set's folder in Explorer, and nothing that isn't a Page set", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const folder = join(studyFolder, "Water cycle");
+    await savePageSet({ folder, webLinks: [underLink], items: ticked([crawl.items[0]]) });
+    const reveal = (path: string) =>
+      app.request("/api/page-sets/reveal", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ folder: path }),
+      });
+
+    expect((await reveal(folder)).status).toBe(204);
+    expect(app.folderOpener.opened).toEqual([folder]);
+
+    const refused = await reveal(join(folder, "pages", "The water cycle.html"));
+    expect(refused.status).toBe(400);
+    expect((await reveal(studyFolder)).status).toBe(400);
+    expect(app.folderOpener.opened).toEqual([folder]);
+  });
+});

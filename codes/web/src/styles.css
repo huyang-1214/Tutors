@@ -263,6 +263,45 @@ button {
   cursor: default;
 }
 
+/* Saving found pages as a Page set: the button beside Start (or ending the Welcome dialog), the folder row and what
+   the last save did. */
+.page-set-row,
+.page-set-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+}
+
+.page-set-row .folder-input {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.form-footer button:not(.link-button, .primary-button),
+.page-set-row button:not(.link-button, .primary-button) {
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.form-footer button:disabled,
+.page-set-row button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-set-saved span:first-child {
+  overflow-wrap: anywhere;
+}
+
+.save-pages-entry {
+  margin: 12px 0 0;
+}
+
 .web-address,
 .web-link-progress .muted {
   overflow-wrap: anywhere;
@@ -1522,6 +1561,13 @@ button {
   color: var(--text);
   border-radius: 10px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+}
+
+/* The Welcome page's "Save pages from a link": the link row and its found pages need a wider card. */
+.dialog.save-pages-dialog {
+  width: min(880px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
 }
 
 .dialog h2 {

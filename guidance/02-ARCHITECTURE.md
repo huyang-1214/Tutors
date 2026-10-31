@@ -92,10 +92,12 @@ tsconfig worth copying: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverrid
                              # browser, for tests), crawler.ts,
                              # robots.ts, scope.ts (scopeOf; reachOf: a Reach's fetches/follows by clicks), links.ts,
                              # contentType.ts (charsetOfContentType, mimeTypeOf),
-                             # crawls.ts (the crawl jobs), fetchedPages.ts (the fetched-pages store)
+                             # crawls.ts (the crawl jobs), fetchedPages.ts (the fetched-pages store),
+                             # pageSetStore.ts (Page sets saved to a folder the learner picks)
       settings/              # settingsStore.ts (the only settings.json reader/writer),
                              # sessionsFolders.ts (+ Windows folder picker)
-      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, crawlRoutes.ts,
+      folderOpener.ts        # opening a folder in Explorer (seam; a fake records it)
+      api/                   # routes.ts, settingsRoutes.ts, sessionsFolderRoutes.ts, crawlRoutes.ts, pageSetRoutes.ts,
                              # testApp.ts (test harness), translationTestSupport.ts (the Translation tests'
                              # helpers), *.test.ts
     web/                     # Vite root
@@ -117,6 +119,8 @@ web ──HTTP + SSE──▶ api (routes) ──▶ SessionService (queue per S
 web ──HTTP + SSE──▶ crawlRoutes ──▶ Crawls ─▶ Crawler ─▶ WebFetcher [seam: node http/https | fake site]
                                                          └▶ PageRenderer [seam: Edge/Chrome | fake browser]
                                       └─▶ FetchedPagesStore (cache folder) ◀── SessionStore.create (Start)
+web ──HTTP──▶ pageSetRoutes ──▶ PageSetStore ─▶ FetchedPagesStore (reads originals; never fetches)
+                     └─▶ FolderPicker [seam: Windows dialog | fake], FolderOpener [seam: Explorer | fake]
 ```
 
 | Module | Interface | Hides |
@@ -137,7 +141,8 @@ web ──HTTP + SSE──▶ crawlRoutes ──▶ Crawls ─▶ Crawler ─▶
 | **OfficePdfExporter** (seam) | `missingApplication(type)`, `exportPdf(in, out, type)` | PowerShell COM (real) or fake writing a stub PDF and counting calls. |
 | **SessionService** | `createSessionService(store, handle, language)`: `createSession, view, run(sessionId, command), remove, subscribe, whenIdle, hasQueuedCommands`; handlers get `context = {setBusy, signal, workingFor(modes)}` | One promise-chain queue per Session (case-insensitive id), busy state, last error + Retry, cancellation, listeners. Each view is the records overlaid in `language()` with the offer to translate; `subscribe` brings the Session's saved files into the current Language (`renderFilesInLanguage`). `workingFor` says which Modes' Start over cancels a running command (translateSession, piece by piece). |
 | **SettingsStore** | `createSettingsStore(settingsFile) → {read, language, setLanguage, quizLength, grillFormats, save}` | settings.json: read once at startup, held in memory, each `save(change)` merged into the copy and written atomically, one at a time (so two folder saves never overwrite each other); a known key that doesn't fit is dropped alone, unknown keys kept. The Language is held in memory only: `"en"` at each launch, `setLanguage` changing it until the app is closed. `quizLength()` is the saved `quizLength`, else 4; it is saved with `save({quizLength})`. `grillFormats()` is the saved `grillFormats`, else `["open"]`; it is saved with `save({grillFormats})`. |
-| **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` | The saved list (through the SettingsStore), folder checks, switching. |
+| **PageSetStore** | `createPageSetStore({fetchedPages, language, sessionsFolders}) → {save(folder, {webLinks, pages: FetchedItem[]}) → {folder, added, replaced, kept}, locate(folder)}` | A Page set's folder (see Page set below): a full path, created if missing; refused (`PageSetError`, worded in the Language) when it is a file, inside a listed Sessions folder, holds other files without a `page-set.json`, or its `page-set.json` doesn't parse. Reads every original from the FetchedPagesStore by id before writing (an id it doesn't hold is refused); a page whose address is in the Page set with the same id is kept, with another id replaced keeping its file names; new pages named from the item's name (the Document name rule, its type's extension; " (2)" for a stem in use, case-insensitively, in the index or on disk); Web links merged by address (the newest Reach wins). Files written atomically, `page-set.json` last; saves run one at a time. `locate` gives a folder holding a `page-set.json` as a full path, else "This folder isn't a Page set." |
+| **sessionsFolders** | `createSessionsFolderControl({settings, defaultFolder, lock, isBusy, open}) → {list, change, refuseIfLocked}`, `createWindowsFolderPicker` (`pickFolder(description)`) | The saved list (through the SettingsStore), folder checks, switching. |
 | **strings** | `stringsFor(language) → {labels, shell, home, briefing, grill, learn, server}`; web: `useStrings()`, `useLanguage()`, `<LanguageProvider>` | Every user-facing string in English and Chinese; the Chinese dictionaries are typed against the English, so a missing one fails the typecheck. Strings with values are functions. |
 | **Translations** (pure; `shared/translations.ts`, `translationPieces.ts`, `translationAdditions.ts`) | translations: `overlayRecords / overlaySession / overlayGrill / overlayLearn(…, language)`, `languageOf`, `hasVersionIn`, `shownIn`, `shownTexts`, `textOf`, `withTranslation`, `isLearnersOwn`, `otherLanguage`; translationPieces: `allPieces`, `missingPieces`, `unitsOf`, `modesOf`, `savedIn`, `pieceName`, `translationOffer`, `translationMinutes`; translationAdditions: `withAdditionIn`, `grillWithAdditionsIn`, `withExplanationAsFeedback` | Each record's `writtenIn` (else Han detection) and `translations`; the overlay (text from the current Language's version, everything else from the original; no bookkeeping fields); one table of what each kind of Piece is made of, which Modes it belongs to, which record keeps it and its name; the pieces in translation order (Briefing first); the learner's own words never counted; the additions rule (text Claude adds goes on the version in the Language of its call, which becomes the original when it was a Translation; the other version counts as missing). The view, prompts, saved pages and the Summary file are built from the overlay; commands save to the originals. |
 | **api** | Hono app | Thin: parse with zod, call module, map errors. |
@@ -254,6 +259,14 @@ Ids: ideas `i1..`, questions `r<round>q<n>`, notes `n1..`.
 
 `codes/cache/fetched-addresses/<sha256 of the address>.json`: `FetchedAddress { address, sha256, etag?, lastModified? }`, what an address (as linked) held when last fetched and its server's validators. A later crawl sends them (`If-None-Match` / `If-Modified-Since`); on 304 it reuses the original held, downloading nothing and not pausing after. A server that sent no validators is fetched in full again.
 
+### Page set (a folder the learner picks, never inside a Sessions folder)
+```
+page-set.json      PageSetIndex { version: 1, webLinks: WebLink[], pages: PageSetPage[] }, written last
+pages/<name>.<ext> each page's original as fetched (from the fetched-pages store), named after its title
+text/<name>.md     its main text: an HTML page's main text, a text file's text, a converted file's text
+```
+`PageSetPage { file: "pages/…", text: "text/…" | null (a PDF, or a file that can't be converted), address (final, http/https), title | null, words | null, type, contentType (as served, for the charset), id (content hash when saved), savedOn }`. Paths are checked on every read: `pages/` or `text/` then one file name with nothing Windows forbids, so an edited index can't reach outside the folder. Saving again never deletes: pages not saved this time, and their files, stay.
+
 Beside it, `codes/cache/<sha256>-pdf-text-v<pdfTextVersion>.txt`: a PDF Document's text layer (`""` for a scan or a locked PDF), read lazily the first time a Lesson's Visual checks need it and written atomically, so Sessions made before it need no re-ingest.
 
 ### Converters (each labels locations so Claude can cite)
@@ -312,10 +325,13 @@ Routes not about one Session live outside `/api/sessions/` so no Session name co
 | `GET /api/crawls/:id` | | `CrawlView` (each with the request's `reach`, and `clicks` for `"linked"`): `running {found, fetching, rendering}` (`rendering`: reading pages with the browser, from the first render on) \| `done`/`stoppedAtLimit`/`cancelled {items: FoundItem[], duplicates, onlyStartPage, noBrowser}` (`duplicates`: items left out because an earlier one has their content; the limit counts them; `onlyStartPage`: an Under-this-address crawl ended `done` with one item, for the form's hint; `noBrowser`: a page needed rendering and neither Edge nor Chrome was found) \| `refused {refusal}` |
 | `GET /api/crawls/:id/events` | | SSE: the `CrawlView` now, then at each change; the stream ends after the ended view |
 | `POST /api/crawls/:id/cancel` | | the ended `CrawlView`, keeping what was found |
+| `POST /api/page-sets/save` | `{ folder, webLinks: WebLink[], items: [{id, name}] }` (at least one item) | `{ folder (full path), added, replaced, kept }`; a refused folder is 400, worded in the Language. Allowed while Claude is working; never fetches |
+| `POST /api/page-sets/browse` | | `{ folder: string \| null }`: the Windows folder picker, "Choose a folder for the Page set" |
+| `POST /api/page-sets/reveal` | `{ folder }` | 204 once Explorer is asked to open it; a folder without a `page-set.json` is 400 (Explorer would run a program given in its place) |
 
 `FoundItem { id (content hash) | null, name, address, type | null, words | null, readable, problem?, alreadyFetched }`.
 
-Errors: `{ error: string }`. `SessionNotFoundError`, `CrawlNotFoundError` → 404; name, document, Web link, invalid-folder, sessions-folder errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
+Errors: `{ error: string }`. `SessionNotFoundError`, `CrawlNotFoundError` → 404; name, document, Web link, invalid-folder, sessions-folder, Page set errors → 400; rule errors (`GrillRuleError`, `LearnRuleError`, `SessionRuleError`) → 409; `ZodError` → 400 "Invalid request."; else 500.
 
 Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted text get viewer content types, anything else downloads (no Document ever runs as a web page).
 
@@ -332,3 +348,4 @@ Busy messages: "Reading documents…", "Looking for your ideas in the documents�
 - Delete with folder also removes `~/.claude/projects/<cwd with every non-alphanumeric char → "-">` (case-insensitive match). `CLAUDE_CONFIG_DIR` overrides `~/.claude`. Start over deletes just `<sdkSessionId>.jsonl` and `<sdkSessionId>/` there.
 - Claude only gets the `Read` tool. Lesson text from Claude goes through the safe renderer (escape everything, then allow only a tiny markup set).
 - Only the server fetches the web, through the WebFetcher: http/https only, never this computer's or link-local addresses (checked on every redirect hop, and each hop connects only to the addresses checked), robots.txt obeyed. Claude never fetches. Pages built by JavaScript are rendered by the server in the installed Edge or Chrome (the PageRenderer, ADR 0008), which runs the site's scripts on this computer, so it is locked down: every request it makes, redirects and web sockets included, goes through the server's checking proxy under the same address rules, pinned to the addresses checked; a fresh temporary profile each launch (never the learner's sign-ins or cookies); no images, media, fonts or service workers; it never navigates away from the page once loaded. A Session's addresses (Web links, Documents' `address`) must be http/https, so no link built from one can run script. A fetched item is found by its content hash only, so an id from a request never reaches outside the fetched-pages folder.
+- A Page set is written only inside the folder chosen: file names made safe as Document names are, every path in `page-set.json` checked as it is read, and each write checked to resolve inside the folder. It is never saved inside a Sessions folder, nor into a folder holding other files. "📂 Open folder" opens only a folder holding a `page-set.json`, as Explorer would run a program given in a folder's place.

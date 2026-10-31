@@ -1,5 +1,5 @@
-// Errors the API maps to status codes: not found → 404, name, Document, Web link, Sessions folder and restore folder
-// problems → 400, rule errors → 409.
+// Errors the API maps to status codes: not found → 404, name, Document, Web link, Sessions folder, Page set and
+// restore folder problems → 400, rule errors → 409.
 import type { SessionCommand } from "../shared/schemas";
 
 export class SessionNotFoundError extends Error {
@@ -30,6 +30,10 @@ export class DocumentError extends Error {}
 
 // A Sessions folder change the app refuses: a bad path, a folder it can't use, or a switch while Claude works.
 export class SessionsFolderError extends Error {}
+
+// A folder the app won't save a Page set to or open one from: not a full path, a file, inside a Sessions folder,
+// holding other files, or with an unreadable `page-set.json`. Worded in the Language.
+export class PageSetError extends Error {}
 
 // A folder to restore a Session from that the app can't use: not a full path, not there, or not a whole Session.
 export class InvalidFolderError extends Error {}

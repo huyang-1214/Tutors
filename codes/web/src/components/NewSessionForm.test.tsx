@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CopyPrefill, CrawlEnd, CrawlView, FoundItem } from "../../../shared/schemas";
+import { FakeEventSource } from "../fakeEventSource";
 import { renderInChinese } from "../renderInChinese";
 import { NewSessionForm } from "./NewSessionForm";
 
@@ -271,24 +272,6 @@ describe("converted documents on the new-Session form", () => {
   });
 });
 
-// A crawl's events stream as the test plays it: each EventSource opened is kept, and `emit` sends it a view.
-class FakeEventSource {
-  static readonly CLOSED = 2;
-  static opened: FakeEventSource[] = [];
-  onmessage: ((message: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  readyState = 1;
-  constructor(readonly url: string) {
-    FakeEventSource.opened.push(this);
-  }
-  close(): void {
-    this.readyState = FakeEventSource.CLOSED;
-  }
-  emit(view: CrawlView): void {
-    act(() => this.onmessage?.({ data: JSON.stringify(view) }));
-  }
-}
-
 describe("a Web link on the new-Session form", () => {
   const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
   const guide = "https://example.com/guide/";
@@ -329,15 +312,22 @@ describe("a Web link on the new-Session form", () => {
     ({ ...ended("done", items, url), reach: "linked", clicks }) as CrawlView;
 
   // Every request the form makes, and the answers: a started crawl runs, a cancel answers `cancelled`, a check
-  // answers "none" for each file; Start never answers.
+  // answers "none" for each file; the folder picker answers `browsed`, saving a Page set `saveAnswer`, opening its
+  // folder nothing; Start never answers.
   const requests: { path: string; body: unknown }[] = [];
   let cancelled: CrawlView = ended("cancelled", []);
   let startAnswer: (url: string) => Response = (url) => Response.json(running(url), { status: 201 });
+  let browsed: string | null = null;
+  const savedAll = (body: { folder: string; items: unknown[] }) =>
+    Response.json({ folder: body.folder, added: body.items.length, replaced: 0, kept: 0 });
+  let saveAnswer: (body: { folder: string; items: unknown[] }) => Response = savedAll;
 
   beforeEach(() => {
     requests.length = 0;
     FakeEventSource.opened = [];
     startAnswer = (url) => Response.json(running(url), { status: 201 });
+    browsed = null;
+    saveAnswer = savedAll;
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal(
       "fetch",
@@ -350,6 +340,9 @@ describe("a Web link on the new-Session form", () => {
           const { files } = body as { files: { name: string }[] };
           return Response.json({ files: files.map(({ name }) => ({ name, conversion: "cached" })) });
         }
+        if (path === "/api/page-sets/browse") return Response.json({ folder: browsed });
+        if (path === "/api/page-sets/save") return saveAnswer(body as { folder: string; items: unknown[] });
+        if (path === "/api/page-sets/reveal") return new Response(null, { status: 204 });
         return new Promise(() => {});
       }),
     );
@@ -803,6 +796,102 @@ describe("a Web link on the new-Session form", () => {
       .at(-1)!
       .emit({ ...ended("done", [page(2)], "https://example.org/"), onlyStartPage: true } as CrawlView);
     expect(screen.getByText("这个地址下没有找到其他网页。试试“此网页链接到的网页”。")).toBeTruthy();
+  });
+
+  describe("saving the ticked pages as a Page set", () => {
+    const saveTicked = "💾 Save ticked pages to a folder…";
+    const pathOf = (path: string) => requests.filter((request) => request.path === path);
+
+    it("offers Save beside Start once pages are listed, suggests a folder named after the start page, and saves the ticked pages", async () => {
+      const { user, find, stream, start } = renderLinkForm();
+      browsed = "D:\\Study";
+      expect(screen.queryByRole("button", { name: saveTicked })).toBeNull();
+
+      await find(guide);
+      stream().emit(ended("done", [page(1, { name: "The water cycle.html" }), page(2), page(3, { readable: false })]));
+      const save = screen.getByRole("button", { name: saveTicked });
+      expect(save.closest(".form-footer")).not.toBeNull();
+      await user.click(screen.getByRole("checkbox", { name: "🌐 Page 2.html" }));
+      await user.click(save);
+      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+      expect(pathOf("/api/page-sets/browse")).toHaveLength(1);
+      const folder = screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
+      expect(folder.value).toBe("D:\\Study\\The water cycle");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(pathOf("/api/page-sets/save").map(({ body }) => body)).toEqual([
+        {
+          folder: "D:\\Study\\The water cycle",
+          webLinks: [underGuide],
+          items: [{ id: page(1).id, name: "The water cycle.html" }],
+        },
+      ]);
+      expect(await screen.findByText("Saved 1 page to D:\\Study\\The water cycle")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "📂 Open folder" }));
+      expect(pathOf("/api/page-sets/reveal").map(({ body }) => body)).toEqual([
+        { folder: "D:\\Study\\The water cycle" },
+      ]);
+      expect(pathOf("/api/sessions")).toEqual([]);
+      expect(start.disabled).toBe(false);
+    });
+
+    it("keeps a chosen folder that is already named after the start page, and says what saving into a Page set did", async () => {
+      const { user, find, stream } = renderLinkForm();
+      browsed = "D:\\Study\\Page 1";
+      saveAnswer = (body) => Response.json({ folder: body.folder, added: 1, replaced: 1, kept: 4 });
+
+      await find(guide);
+      stream().emit(ended("done", [page(1), page(2)]));
+      await user.click(screen.getByRole("button", { name: saveTicked }));
+      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+      expect((screen.getByLabelText("Folder for the Page set") as HTMLInputElement).value).toBe("D:\\Study\\Page 1");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(await screen.findByText("Saved 2 pages to D:\\Study\\Page 1")).toBeTruthy();
+      expect(screen.getByText("1 new, 1 updated; the Page set's other pages are kept")).toBeTruthy();
+    });
+
+    it("shows why a folder was refused, and saves to a typed folder", async () => {
+      const { user, find, stream } = renderLinkForm();
+      const refusal =
+        "D:\\Thesis holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.";
+      saveAnswer = (body) =>
+        body.folder === "D:\\Thesis"
+          ? Response.json({ error: refusal }, { status: 400 })
+          : Response.json({ folder: body.folder, added: 1, replaced: 0, kept: 0 });
+
+      await find(guide);
+      stream().emit(ended("done", [page(1)]));
+      await user.click(screen.getByRole("button", { name: saveTicked }));
+      await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Thesis");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(refusal)).toBeTruthy();
+
+      await user.type(screen.getByLabelText("Folder for the Page set"), "\\Rain");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Saved 1 page to D:\\Thesis\\Rain")).toBeTruthy();
+      expect(screen.queryByText(refusal)).toBeNull();
+    });
+
+    it("speaks Chinese", async () => {
+      const user = userEvent.setup();
+      browsed = "D:\\Study";
+      saveAnswer = (body) => Response.json({ folder: body.folder, added: 1, replaced: 1, kept: 0 });
+      renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
+      await user.type(screen.getByLabelText("网址"), guide);
+      await user.click(screen.getByRole("button", { name: "查找网页" }));
+      FakeEventSource.opened.at(-1)!.emit(ended("done", [page(1), page(2)]));
+
+      await user.click(screen.getByRole("button", { name: "💾 把勾选的网页保存到文件夹…" }));
+      await user.click(screen.getByRole("button", { name: "📂 浏览…" }));
+      expect((screen.getByLabelText("网页集的文件夹") as HTMLInputElement).value).toBe("D:\\Study\\Page 1");
+      expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "保存" }));
+
+      expect(await screen.findByText("已把 2 个网页保存到 D:\\Study\\Page 1")).toBeTruthy();
+      expect(screen.getByText("新增 1 个，更新 1 个；网页集里的其他网页都保留")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "📂 打开文件夹" })).toBeTruthy();
+    });
   });
 });
 

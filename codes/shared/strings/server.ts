@@ -1,5 +1,6 @@
 // The text the server writes for the learner: busy messages, Translate's messages, the Summary file, the saved
-// Lesson pages' and reference sheets' fixed headings and footer, and a Web link's fetch problems.
+// Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch problems, and why a Page set
+// wasn't saved.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation, WebProblem } from "../schemas";
 import { labelStrings } from "./labels";
@@ -174,6 +175,18 @@ const en = {
     // Start was given a found item the fetched-pages store doesn't hold.
     notFetched: (name: string): string => `${name} isn't among the fetched pages any more. Find the pages again.`,
   },
+  // Why found pages weren't saved to a Page set.
+  pageSet: {
+    fullPath: "Give the folder's full path, e.g. D:\\Study\\Databricks",
+    notAFolder: (folder: string): string => `${folder} is a file, not a folder.`,
+    insideSessionsFolder: "Page sets are kept outside Sessions folders. Choose another folder.",
+    notAPageSet: (folder: string): string =>
+      `${folder} holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.`,
+    damaged: (folder: string): string => `The page-set.json in ${folder} can't be read, so nothing was saved.`,
+    cantWrite: (folder: string, code: string): string => `${folder} can't be written to (${code}).`,
+    // A folder to open as a Page set without a `page-set.json`.
+    notOne: "This folder isn't a Page set.",
+  },
 };
 
 const zh: ServerStrings = {
@@ -240,6 +253,15 @@ const zh: ServerStrings = {
         : zhWebProblem(problem),
     crawlFailed: "查找网页时服务器出了问题。",
     notFetched: (name) => `${name} 已不在抓取过的网页里了。请重新查找网页。`,
+  },
+  pageSet: {
+    fullPath: "请填写文件夹的完整路径，例如 D:\\Study\\Databricks",
+    notAFolder: (folder) => `${folder} 是文件，不是文件夹。`,
+    insideSessionsFolder: "网页集要放在会话文件夹之外。请换一个文件夹。",
+    notAPageSet: (folder) => `${folder} 里有其他文件，不是网页集。请选择一个空文件夹，或要添加到的网页集。`,
+    damaged: (folder) => `${folder} 里的 page-set.json 无法读取，所以没有保存任何内容。`,
+    cantWrite: (folder, code) => `无法写入 ${folder}（${code}）。`,
+    notOne: "这个文件夹不是网页集。",
   },
 };
 

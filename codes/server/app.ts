@@ -1,10 +1,12 @@
-// The outer Hono app: the Settings, Sessions folders and crawl routes, the open Sessions folder's own app (every other API request is
-// forwarded to it), plus the built web app when one is served (not in dev, where Vite serves it).
+// The outer Hono app: the Settings, Sessions folders, crawl and Page set routes, the open Sessions folder's own app
+// (every other API request is forwarded to it), plus the built web app when one is served (not in dev, where Vite
+// serves it).
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { modeOfCommand } from "../shared/modes";
 import { grillCommandSchema, learnCommandSchema, sharedCommandSchema, type SessionsFolders } from "../shared/schemas";
 import { createCrawlRoutes } from "./api/crawlRoutes";
+import { createPageSetRoutes } from "./api/pageSetRoutes";
 import { createRoutes } from "./api/routes";
 import { createSessionsFolderRoutes } from "./api/sessionsFolderRoutes";
 import { createSettingsRoutes } from "./api/settingsRoutes";
@@ -25,7 +27,9 @@ import { createSessionsFolderControl, type FolderPicker, type SessionsFolderLock
 import { createSettingsStore, type SettingsStore } from "./settings/settingsStore";
 import { createCrawler } from "./web/crawler";
 import { createCrawls } from "./web/crawls";
+import type { FolderOpener } from "./folderOpener";
 import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
+import { createPageSetStore } from "./web/pageSetStore";
 import type { PageRenderer } from "./web/pageRenderer";
 import type { WebFetcher } from "./web/webFetcher";
 
@@ -50,6 +54,8 @@ export type AppDeps = {
   // The Crawler's pause between requests: 1 s by default, 0 in tests.
   crawlPauseMs?: number;
   folderPicker: FolderPicker;
+  // Opens a saved Page set's folder in Explorer.
+  folderOpener: FolderOpener;
   // Set when the environment fixes the Sessions folder.
   sessionsFolderLock?: SessionsFolderLock;
   webRoot?: string;
@@ -89,6 +95,12 @@ export function createApp(deps: AppDeps): App {
       open = openSessionsFolder(folder, deps, ingest, pdfTexts, fetchedPages, () => control.list(), settings);
     },
   });
+  // Page sets are saved from the fetched-pages store to folders outside every Sessions folder listed.
+  const pageSets = createPageSetStore({
+    fetchedPages,
+    language: settings.language,
+    sessionsFolders: () => control.list().folders,
+  });
   const opened = (): OpenSessionsFolder => {
     if (open === undefined) throw new Error("No Sessions folder is open.");
     return open;
@@ -98,6 +110,7 @@ export function createApp(deps: AppDeps): App {
   hono.route("/", createSettingsRoutes(settings));
   hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker));
   hono.route("/", createCrawlRoutes(crawls));
+  hono.route("/", createPageSetRoutes(pageSets, deps.folderPicker, deps.folderOpener));
   hono.all("/api/*", (c) => opened().app.fetch(c.req.raw, c.env));
   if (deps.webRoot !== undefined) {
     hono.use("*", serveStatic({ root: deps.webRoot }));
