@@ -1,5 +1,6 @@
 // The in-process API test harness: the app on temp folders and a temp settings file, with the scripted ClaudeRunner,
-// the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms) and the fake folder picker.
+// the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms), the fake browser (a fake
+// PageRenderer) and the fake folder picker.
 // Those sit outside the app, so they survive restart() like the folders do.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
 } from "../claude/scriptedRunner";
 import { createFakeOfficePdfExporter, type FakeOfficePdfExporter } from "../ingest/officePdfExporter";
 import { createFakeFolderPicker, sessionsFolderLock, type FakeFolderPicker } from "../settings/sessionsFolders";
+import { createFakePageRenderer, type FakePageRenderer } from "../web/fakePageRenderer";
 import { createFakeSiteFetcher, type FakeSiteFetcher } from "../web/fakeSiteFetcher";
 
 type StepReply<S extends ClaudeStep> = (request: StepRequest<S>) => unknown;
@@ -28,6 +30,9 @@ export type TestApp = {
   // The fake WebFetcher: set `web.site.pages[address]` to what the fake site answers; `web.requests` lists what was
   // fetched.
   web: FakeSiteFetcher;
+  // The fake PageRenderer: set `browser.pages[address]` to the page as rendered, or `browser.unavailable` when no
+  // browser is found; `browser.renders` lists what was rendered.
+  browser: FakePageRenderer;
   // Stands in for the Windows folder picker: set `next` to what the learner chooses.
   folderPicker: FakeFolderPicker;
   folders: AppFolders;
@@ -66,6 +71,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   );
   const exporter = createFakeOfficePdfExporter();
   const web = createFakeSiteFetcher();
+  const browser = createFakePageRenderer();
   const folderPicker = createFakeFolderPicker();
   const build = (): App =>
     createApp({
@@ -73,6 +79,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       runner,
       exporter,
       webFetcher: web,
+      pageRenderer: browser,
       crawlPauseMs: 0,
       folderPicker,
       sessionsFolderLock: sessionsFolderLock(options.env ?? {}),
@@ -85,6 +92,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     runner,
     exporter,
     web,
+    browser,
     folderPicker,
     folders,
     setReply(step, reply) {
