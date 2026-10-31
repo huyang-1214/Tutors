@@ -129,7 +129,7 @@ Found pages are saved as a **Page set**: a folder the learner picks, outside any
 - Pages behind a login, and using the learner's own browser profile.
 - Following links to other sites.
 - Images, diagrams and screenshots from rendered pages (alt text only, as now).
-- A Notion-specific reader or Notion's API.
+- Notion's official API (needs a token) and Notion databases (`collection_view`); public pages are read from Notion's page data since Q22.
 - More than 3 clicks; changing the page limit.
 - Lessons or Key ideas per page.
 - Page sets inside a Sessions folder, or a Session started but not yet given Directions.
