@@ -17,7 +17,7 @@ import {
   type SessionEvent,
   type SessionsFolders,
   type TextSize,
-  webAddressSchema,
+  webLinkSchema,
 } from "../../shared/schemas";
 import {
   CrawlNotFoundError,
@@ -79,7 +79,7 @@ export function createRoutes(
       copiedFrom: fields.copiedFrom,
       keptFileNames: z.array(z.string()).parse(form.getAll("keptFileNames")),
       fetchedItems: z.array(fetchedItemSchema).parse(form.getAll("fetchedItems").map(jsonOrNull)),
-      webLinks: z.array(webAddressSchema).parse(form.getAll("webLinks")),
+      webLinks: z.array(webLinkSchema).parse(form.getAll("webLinks").map(jsonOrNull)),
     });
     // The starting Mode writes the Briefing in the background; the page follows it on the events stream.
     // A Session deleted while its Briefing is written is no failure.

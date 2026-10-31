@@ -5,9 +5,20 @@ import {
   type CrawlView,
   type FetchedItem,
   type FoundItem,
+  type WebLink as GivenWebLink,
   type WebProblem,
 } from "../../../shared/schemas";
-import { defaultMaxPages, largeCrawlWords, maxMaxPages, parseWebLink, scopeFolderOf } from "../../../shared/webLinks";
+import {
+  defaultClicks,
+  defaultMaxPages,
+  largeCrawlWords,
+  maxClicks,
+  maxMaxPages,
+  parseWebLink,
+  reaches,
+  scopeFolderOf,
+  type Reach,
+} from "../../../shared/webLinks";
 import { cancelCrawl, crawlEventsPath, startCrawl } from "../api";
 import { useProblemOf, useStrings } from "../language";
 
@@ -17,12 +28,25 @@ type FoundPage = FoundItem & { ticked: boolean };
 // A crawl that ended with its items, as the server tells it.
 type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
 
-// A Web link the form holds: a Copy's, not found again yet (`ended` null), or one whose crawl ended with its items.
+// A Web link the form holds, with its Reach (`clicks` for Linked from this page, else undefined): a Copy's, not found
+// again yet (`ended` null), or one whose crawl ended with its items.
 export type WebLink = {
   key: number;
   url: string;
-  ended: (Pick<EndedCrawl, "state" | "maxPages" | "duplicates"> & { items: FoundPage[] }) | null;
+  reach: Reach;
+  clicks: number | undefined;
+  ended: (Pick<EndedCrawl, "state" | "maxPages" | "duplicates" | "onlyStartPage"> & { items: FoundPage[] }) | null;
 };
+
+// A link's Reach and clicks as the form holds them: clicks only for Linked from this page, 2 unless given.
+function reachFields(reach: Reach, clicks: number | undefined): Pick<WebLink, "reach" | "clicks"> {
+  return { reach, clicks: reach === "linked" ? (clicks ?? defaultClicks) : undefined };
+}
+
+// A link's Reach and clicks as a request carries them: no clicks for Under this address.
+function reachOfLink({ reach, clicks }: Pick<WebLink, "reach" | "clicks">): Pick<GivenWebLink, "reach" | "clicks"> {
+  return clicks === undefined ? { reach } : { reach, clicks };
+}
 
 // The crawl being followed; `crawlId` is null until the server has started it.
 type Running = { crawlId: string | null; found: number; fetching: string | null };
@@ -40,25 +64,39 @@ export type WebLinks = {
   running: Running | null;
   address: string;
   maxPages: string;
+  // The row's Reach, and the clicks Linked from this page goes (kept while Under this address is chosen).
+  reach: Reach;
+  clicks: number;
   problem: RowProblem | null;
   setAddress(address: string): void;
   setMaxPages(maxPages: string): void;
-  // Crawls `url` (the row's address unless given) up to the row's page limit; a crawl of a link the form already
-  // holds replaces its items.
-  find(url?: string): Promise<void>;
+  setReach(reach: Reach): void;
+  setClicks(clicks: number): void;
+  // Crawls the row's address with the row's Reach, or a link the form holds (a Copy's) with its own, up to the row's
+  // page limit; a crawl of a link the form already holds replaces it and its items.
+  find(link?: Pick<WebLink, "url" | "reach" | "clicks">): Promise<void>;
   cancel(): Promise<void>;
   remove(key: number): void;
   toggle(key: number, index: number): void;
 };
 
 // The form's Web links and the crawl it follows: started, followed on the crawl's events stream until it ends, and
-// cancelled. A Copy starts with the original's links.
-export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
-  const [links, setLinks] = useState<WebLink[]>(() => copiedLinks.map((url, key) => ({ key, url, ended: null })));
+// cancelled. A Copy starts with the original's links, each with its Reach.
+export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
+  const [links, setLinks] = useState<WebLink[]>(() =>
+    copiedLinks.map(({ address, reach, clicks }, key) => ({
+      key,
+      url: address,
+      ...reachFields(reach, clicks),
+      ended: null,
+    })),
+  );
   const nextKey = useRef(copiedLinks.length);
   const [running, setRunning] = useState<Running | null>(null);
   const [address, setAddress] = useState("");
   const [maxPages, setMaxPages] = useState(String(defaultMaxPages));
+  const [reach, setReach] = useState<Reach>("under");
+  const [clicks, setClicks] = useState(defaultClicks);
   const [problem, setProblem] = useState<RowProblem | null>(null);
   // The crawl followed now and its stream; an event or answer about any other crawl is late, and ignored.
   const followed = useRef<{ crawlId: string; events: EventSource | null } | null>(null);
@@ -84,7 +122,14 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
     const link: WebLink = {
       key: nextKey.current++,
       url: view.url,
-      ended: { state: view.state, maxPages: view.maxPages, items, duplicates: view.duplicates },
+      ...reachFields(view.reach, view.clicks),
+      ended: {
+        state: view.state,
+        maxPages: view.maxPages,
+        items,
+        duplicates: view.duplicates,
+        onlyStartPage: view.onlyStartPage,
+      },
     };
     setLinks((current) =>
       current.some(({ url }) => url === view.url)
@@ -123,10 +168,15 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
     running,
     address,
     maxPages,
+    reach,
+    clicks,
     problem,
     setAddress,
     setMaxPages,
-    async find(url = address.trim()) {
+    setReach,
+    setClicks,
+    async find(given = { url: address.trim(), ...reachFields(reach, clicks) }) {
+      const { url } = given;
       const limit = Number(maxPages);
       // Checked as the crawl API would refuse it.
       const link = parseWebLink(url);
@@ -138,7 +188,7 @@ export function useWebLinks(copiedLinks: readonly string[]): WebLinks {
       const crawlId = `starting ${nextKey.current}`;
       followed.current = { crawlId, events: null };
       try {
-        const view = await startCrawl({ url, maxPages: limit });
+        const view = await startCrawl({ url, maxPages: limit, ...reachOfLink(given) });
         if (followed.current?.crawlId !== crawlId) return;
         followed.current = { crawlId: view.id, events: null };
         follow(view);
@@ -201,18 +251,21 @@ export function listedLinks(links: WebLink[], fileHashes: readonly string[]): Li
   });
 }
 
-// What Start sends of the Web links: every ticked, fetched item listed, and every link held.
-export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: string[] } {
+// What Start sends of the Web links: every ticked, fetched item listed, and every link held, with its Reach.
+export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: GivenWebLink[] } {
   return {
     fetchedItems: listed.flatMap(({ items }) =>
       items.flatMap(({ id, name, ticked }) => (ticked && id !== null ? [{ id, name }] : [])),
     ),
-    webLinks: listed.map(({ link }) => link.url),
+    webLinks: listed.map(({ link }) => ({ address: link.url, ...reachOfLink(link) })),
   };
 }
 
-// The row under the drop box: the address, the page limit and Find pages; then the crawl's progress with Cancel, or
-// why the link wasn't crawled; then a Copy's links that weren't found again.
+const clickChoices = Array.from({ length: maxClicks }, (_, index) => index + 1);
+
+// The row under the drop box: the address, its Reach (and Linked from this page's clicks), the page limit and Find
+// pages; then the crawl's progress with Cancel, or why the link wasn't crawled; then a Copy's links that weren't found
+// again, each with its Reach.
 export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean }): ReactElement {
   const strings = useStrings();
   const problemOf = useProblemOf();
@@ -238,6 +291,37 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
             if (web.address.trim() !== "") void web.find();
           }}
         />
+        <select
+          className="text-input web-link-reach"
+          aria-label={text.reachLabel}
+          value={web.reach}
+          disabled={busy}
+          onChange={(event) => web.setReach(event.target.value as Reach)}
+        >
+          {reaches.map((reach) => (
+            <option key={reach} value={reach}>
+              {text.reaches[reach]}
+            </option>
+          ))}
+        </select>
+        {web.reach === "linked" && (
+          <>
+            <select
+              className="text-input web-link-clicks"
+              aria-label={text.clicksLabel}
+              value={web.clicks}
+              disabled={busy}
+              onChange={(event) => web.setClicks(Number(event.target.value))}
+            >
+              {clickChoices.map((clicks) => (
+                <option key={clicks} value={clicks}>
+                  {clicks}
+                </option>
+              ))}
+            </select>
+            <span className="muted">{text.clicks}</span>
+          </>
+        )}
         <span className="muted">{text.upTo}</span>
         <input
           className="text-input web-link-limit"
@@ -287,8 +371,10 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
         .filter((link) => link.ended === null)
         .map((link) => (
           <p key={link.key} className="web-link-copied">
-            🌐 <span>{link.url}</span> <span className="muted">{text.copiedLink}</span>{" "}
-            <button type="button" className="link-button" disabled={busy} onClick={() => void web.find(link.url)}>
+            🌐 <span>{link.url}</span>{" "}
+            <span className="muted">{text.reachOf(link.reach, link.clicks ?? defaultClicks)}</span>{" "}
+            <span className="muted">{text.copiedLink}</span>{" "}
+            <button type="button" className="link-button" disabled={busy} onClick={() => void web.find(link)}>
               {text.findAgain}
             </button>{" "}
             <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>
@@ -324,7 +410,12 @@ export function FoundItemRows({
     <>
       <li className="web-link-group">
         <strong>🌐 {link.url}</strong>
-        <span className="muted">{text.pagesUnder(scopeFolderOf(new URL(link.url)).href)}</span>
+        <span className="muted">
+          {link.reach === "under"
+            ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
+            : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
+        </span>
+        {link.ended.onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
         {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
         {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>

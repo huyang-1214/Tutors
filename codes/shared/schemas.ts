@@ -1,6 +1,6 @@
 // Every zod schema shared by server and web. Types are inferred from these, never written by hand.
 import { z } from "zod";
-import { defaultMaxPages, maxMaxPages, parseWebLink } from "./webLinks";
+import { defaultMaxPages, maxClicks, maxMaxPages, parseWebLink, reaches } from "./webLinks";
 
 export const modelSchema = z.enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"]);
 export type Model = z.infer<typeof modelSchema>;
@@ -30,6 +30,25 @@ export type DocumentType = z.infer<typeof documentTypeSchema>;
 
 // An http or https address: a Web link the learner gave, or where a web Document was fetched from.
 export const webAddressSchema = z.string().refine((link) => !("problem" in parseWebLink(link)));
+
+// A Web link's Reach (shared/webLinks.ts), and how many clicks Linked from this page goes.
+export const reachSchema = z.enum(reaches);
+export const clicksSchema = z.number().int().min(1).max(maxClicks);
+
+// A Web link the learner gave, with its Reach: `clicks` for Linked from this page (2 when absent), none for Under this
+// address.
+export const webLinkSchema = z.object({
+  address: webAddressSchema,
+  reach: reachSchema,
+  clicks: clicksSchema.optional(),
+});
+export type WebLink = z.infer<typeof webLinkSchema>;
+
+// A Web link as a Session keeps it: a Session made before Reach kept the address alone, read as Under this address.
+export const storedWebLinkSchema = z.union([
+  webLinkSchema,
+  webAddressSchema.transform((address): WebLink => ({ address, reach: "under" })),
+]);
 
 export const sessionDocumentSchema = z.object({
   name: z.string().min(1),
@@ -120,7 +139,7 @@ export const sessionSchema = z.object({
   removedAt: z.iso.datetime().optional(),
   files: z.array(sessionDocumentSchema).min(1),
   // The Web links the learner gave, as Copy prefills them; absent when none was.
-  webLinks: z.array(webAddressSchema).optional(),
+  webLinks: z.array(storedWebLinkSchema).optional(),
   // Written once, by whichever Mode starts first.
   briefing: briefingTextSchema
     .extend({ writtenIn: languageSchema.optional(), translations: translationsOf(briefingTextSchema) })
@@ -796,11 +815,14 @@ export const webProblemSchema = z.discriminatedUnion("kind", [
 ]);
 export type WebProblem = z.infer<typeof webProblemSchema>;
 
-// Starts crawling a Web link from the new-Session form: at most `maxPages` items (50 unless given, 1–200). The link
-// itself is checked by the crawl API, which words its problem in the Language.
+// Starts crawling a Web link from the new-Session form: at most `maxPages` items (50 unless given, 1–200), with its
+// Reach (Under this address unless given) and, for Linked from this page, its clicks (2 unless given). The link itself
+// is checked by the crawl API, which words its problem in the Language.
 export const crawlRequestSchema = z.object({
   url: z.string(),
   maxPages: z.number().int().min(1).max(maxMaxPages).default(defaultMaxPages),
+  reach: reachSchema.default("under"),
+  clicks: clicksSchema.optional(),
 });
 export type CrawlRequest = z.infer<typeof crawlRequestSchema>;
 
@@ -826,8 +848,16 @@ export type FoundItem = z.infer<typeof foundItemSchema>;
 // A crawl as the form follows it, and each event of its stream: running (the items found so far, and the address
 // being fetched, null until the first page's fetch); ended with its items (done, stopped at the limit with more left,
 // cancelled) and how many items were left out because an earlier one had their content (`duplicates`: the limit
-// counts them too); or refused before any page was fetched, with the reason worded in the Language.
-const crawlFields = { id: z.string(), url: z.string(), maxPages: z.number() };
+// counts them too); or refused before any page was fetched, with the reason worded in the Language. Each carries the
+// request's Reach, and Linked from this page's clicks. `onlyStartPage`: an Under-this-address crawl ended done with one
+// item listed, for the form's hint to try Linked from this page.
+const crawlFields = {
+  id: z.string(),
+  url: z.string(),
+  maxPages: z.number(),
+  reach: reachSchema,
+  clicks: clicksSchema.optional(),
+};
 // How a crawl that fetched pages ended: it ran out of pages, reached the limit with more left, or was cancelled.
 export const crawlEndSchema = z.enum(["done", "stoppedAtLimit", "cancelled"]);
 export type CrawlEnd = z.infer<typeof crawlEndSchema>;
@@ -838,6 +868,7 @@ export const crawlViewSchema = z.discriminatedUnion("state", [
     state: crawlEndSchema,
     items: z.array(foundItemSchema),
     duplicates: z.number().int().nonnegative(),
+    onlyStartPage: z.boolean(),
   }),
   z.object({ ...crawlFields, state: z.literal("refused"), refusal: z.string() }),
 ]);
@@ -910,6 +941,6 @@ export const copyPrefillSchema = z.object({
       words: z.number().int().nonnegative().optional(),
     }),
   ),
-  webLinks: z.array(webAddressSchema),
+  webLinks: z.array(webLinkSchema),
 });
 export type CopyPrefill = z.infer<typeof copyPrefillSchema>;

@@ -123,7 +123,7 @@ export function NewSessionForm({
       else form.append("files", dropped.file);
     }
     for (const item of toSend.fetchedItems) form.append("fetchedItems", JSON.stringify(item));
-    for (const link of toSend.webLinks) form.append("webLinks", link);
+    for (const link of toSend.webLinks) form.append("webLinks", JSON.stringify(link));
     form.append("name", name);
     form.append("directions", directions);
     form.append("model", model);

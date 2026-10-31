@@ -245,6 +245,11 @@ button {
   width: 5.5em;
 }
 
+.web-link-row .web-link-reach,
+.web-link-row .web-link-clicks {
+  width: auto;
+}
+
 .web-link-row button {
   padding: 8px 14px;
   background: var(--panel);

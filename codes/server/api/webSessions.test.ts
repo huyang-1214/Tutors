@@ -11,6 +11,7 @@ const words = (count: number, word = "rain"): string =>
   `<p>${Array.from({ length: count }, (_, i) => `${word}${i}`).join(" ")}</p>`;
 
 const link = "https://x.com/guide/";
+const underLink = { address: link, reach: "under" } as const;
 
 let app: TestApp;
 
@@ -44,14 +45,14 @@ describe("a Session from a Web link", () => {
     const response = await postSession(app, {
       name: "Water cycle",
       files: [],
-      webLinks: [link],
+      webLinks: [underLink],
       fetchedItems: ticked(crawl.items),
     });
     await app.whenIdle("Water cycle");
 
     expect(response.status).toBe(201);
     const { session } = await readView(app, "Water cycle");
-    expect(session.webLinks).toEqual([link]);
+    expect(session.webLinks).toEqual([underLink]);
     const [home, evaporation, notes] = crawl.items;
     expect(session.files).toEqual([
       {
@@ -94,7 +95,7 @@ describe("a Session from a Web link", () => {
     const response = await postSession(app, {
       name: "Water cycle",
       files: [{ name: "notes.txt", content: "My own notes." }],
-      webLinks: [link],
+      webLinks: [underLink],
       fetchedItems: ticked(crawl.items),
     });
 
@@ -225,7 +226,7 @@ describe("a Session from a Web link", () => {
     const response = await postSession(app, {
       name: "Water cycle",
       files: [{ name: "notes.txt", content: "My own notes." }],
-      webLinks: ["file:///C:/secret.txt"],
+      webLinks: [{ address: "file:///C:/secret.txt", reach: "under" }],
     });
 
     expect(response.status).toBe(400);
@@ -237,7 +238,7 @@ describe("a Session from a Web link", () => {
     await postSession(app, {
       name: "Water cycle",
       files: [{ name: "mine.txt", content: "My own notes." }],
-      webLinks: [link],
+      webLinks: [underLink],
       fetchedItems: ticked(crawl.items).slice(0, 2),
     });
     await app.whenIdle("Water cycle");
@@ -245,7 +246,7 @@ describe("a Session from a Web link", () => {
 
     const prefill = await (await app.request("/api/sessions/Water%20cycle/copy-prefill")).json();
 
-    expect(prefill.webLinks).toEqual([link]);
+    expect(prefill.webLinks).toEqual([underLink]);
     expect(prefill.files).toEqual([
       { name: "mine.txt", sha256: expect.stringMatching(/^[0-9a-f]{64}$/), words: 3 },
       // "# The water cycle" and 40 words; "# Evaporation" and 35 words.
@@ -262,7 +263,7 @@ describe("a Session from a Web link", () => {
     });
 
     const { session } = await readView(app, "Water cycle copy");
-    expect(session.webLinks).toEqual([link]);
+    expect(session.webLinks).toEqual([underLink]);
     expect(session.files.map(({ name, address }: { name: string; address?: string }) => [name, address])).toEqual([
       ["The water cycle.html", link],
       ["mine.txt", undefined],

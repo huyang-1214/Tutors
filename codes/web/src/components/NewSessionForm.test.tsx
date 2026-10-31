@@ -292,6 +292,7 @@ class FakeEventSource {
 describe("a Web link on the new-Session form", () => {
   const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
   const guide = "https://example.com/guide/";
+  const underGuide = { address: guide, reach: "under" } as const;
   const page = (n: number, item: Partial<FoundItem> = {}): FoundItem => ({
     id: String(n).repeat(64),
     name: `Page ${n}.html`,
@@ -306,6 +307,7 @@ describe("a Web link on the new-Session form", () => {
     id: `crawl ${url}`,
     url,
     maxPages: 50,
+    reach: "under",
     state: "running",
     found,
     fetching,
@@ -314,10 +316,15 @@ describe("a Web link on the new-Session form", () => {
     id: `crawl ${url}`,
     url,
     maxPages: 50,
+    reach: "under",
     state,
     items,
     duplicates,
+    onlyStartPage: false,
   });
+  // A Linked-from-this-page crawl ended with these items.
+  const linkedEnded = (items: FoundItem[], clicks: number, url = guide): CrawlView =>
+    ({ ...ended("done", items, url), reach: "linked", clicks }) as CrawlView;
 
   // Every request the form makes, and the answers: a started crawl runs, a cancel answers `cancelled`, a check
   // answers "none" for each file; Start never answers.
@@ -377,7 +384,7 @@ describe("a Web link on the new-Session form", () => {
     expect((screen.getByLabelText("Most pages to find") as HTMLInputElement).value).toBe("50");
 
     await find(guide);
-    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50 } }]);
+    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50, reach: "under" } }]);
     expect(stream().url).toBe("/api/crawls/crawl%20https%3A%2F%2Fexample.com%2Fguide%2F/events");
     stream().emit(running(guide, 2, `${guide}page-2.html`));
     expect(screen.getByText(`⏳ Found 2 pages… ${guide}page-2.html`)).toBeTruthy();
@@ -462,7 +469,7 @@ describe("a Web link on the new-Session form", () => {
     const other = "https://example.org/notes";
 
     await find(guide, "4");
-    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 4 });
+    expect(requests[0]?.body).toEqual({ url: guide, maxPages: 4, reach: "under" });
     const gone = page(9, {
       id: null,
       readable: false,
@@ -506,7 +513,7 @@ describe("a Web link on the new-Session form", () => {
     expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
       { id: page(1).id, name: "Page 1.html" },
     ]);
-    expect(form.getAll("webLinks")).toEqual([guide]);
+    expect(form.getAll("webLinks").map((link) => JSON.parse(link as string))).toEqual([underGuide]);
   });
 
   it("warns above 150,000 words that Claude may not read it all, yet still starts", async () => {
@@ -533,14 +540,18 @@ describe("a Web link on the new-Session form", () => {
       directions: "",
       model: "claude-opus-5-5",
       files: [{ name: "Page 4.html", sha256: kept, address: `${guide}page-4.html` }],
-      webLinks: [guide],
+      webLinks: [underGuide],
     });
     expect(await screen.findByText("🌐 Page 4.html")).toBeTruthy();
     expect(screen.getByText(`${guide}page-4.html`)).toBeTruthy();
     expect(screen.getByText(guide)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Find pages again" }));
-    expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({ url: guide, maxPages: 50 });
+    expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({
+      url: guide,
+      maxPages: 50,
+      reach: "under",
+    });
     stream().emit(ended("done", [page(4), page(5)]));
 
     expect(screen.getByText("1 page found is already in the list, so it was left out.")).toBeTruthy();
@@ -548,7 +559,11 @@ describe("a Web link on the new-Session form", () => {
     await user.click(start);
     expect(posted().getAll("keptFileNames")).toEqual(["Page 4.html"]);
     expect(posted().getAll("fetchedItems")).toHaveLength(1);
-    expect(posted().getAll("webLinks")).toEqual([guide]);
+    expect(
+      posted()
+        .getAll("webLinks")
+        .map((link) => JSON.parse(link as string)),
+    ).toEqual([underGuide]);
   });
 
   it("suggests the name from the first page Start would send", async () => {
@@ -614,12 +629,16 @@ describe("a Web link on the new-Session form", () => {
       directions: "",
       model: "claude-opus-5-5",
       files: [{ name: "notes.txt", sha256: abc }],
-      webLinks: [guide],
+      webLinks: [underGuide],
     });
 
     await user.click(start);
 
-    expect(posted().getAll("webLinks")).toEqual([guide]);
+    expect(
+      posted()
+        .getAll("webLinks")
+        .map((link) => JSON.parse(link as string)),
+    ).toEqual([underGuide]);
   });
 
   it("speaks Chinese", async () => {
@@ -656,6 +675,104 @@ describe("a Web link on the new-Session form", () => {
     expect(screen.getByText("合计 160,000 字")).toBeTruthy();
     expect(screen.getByText("⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "移除" })).toHaveLength(1);
+  });
+
+  it("offers each link's Reach: Under this address by default, or Linked from this page within 1–3 clicks", async () => {
+    const { user, find, stream, start } = renderLinkForm();
+    const reach = screen.getByLabelText("Reach") as HTMLSelectElement;
+    expect(reach.value).toBe("under");
+    expect([...reach.options].map((option) => option.text)).toEqual(["Under this address", "Linked from this page"]);
+    expect(screen.queryByLabelText("Clicks away")).toBeNull();
+
+    await user.selectOptions(reach, "linked");
+    const clicks = screen.getByLabelText("Clicks away") as HTMLSelectElement;
+    expect(clicks.value).toBe("2");
+    expect([...clicks.options].map((option) => option.text)).toEqual(["1", "2", "3"]);
+    expect(screen.getByText("clicks")).toBeTruthy();
+    await user.selectOptions(clicks, "3");
+    await find(guide);
+    expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50, reach: "linked", clicks: 3 } }]);
+
+    stream().emit(linkedEnded([page(1), page(2)], 3));
+    expect(screen.getByText("Pages linked from https://example.com/guide/ (3 clicks)")).toBeTruthy();
+    await user.click(start);
+    expect(
+      posted()
+        .getAll("webLinks")
+        .map((link) => JSON.parse(link as string)),
+    ).toEqual([{ address: guide, reach: "linked", clicks: 3 }]);
+  });
+
+  it("says one click as one", async () => {
+    const { user, find, stream } = renderLinkForm();
+    await user.selectOptions(screen.getByLabelText("Reach"), "linked");
+    await user.selectOptions(screen.getByLabelText("Clicks away"), "1");
+    await find(guide);
+    stream().emit(linkedEnded([page(1)], 1));
+    expect(screen.getByText("Pages linked from https://example.com/guide/ (1 click)")).toBeTruthy();
+  });
+
+  it("hints at Linked from this page when Under this address found only the start page", async () => {
+    const { find, stream } = renderLinkForm();
+    const hint = "Nothing found under this address. Try 'Linked from this page'.";
+
+    await find(guide);
+    stream().emit({ ...ended("done", [page(1)]), onlyStartPage: true } as CrawlView);
+
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
+  });
+
+  it("on Copy, finds a link again with its own Reach and keeps it at Start", async () => {
+    const linkedGuide = { address: guide, reach: "linked", clicks: 1 } as const;
+    const { user, stream, start } = renderLinkForm({
+      copiedFrom: "Water cycle",
+      suggestedName: "Water cycle copy",
+      directions: "",
+      model: "claude-opus-5-5",
+      files: [{ name: "notes.txt", sha256: abc }],
+      webLinks: [linkedGuide],
+    });
+    expect(screen.getByText("Linked from this page, 1 click")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Find pages again" }));
+    expect(requests.find(({ path }) => path === "/api/crawls")?.body).toEqual({
+      url: guide,
+      maxPages: 50,
+      reach: "linked",
+      clicks: 1,
+    });
+    stream().emit(linkedEnded([page(1)], 1));
+    expect(screen.getByText("Pages linked from https://example.com/guide/ (1 click)")).toBeTruthy();
+    await user.click(start);
+    expect(
+      posted()
+        .getAll("webLinks")
+        .map((link) => JSON.parse(link as string)),
+    ).toEqual([linkedGuide]);
+  });
+
+  it("speaks Chinese about Reach", async () => {
+    const user = userEvent.setup();
+    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
+    const reach = screen.getByLabelText("范围") as HTMLSelectElement;
+    expect([...reach.options].map((option) => option.text)).toEqual(["此地址下的网页", "此网页链接到的网页"]);
+
+    await user.selectOptions(reach, "linked");
+    expect((screen.getByLabelText("最多点击几次") as HTMLSelectElement).value).toBe("2");
+    expect(screen.getByText("次点击以内")).toBeTruthy();
+    await user.type(screen.getByLabelText("网址"), guide);
+    await user.click(screen.getByRole("button", { name: "查找网页" }));
+    FakeEventSource.opened.at(-1)!.emit(linkedEnded([page(1)], 2));
+    expect(screen.getByText("https://example.com/guide/ 链接到的网页（2 次点击以内）")).toBeTruthy();
+
+    await user.selectOptions(reach, "under");
+    await user.type(screen.getByLabelText("网址"), "https://example.org/");
+    await user.click(screen.getByRole("button", { name: "查找网页" }));
+    FakeEventSource.opened
+      .at(-1)!
+      .emit({ ...ended("done", [page(2)], "https://example.org/"), onlyStartPage: true } as CrawlView);
+    expect(screen.getByText("这个地址下没有找到其他网页。试试“此网页链接到的网页”。")).toBeTruthy();
   });
 });
 

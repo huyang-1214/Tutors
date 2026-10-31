@@ -229,6 +229,7 @@ describe("Crawl API", () => {
       id,
       url: "https://x.com/guide/",
       maxPages: 50,
+      reach: "under",
       state: "running",
       found: 3,
       fetching: "https://x.com/guide/same-title.html",
@@ -259,6 +260,7 @@ describe("Crawl API", () => {
       id: crawl.id,
       url: "https://x.com/guide/",
       maxPages: 50,
+      reach: "under",
       state: "refused",
       refusal:
         "This site asks not to be crawled. To study its pages, save them from your browser (Ctrl+S) and drop the files in.",
