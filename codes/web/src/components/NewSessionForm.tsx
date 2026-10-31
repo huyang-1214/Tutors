@@ -6,10 +6,19 @@ import type { HomeStrings } from "../../../shared/strings/home";
 import { checkDocuments, createSession } from "../api";
 import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
+import { AddPageSet } from "./AddPageSet";
 import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
 import { SavePageSetButton, SavePageSetPanel, useSavePageSet } from "./SavePageSet";
-import { FoundItemRows, listedLinks, totalWords, useWebLinks, WebLinkRow, webLinksToSend } from "./WebLinks";
+import {
+  FoundItemRows,
+  listedLinks,
+  namingPage,
+  totalWords,
+  useWebLinks,
+  WebLinkRow,
+  webLinksToSend,
+} from "./WebLinks";
 
 // A file on the form: dropped (`file`), or one of a Copy's original Documents, kept from the original's folder
 // (`file` null, its hash known; a web Document's `address` too). sha256 is null while the browser is still hashing a
@@ -28,7 +37,7 @@ type DroppedFile = {
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// Starts a Session in `mode`, from dropped files and the pages found from Web links. `prefill` makes the form a Copy of
+// Starts a Session in `mode`, from dropped files, the pages found from Web links and the pages of Page sets added. `prefill` makes the form a Copy of
 // another Session: its name, Directions, model, Documents and Web links, each removable.
 export function NewSessionForm({
   mode,
@@ -69,8 +78,8 @@ export function NewSessionForm({
     files.map((dropped) => dropped.words),
   );
   // The name comes from the first file, else from the first page Start would send (the first crawl's starting page,
-  // unless it failed, is unticked or left out).
-  const nameFrom = files[0]?.name ?? toSend.fetchedItems[0]?.name;
+  // unless it failed, is unticked or left out; a Page set's first Web link's starting page).
+  const nameFrom = files[0]?.name ?? namingPage(listed);
   const name = typedName ?? (nameFrom === undefined ? "" : suggestSessionName(today, nameFrom, home.takenNames));
   const nameProblem = sessionNameProblem(name, home.takenNames, homeStrings.nameRules);
   const checking = files.some((dropped) => dropped.conversion === null && dropped.problem === null);
@@ -159,6 +168,7 @@ export function NewSessionForm({
       )}
       <DropZone onFiles={(added) => void addFiles(added)} />
       <WebLinkRow web={web} disabled={creating} />
+      <AddPageSet web={web} disabled={creating} />
       {leftOut.map((message, index) => (
         <p key={index} className="muted">
           {message}

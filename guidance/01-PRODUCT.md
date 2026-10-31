@@ -60,7 +60,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
    - Name rules: required, ≤60 chars, letters/digits/space/`- _ . · ( )` only, can't start with a space, can't end with space or dot, no Windows reserved names (CON, NUL, COM1…), unique among folders (case-insensitive, including removed ones). Checked live in the form and again on the server.
    - Each dropped file is hashed **in the browser**; the form shows "✓ already converted" / "will be converted" / a problem (e.g. Office not installed) before Start.
 2. Server copies files into the Session folder, converts (or copies from cache), then the starting Mode writes the Briefing ("Reading documents…").
-3. Pages found from a Web link can instead be saved as a **Page set**, with no Session made: "💾 Save ticked pages to a folder…" beside Start, or "💾 Save pages from a link…" on the Welcome page. Saving reads the pages already fetched, so it never fetches again, and works while Claude is busy.
+3. Pages found from a Web link can instead be saved as a **Page set**, with no Session made: "💾 Save ticked pages to a folder…" beside Start, or "💾 Save pages from a link…" on the Welcome page. Saving reads the pages already fetched, so it never fetches again, and works while Claude is busy. A new Session takes a Page set's pages with "📂 Add a Page set…": they join the Documents list with their addresses, nothing is fetched, and the Session keeps the Page set's Web links so a Copy can find the pages again from the site.
 
 ### Briefing (shared)
 - Shows the summary (with "Say that again, simpler"), the Key ideas (editable: reword, delete, add) and the glossary.

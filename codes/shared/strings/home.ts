@@ -170,6 +170,9 @@ const en = {
     savedInto: (added: number, replaced: number): string =>
       `${added} new, ${replaced} updated; the Page set's other pages are kept`,
     openFolder: "📂 Open folder",
+    // Adding a Page set's pages to the new-Session form: the button beside the link row, and what each page shows.
+    add: "📂 Add a Page set…",
+    fromPageSet: (name: string): string => `from Page set ${name}`,
   },
 
   lists: {
@@ -366,6 +369,8 @@ const zh: HomeStrings = {
     saved: (count, folder) => `已把 ${count} 个网页保存到 ${folder}`,
     savedInto: (added, replaced) => `新增 ${added} 个，更新 ${replaced} 个；网页集里的其他网页都保留`,
     openFolder: "📂 打开文件夹",
+    add: "📂 添加网页集…",
+    fromPageSet: (name) => `来自网页集 ${name}`,
   },
 
   lists: {

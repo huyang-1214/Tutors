@@ -239,9 +239,9 @@ function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
 
 // A fetched item's title (an HTML page's), its word count (null for a PDF, whose text the server doesn't read) and
 // whether it has anything to read: a page needs 30 words of main text, any other file a word (a PDF only bytes); a
-// file that can't be converted has nothing.
-async function readingOf(
-  { type, contentType }: FetchedOriginal,
+// file that can't be converted has nothing. A Page set's pages are read the same way.
+export async function readingOf(
+  { type, contentType }: Pick<FetchedOriginal, "type" | "contentType">,
   bytes: Uint8Array,
 ): Promise<Omit<Reading, "alreadyFetched">> {
   const hasWords = (words: number) => ({ title: null, words, readable: words > 0 });

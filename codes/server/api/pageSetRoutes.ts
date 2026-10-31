@@ -1,8 +1,14 @@
-// The Page set API: saving found pages to a folder the learner picks, the folder picker for it, and opening a Page
-// set's folder in Explorer. A Page set belongs to no Session, so like the crawl routes these live outside the open
+// The Page set API: saving found pages to a folder the learner picks, opening a Page set to add its pages to a new
+// Session, the folder picker for both, and opening a Page set's folder in Explorer. A Page set belongs to no Session, so like the crawl routes these live outside the open
 // folder's app: they are answered while Claude is working, and never fetch.
 import { Hono } from "hono";
-import { pageSetFolderSchema, pageSetSaveSchema, type PageSetSaved, type PickedFolder } from "../../shared/schemas";
+import {
+  pageSetFolderSchema,
+  pageSetSaveSchema,
+  type PageSetOpened,
+  type PageSetSaved,
+  type PickedFolder,
+} from "../../shared/schemas";
 import type { FolderOpener } from "../folderOpener";
 import type { FolderPicker } from "../settings/sessionsFolders";
 import type { PageSetStore } from "../web/pageSetStore";
@@ -14,6 +20,12 @@ export function createPageSetRoutes(store: PageSetStore, picker: FolderPicker, o
   api.post("/api/page-sets/save", async (c) => {
     const { folder, webLinks, items } = pageSetSaveSchema.parse(await c.req.json().catch(() => null));
     return c.json((await store.save(folder, { webLinks, pages: items })) satisfies PageSetSaved);
+  });
+
+  // Puts a Page set's pages into the fetched-pages store and lists them, for "📂 Add a Page set…".
+  api.post("/api/page-sets/open", async (c) => {
+    const { folder } = pageSetFolderSchema.parse(await c.req.json().catch(() => null));
+    return c.json((await store.open(folder)) satisfies PageSetOpened);
   });
 
   api.post("/api/page-sets/browse", async (c) =>

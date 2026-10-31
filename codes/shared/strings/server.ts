@@ -184,8 +184,10 @@ const en = {
       `${folder} holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.`,
     damaged: (folder: string): string => `The page-set.json in ${folder} can't be read, so nothing was saved.`,
     cantWrite: (folder: string, code: string): string => `${folder} can't be written to (${code}).`,
-    // A folder to open as a Page set without a `page-set.json`.
+    // A folder to open as a Page set without a `page-set.json`, or with one that can't be read.
     notOne: "This folder isn't a Page set.",
+    // A page the Page set lists whose file is gone.
+    missingPage: "Missing from the Page set.",
   },
 };
 
@@ -262,6 +264,7 @@ const zh: ServerStrings = {
     damaged: (folder) => `${folder} 里的 page-set.json 无法读取，所以没有保存任何内容。`,
     cantWrite: (folder, code) => `无法写入 ${folder}（${code}）。`,
     notOne: "这个文件夹不是网页集。",
+    missingPage: "网页集里缺少这个文件。",
   },
 };
 

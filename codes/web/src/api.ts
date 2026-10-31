@@ -6,6 +6,7 @@ import {
   crawlViewSchema,
   documentChecksSchema,
   homeDataSchema,
+  pageSetOpenedSchema,
   pageSetSavedSchema,
   pickedFolderSchema,
   removedSessionsSchema,
@@ -19,6 +20,7 @@ import {
   type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
+  type PageSetOpened,
   type PageSetSave,
   type PageSetSaved,
   type RestoreRequest,
@@ -123,6 +125,15 @@ export function savePageSet(save: PageSetSave): Promise<PageSetSaved> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(save),
+  });
+}
+
+// Opens a Page set to add its pages to the new-Session form; a folder that isn't one throws ApiError with its reason.
+export function openPageSet(folder: string): Promise<PageSetOpened> {
+  return request("/api/page-sets/open", pageSetOpenedSchema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ folder }),
   });
 }
 

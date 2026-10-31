@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FakePage } from "../web/fakeSiteFetcher";
-import { crawlToEnd, createTestApp, gatedReply, postSession, setLanguage, type TestApp } from "./testApp";
+import { crawlToEnd, createTestApp, gatedReply, postSession, readView, setLanguage, type TestApp } from "./testApp";
 
 const html = (body: string): FakePage => ({ contentType: "text/html; charset=utf-8", body: `<html>${body}</html>` });
 // A paragraph of `count` words.
@@ -289,5 +290,153 @@ describe("choosing and opening a Page set's folder", () => {
     expect(refused.status).toBe(400);
     expect((await reveal(studyFolder)).status).toBe(400);
     expect(app.folderOpener.opened).toEqual([folder]);
+  });
+});
+
+function openPageSet(folder: string): Promise<Response> {
+  return app.request("/api/page-sets/open", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ folder }),
+  });
+}
+
+describe("opening a Page set", () => {
+  it("lists its pages with their addresses and its Web links, fetching nothing", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const [home, , notes] = crawl.items;
+    const folder = join(studyFolder, "Water cycle");
+    await savePageSet({ folder, webLinks: [underLink], items: ticked([home, notes]) });
+    const fetched = app.web.requests.length;
+
+    const response = await openPageSet(folder);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      folder,
+      webLinks: [underLink],
+      items: [
+        {
+          id: home.id,
+          name: "The water cycle.html",
+          address: link,
+          type: "html",
+          words: 40,
+          readable: true,
+          alreadyFetched: false,
+        },
+        {
+          id: notes.id,
+          name: "notes.txt",
+          address: "https://x.com/guide/notes.txt",
+          type: "txt",
+          words: 5,
+          readable: true,
+          alreadyFetched: false,
+        },
+      ],
+    });
+    expect(app.web.requests).toHaveLength(fetched);
+  });
+
+  it("lists a page whose file is gone as missing, unticked, and takes a file edited by hand as it is now", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const [home, evaporation, notes] = crawl.items;
+    const folder = join(studyFolder, "Water cycle");
+    await savePageSet({ folder, webLinks: [underLink], items: ticked([home, evaporation, notes]) });
+    rmSync(join(folder, "pages", "notes.txt"));
+    const edited = `<html><head><title>Evaporation, my notes</title></head><body>${words(60, "mist")}</body></html>`;
+    writeFileSync(join(folder, "pages", "Evaporation.html"), edited);
+
+    const { items } = await (await openPageSet(folder)).json();
+
+    expect(items[1]).toEqual({
+      id: createHash("sha256").update(edited).digest("hex"),
+      name: "Evaporation.html",
+      address: "https://x.com/guide/a.html",
+      type: "html",
+      words: 60,
+      readable: true,
+      alreadyFetched: false,
+    });
+    expect(items[2]).toEqual({
+      id: null,
+      name: "notes.txt",
+      address: "https://x.com/guide/notes.txt",
+      type: "txt",
+      words: null,
+      readable: false,
+      problem: "Missing from the Page set.",
+      alreadyFetched: false,
+    });
+  });
+
+  it("keeps a page rendered in the browser under the id a crawl gives it, while its file is as saved", async () => {
+    const notion = "https://n.site/Course-aaa";
+    app.web.site.pages["https://n.site/robots.txt"] = { contentType: "text/plain", body: "" };
+    app.web.site.pages[notion] = html(`<head><title>Notion</title></head><body><div id="app"></div></body>`);
+    app.browser.pages[notion] = {
+      html: `<html><head><title>Course</title></head><body>${words(45, "delta")}</body></html>`,
+    };
+    const crawl = await crawlToEnd(app, notion);
+    const folder = join(studyFolder, "Course");
+    await savePageSet({ folder, webLinks: [{ address: notion, reach: "under" }], items: ticked(crawl.items) });
+    rmSync(join(app.folders.cacheDir, "fetched"), { recursive: true, force: true });
+    const saved = readFileSync(join(folder, "pages", "Course.html"));
+
+    const { items } = await (await openPageSet(folder)).json();
+
+    expect(items).toEqual([expect.objectContaining({ id: crawl.items[0].id, name: "Course.html", words: 45 })]);
+    expect(items[0].id).not.toBe(createHash("sha256").update(saved).digest("hex"));
+    // Opening put the page where a crawl looks for it: rendering it again finds it already fetched.
+    expect((await crawlToEnd(app, notion)).items[0]).toMatchObject({ id: items[0].id, alreadyFetched: true });
+  });
+
+  it("refuses a folder that isn't a Page set, or whose page-set.json can't be read, in the Language", async () => {
+    const empty = join(studyFolder, "Empty");
+    mkdirSync(empty);
+    const damaged = join(studyFolder, "Damaged");
+    mkdirSync(damaged);
+    writeFileSync(join(damaged, "page-set.json"), "{");
+
+    for (const folder of [empty, damaged, join(studyFolder, "Nowhere"), "Water cycle"]) {
+      const response = await openPageSet(folder);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "This folder isn't a Page set." });
+    }
+    await setLanguage(app, "zh");
+    expect(await (await openPageSet(empty)).json()).toEqual({ error: "这个文件夹不是网页集。" });
+  });
+});
+
+describe("a Session from a Page set", () => {
+  it("is made from its ticked pages without fetching, keeps their addresses, and Copy finds its links again", async () => {
+    const linked = { address: link, reach: "linked", clicks: 1 } as const;
+    const crawl = await crawlToEnd(app, link, { reach: "linked", clicks: 1 });
+    const folder = join(studyFolder, "Water cycle");
+    await savePageSet({ folder, webLinks: [linked], items: ticked(crawl.items) });
+    // As on another computer: the fetched pages are gone.
+    rmSync(join(app.folders.cacheDir, "fetched"), { recursive: true, force: true });
+    const fetched = app.web.requests.length;
+
+    const opened = await (await openPageSet(folder)).json();
+    const [home, evaporation] = opened.items;
+    const response = await postSession(app, {
+      name: "From the Page set",
+      files: [],
+      webLinks: opened.webLinks,
+      fetchedItems: ticked([home, evaporation]),
+    });
+    await app.whenIdle("From the Page set");
+
+    expect(response.status).toBe(201);
+    expect(app.web.requests).toHaveLength(fetched);
+    const { session } = await readView(app, "From the Page set");
+    expect(session.files.map(({ name, address }: { name: string; address: string }) => [name, address])).toEqual([
+      ["The water cycle.html", link],
+      ["Evaporation.html", "https://x.com/guide/a.html"],
+    ]);
+    const prefill = await (await app.request("/api/sessions/From%20the%20Page%20set/copy-prefill")).json();
+    expect(prefill.webLinks).toEqual([linked]);
   });
 });

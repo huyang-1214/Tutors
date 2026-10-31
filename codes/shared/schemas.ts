@@ -974,8 +974,19 @@ export const pageSetSavedSchema = z.object({
 });
 export type PageSetSaved = z.infer<typeof pageSetSavedSchema>;
 
-// A Page set's folder, for "📂 Open folder".
+// A Page set's folder, for "📂 Open folder" and "📂 Add a Page set…".
 export const pageSetFolderSchema = z.object({ folder: z.string() });
+
+// A Page set as "📂 Add a Page set…" adds it to the new-Session form: its folder, as the server resolved it; its Web
+// links, with their Reach, which a Session made from its pages keeps; and its pages as found items, each by its id in
+// the fetched-pages store (where opening put it), named after its file. A page whose file is gone is an item with no
+// id, and its problem.
+export const pageSetOpenedSchema = z.object({
+  folder: z.string(),
+  webLinks: z.array(webLinkSchema),
+  items: z.array(foundItemSchema),
+});
+export type PageSetOpened = z.infer<typeof pageSetOpenedSchema>;
 
 // A file in a Page set, by its path from the Page set's folder: `pages/<name>` or `text/<name>`, the name a Document
 // name (never a folder of its own, nothing Windows forbids).

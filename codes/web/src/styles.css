@@ -250,7 +250,8 @@ button {
   width: auto;
 }
 
-.web-link-row button {
+.web-link-row button,
+.page-set-add button {
   padding: 8px 14px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -258,9 +259,19 @@ button {
   cursor: pointer;
 }
 
-.web-link-row button:disabled {
+.web-link-row button:disabled,
+.page-set-add button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* "📂 Add a Page set…" under the link row, and why a folder couldn't be added. */
+.page-set-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 6px 0 0;
 }
 
 /* Saving found pages as a Page set: the button beside Start (or ending the Welcome dialog), the folder row and what

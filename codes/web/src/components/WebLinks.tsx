@@ -5,6 +5,7 @@ import {
   type CrawlView,
   type FetchedItem,
   type FoundItem,
+  type PageSetOpened,
   type WebLink as GivenWebLink,
   type WebProblem,
 } from "../../../shared/schemas";
@@ -29,7 +30,8 @@ type FoundPage = FoundItem & { ticked: boolean };
 type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
 
 // A Web link the form holds, with its Reach (`clicks` for Linked from this page, else undefined): a Copy's, not found
-// again yet (`ended` null), or one whose crawl ended with its items.
+// again yet (`ended` null), or one whose crawl ended with its items. Or a Page set added (`pageSet`): its folder is the
+// `url`, its pages the items, as if found by a crawl that was done, and its own Web links are what Start sends for it.
 export type WebLink = {
   key: number;
   url: string;
@@ -38,6 +40,7 @@ export type WebLink = {
   ended:
     | (Pick<EndedCrawl, "state" | "maxPages" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] })
     | null;
+  pageSet?: { webLinks: GivenWebLink[] };
 };
 
 // A link's Reach and clicks as the form holds them: clicks only for Linked from this page, 2 unless given.
@@ -79,6 +82,8 @@ export type WebLinks = {
   // page limit; a crawl of a link the form already holds replaces it and its items.
   find(link?: Pick<WebLink, "url" | "reach" | "clicks">): Promise<void>;
   cancel(): Promise<void>;
+  // Lists a Page set's pages with the found pages, replacing that Page set's if it was added already.
+  addPageSet(opened: PageSetOpened): void;
   remove(key: number): void;
   toggle(key: number, index: number): void;
 };
@@ -112,6 +117,10 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
     [],
   );
 
+  // Every item that can be is ticked: fetched (or in a Page set) and readable.
+  const tickedItems = (items: FoundItem[]): FoundPage[] =>
+    items.map((item) => ({ ...item, ticked: item.id !== null && item.readable }));
+
   const finish = (view: Exclude<CrawlView, { state: "running" }>): void => {
     if (followed.current?.crawlId !== view.id) return;
     followed.current.events?.close();
@@ -121,7 +130,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       setProblem({ kind: "refused", refusal: view.refusal });
       return;
     }
-    const items = view.items.map((item) => ({ ...item, ticked: item.id !== null && item.readable }));
+    const items = tickedItems(view.items);
     const link: WebLink = {
       key: nextKey.current++,
       url: view.url,
@@ -135,11 +144,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
         noBrowser: view.noBrowser,
       },
     };
-    setLinks((current) =>
-      current.some(({ url }) => url === view.url)
-        ? current.map((other) => (other.url === view.url ? link : other))
-        : [...current, link],
-    );
+    setLinks((current) => withLink(current, link));
     setAddress((current) => (current === view.url ? "" : current));
   };
 
@@ -216,6 +221,24 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
         setProblem({ kind: "failed", error });
       }
     },
+    addPageSet({ folder, webLinks, items }) {
+      const link: WebLink = {
+        key: nextKey.current++,
+        url: folder,
+        reach: "under",
+        clicks: undefined,
+        ended: {
+          state: "done",
+          maxPages: items.length,
+          items: tickedItems(items),
+          duplicates: 0,
+          onlyStartPage: false,
+          noBrowser: false,
+        },
+        pageSet: { webLinks },
+      };
+      setLinks((current) => withLink(current, link));
+    },
     remove(key) {
       setLinks((current) => current.filter((link) => link.key !== key));
     },
@@ -235,6 +258,14 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       );
     },
   };
+}
+
+// The links with `link` in place of the one it finds again (the same link crawled, or the same Page set added), else
+// after them.
+function withLink(links: WebLink[], link: WebLink): WebLink[] {
+  const same = (other: WebLink): boolean =>
+    other.url === link.url && (other.pageSet === undefined) === (link.pageSet === undefined);
+  return links.some(same) ? links.map((other) => (same(other) ? link : other)) : [...links, link];
 }
 
 // A link's items as the Documents list shows them: an item whose content a file or an earlier listed item has is left
@@ -258,14 +289,46 @@ export function listedLinks(links: WebLink[], fileHashes: readonly string[]): Li
   });
 }
 
-// What Start sends of the Web links: every ticked, fetched item listed, and every link held, with its Reach.
+// What Start sends of the Web links: every ticked, fetched item listed, and every link held, with its Reach (a Page
+// set's own links for a Page set), each address once.
 export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: GivenWebLink[] } {
+  const webLinks: GivenWebLink[] = [];
+  for (const { link } of listed) {
+    for (const given of link.pageSet?.webLinks ?? [{ address: link.url, ...reachOfLink(link) }]) {
+      if (!webLinks.some(({ address }) => address === given.address)) webLinks.push(given);
+    }
+  }
   return {
-    fetchedItems: listed.flatMap(({ items }) =>
-      items.flatMap(({ id, name, ticked }) => (ticked && id !== null ? [{ id, name }] : [])),
-    ),
-    webLinks: listed.map(({ link }) => ({ address: link.url, ...reachOfLink(link) })),
+    fetchedItems: listed.flatMap(({ items }) => items.filter(sent).map(({ id, name }) => ({ id, name }))),
+    webLinks,
   };
+}
+
+// Whether Start sends the item: ticked, and fetched or in a Page set.
+function sent<Item extends FoundPage>(item: Item): item is Item & { id: string } {
+  return item.ticked && item.id !== null;
+}
+
+// The name of the page the Session's name is suggested from: the first page Start would send, or for a Page set its
+// first Web link's start page when Start would send it.
+export function namingPage(listed: ListedLink[]): string | undefined {
+  for (const { link, items } of listed) {
+    const sending = items.filter(sent);
+    const start = link.pageSet?.webLinks[0]?.address;
+    const named = sending.find(({ address }) => address === start) ?? sending[0];
+    if (named !== undefined) return named.name;
+  }
+  return undefined;
+}
+
+// A Page set's folder's last part, which it goes by.
+export function pageSetName(folder: string): string {
+  return (
+    folder
+      .replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .at(-1) ?? folder
+  );
 }
 
 const clickChoices = Array.from({ length: maxClicks }, (_, index) => index + 1);
@@ -414,15 +477,26 @@ export function FoundItemRows({
   // earlier one has their content.
   const failed = found.filter((item) => item.id === null).length;
   const checked = { checked: found.length + duplicates, listed: found.length - failed, duplicates, failed };
+  // A Page set's name, null for a crawled link.
+  const pageSet = link.pageSet === undefined ? null : pageSetName(link.url);
   return (
     <>
       <li className="web-link-group">
-        <strong>🌐 {link.url}</strong>
-        <span className="muted">
-          {link.reach === "under"
-            ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
-            : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
-        </span>
+        {pageSet !== null ? (
+          <>
+            <strong>📂 {pageSet}</strong>
+            <span className="muted">{link.url}</span>
+          </>
+        ) : (
+          <>
+            <strong>🌐 {link.url}</strong>
+            <span className="muted">
+              {link.reach === "under"
+                ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
+                : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
+            </span>
+          </>
+        )}
         {link.ended.onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
         {link.ended.noBrowser && <span className="muted">{text.noBrowser}</span>}
         {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
@@ -447,7 +521,13 @@ export function FoundItemRows({
             </label>
             {item.words !== null && <span className="muted">{text.words(item.words)}</span>}
             {item.id !== null && (
-              <span className="tag">{item.alreadyFetched ? text.alreadyFetched : text.newlyFetched}</span>
+              <span className="tag">
+                {pageSet !== null
+                  ? strings.pageSet.fromPageSet(pageSet)
+                  : item.alreadyFetched
+                    ? text.alreadyFetched
+                    : text.newlyFetched}
+              </span>
             )}
             <span className="muted web-address">{item.address}</span>
             {problem !== null && <span className="problem">{problem}</span>}
