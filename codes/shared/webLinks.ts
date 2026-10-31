@@ -37,6 +37,15 @@ export function parseWebLink(
   return isWebAddress(url) ? url : { problem: { kind: "notHttp" } };
 }
 
+// The Reach suggested for an address as it is typed: Linked from this page for a Notion page (`*.notion.site`, whose
+// pages all sit at the site's top) or an address whose path doesn't end in "/" (a page, not a folder); Under this
+// address for a folder. Null while it isn't a web address yet.
+export function suggestedReach(address: string): Reach | null {
+  const url = parseWebLink(address);
+  if ("problem" in url) return null;
+  return url.hostname.endsWith(".notion.site") || !url.pathname.endsWith("/") ? "linked" : "under";
+}
+
 // The extension of an address's last path segment, lowercased ("" when it has none).
 export function urlExtension(url: URL): string {
   const segment = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);

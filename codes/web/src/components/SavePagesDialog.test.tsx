@@ -260,6 +260,63 @@ describe("finding a link's pages in the dialog", () => {
     expect(requests).toEqual([{ path: "/api/crawls", body: { url: guide, maxPages: 50, reach: "linked", clicks: 1 } }]);
   });
 
+  it("keeps the given link's own Reach as its address is changed", async () => {
+    const user = userEvent.setup();
+    const notes = "https://example.com/notes";
+    render(<SavePagesDialog link={{ address: notes, reach: "under" }} onClose={() => {}} />);
+
+    await user.type(screen.getByLabelText("Web link"), "/rain");
+    expect((screen.getByLabelText("Reach") as HTMLSelectElement).value).toBe("under");
+    await user.click(screen.getByRole("button", { name: "Find pages" }));
+    expect(requests).toEqual([{ path: "/api/crawls", body: { url: `${notes}/rain`, maxPages: 50, reach: "under" } }]);
+  });
+
+  it("switches Reach to suit the address as it is typed: Linked from this page for a Notion page or a page, Under this address for a folder", async () => {
+    const { user, find } = renderDialog();
+    const address = screen.getByLabelText("Web link");
+    const reach = () => (screen.getByLabelText("Reach") as HTMLSelectElement).value;
+
+    await user.type(address, "https://x.notion.site/Page-0123456789abcdef");
+    expect(reach()).toBe("linked");
+    expect((screen.getByLabelText("Clicks away") as HTMLSelectElement).value).toBe("2");
+    await user.clear(address);
+    await user.type(address, "https://example.com/docs/");
+    expect(reach()).toBe("under");
+    await user.clear(address);
+    await user.type(address, "https://example.com/guide/intro.html");
+    expect(reach()).toBe("linked");
+    await user.clear(address);
+    await find("https://example.com/docs");
+
+    expect(requests).toEqual([
+      { path: "/api/crawls", body: { url: "https://example.com/docs", maxPages: 50, reach: "linked", clicks: 2 } },
+    ]);
+  });
+
+  it("keeps a Reach picked by hand while the link is typed, and follows the address again for the next link", async () => {
+    const { user, find, stream } = renderDialog();
+    const address = screen.getByLabelText("Web link");
+    const reach = () => (screen.getByLabelText("Reach") as HTMLSelectElement).value;
+
+    await user.type(address, "https://example.com/docs");
+    await user.selectOptions(screen.getByLabelText("Reach"), "under");
+    await user.type(address, "/intro");
+    expect(reach()).toBe("under");
+    await user.click(screen.getByRole("button", { name: "Find pages" }));
+    expect(requests).toEqual([
+      { path: "/api/crawls", body: { url: "https://example.com/docs/intro", maxPages: 50, reach: "under" } },
+    ]);
+
+    stream().emit(ended("done", [page(1)], "https://example.com/docs/intro"));
+    await find("https://example.com/notes");
+    expect(requests.at(-1)?.body).toEqual({
+      url: "https://example.com/notes",
+      maxPages: 50,
+      reach: "linked",
+      clicks: 2,
+    });
+  });
+
   it("says one click as one", async () => {
     const { user, find, stream } = renderDialog();
     await user.selectOptions(screen.getByLabelText("Reach"), "linked");
@@ -269,15 +326,25 @@ describe("finding a link's pages in the dialog", () => {
     expect(screen.getByText("Pages linked from https://example.com/guide/ (1 click)")).toBeTruthy();
   });
 
-  it("hints at Linked from this page when Under this address found only the start page", async () => {
-    const { find, stream } = renderDialog();
-    const hint = "Nothing found under this address. Try 'Linked from this page'.";
+  it("offers to find linked pages instead when Under this address found only the start page, replacing its result", async () => {
+    const { user, find, stream } = renderDialog();
 
-    await find(guide);
-    stream().emit({ ...ended("done", [page(1)]), onlyStartPage: true } as CrawlView);
-
-    expect(screen.getByText(hint)).toBeTruthy();
+    await find(guide, "30");
+    stream().emit({ ...ended("done", [page(1)]), maxPages: 30, onlyStartPage: true } as CrawlView);
+    expect(screen.getByText("Nothing found under this address.")).toBeTruthy();
     expect(screen.getByText("Pages under https://example.com/guide/")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Find linked pages instead" }));
+    expect(requests.at(-1)).toEqual({
+      path: "/api/crawls",
+      body: { url: guide, maxPages: 30, reach: "linked", clicks: 2 },
+    });
+    stream().emit(linkedEnded([page(1), page(2), page(3)], 2));
+
+    expect(screen.getByText("Pages linked from https://example.com/guide/ (2 clicks)")).toBeTruthy();
+    expect(screen.queryByText("Pages under https://example.com/guide/")).toBeNull();
+    expect(screen.queryByText("Nothing found under this address.")).toBeNull();
+    expect(ticks().map(([name]) => name)).toEqual(["🌐 Page 1.html", "🌐 Page 2.html", "🌐 Page 3.html"]);
   });
 
   it("says when it reads pages with the browser, and when no browser was found to read them", async () => {
@@ -356,13 +423,25 @@ describe("finding a link's pages in the dialog", () => {
     FakeEventSource.opened.at(-1)!.emit(linkedEnded([page(1)], 2));
     expect(screen.getByText("https://example.com/guide/ 链接到的网页（2 次点击以内）")).toBeTruthy();
 
+    const notes = "https://example.org/notes";
+    await user.type(screen.getByLabelText("网址"), notes);
+    expect(reach.value).toBe("linked");
     await user.selectOptions(reach, "under");
-    await user.type(screen.getByLabelText("网址"), "https://example.org/");
+    await user.type(screen.getByLabelText("网址"), "?all");
+    expect(reach.value).toBe("under");
+    await user.clear(screen.getByLabelText("网址"));
+    await user.type(screen.getByLabelText("网址"), notes);
+    expect(reach.value).toBe("linked");
+    await user.selectOptions(reach, "under");
     await user.click(screen.getByRole("button", { name: "查找网页" }));
-    FakeEventSource.opened
-      .at(-1)!
-      .emit({ ...ended("done", [page(2)], "https://example.org/"), onlyStartPage: true } as CrawlView);
-    expect(screen.getByText("这个地址下没有找到其他网页。试试“此网页链接到的网页”。")).toBeTruthy();
+    FakeEventSource.opened.at(-1)!.emit({ ...ended("done", [page(2)], notes), onlyStartPage: true } as CrawlView);
+    expect(screen.getByText("这个地址下没有找到其他网页。")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "改为查找此网页链接到的网页" }));
+    expect(requests.at(-1)?.body).toEqual({ url: notes, maxPages: 50, reach: "linked", clicks: 2 });
+    FakeEventSource.opened.at(-1)!.emit(linkedEnded([page(2), page(3)], 2, notes));
+    expect(screen.getByText(`${notes} 链接到的网页（2 次点击以内）`)).toBeTruthy();
+    expect(screen.queryByText("这个地址下没有找到其他网页。")).toBeNull();
   });
 });
 
