@@ -30,6 +30,7 @@ import { createCrawls } from "./web/crawls";
 import type { FolderOpener } from "./folderOpener";
 import { createFetchedPagesStore, type FetchedPagesStore } from "./web/fetchedPages";
 import { createPageSetStore } from "./web/pageSetStore";
+import type { PageRenderer } from "./web/pageRenderer";
 import type { WebFetcher } from "./web/webFetcher";
 
 export type AppFolders = {
@@ -48,6 +49,8 @@ export type AppDeps = {
   exporter: OfficePdfExporter;
   // Fetches a Web link's pages, for the Crawler.
   webFetcher: WebFetcher;
+  // Renders a Web link's pages built by JavaScript in the installed Edge or Chrome, for the Crawler.
+  pageRenderer: PageRenderer;
   // The Crawler's pause between requests: 1 s by default, 0 in tests.
   crawlPauseMs?: number;
   folderPicker: FolderPicker;

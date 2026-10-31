@@ -50,6 +50,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 7. Model: **Opus 5.5 by default**, a dropdown switches to **Sonnet 5.5** (takes effect from the next call).
 8. **Convert once, across all Sessions**: a conversion cache keyed by the file's SHA-256.
 9. Server binds to **127.0.0.1 only**. Single user, no auth.
+10. **Pages built by JavaScript are read in the installed Microsoft Edge (else Google Chrome)**, run headless and locked down (ADR 0008): a plain fetch of such a page (Notion, most wikis) has no text. So reading them needs Edge or Chrome; Edge comes with Windows. Without either, those pages stay "nothing readable".
 
 ## 1.3 How a Session goes
 

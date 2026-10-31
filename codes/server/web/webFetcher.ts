@@ -1,18 +1,17 @@
-// The WebFetcher seam: gets one web address for the Crawler. Only http and https, never this computer (localhost,
-// loopback, the machine's own addresses) nor a link-local address (a cloud server's metadata service), checked after
-// resolving the name and again at each redirect, with a time limit, a size cap and a redirect limit, and our
-// User-Agent; it can ask for a page only if it changed (ETag, Last-Modified). Each hop connects only to the addresses
-// checked for it. Private network addresses are allowed, for an intranet wiki. The rules are the same for both
-// adapters; only the network under them differs: Node's http and https and name resolution in the app, a table of
-// addresses → responses in tests (the fake site, fakeSiteFetcher.ts).
+// The WebFetcher seam: gets one web address for the Crawler. It follows the address rules (addressRules.ts: http and
+// https only, never this computer nor a link-local address, checked after resolving the name) at the address and again
+// at each redirect, with a time limit, a size cap and a redirect limit, and our User-Agent; it can ask for a page only
+// if it changed (ETag, Last-Modified). Each hop connects only to the addresses checked for it. The rules are the same
+// for both adapters; only the network under them differs: Node's http and https and name resolution in the app, a
+// table of addresses → responses in tests (the fake site, fakeSiteFetcher.ts).
 import { lookup } from "node:dns/promises";
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
-import { isIP, isIPv4, type LookupFunction } from "node:net";
+import { isIPv4, type LookupFunction } from "node:net";
 import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
 import type { Validators, WebProblem } from "../../shared/schemas";
-import { isWebAddress } from "../../shared/webLinks";
+import { checkedAddresses, type NameResolution } from "./addressRules";
 
 export const userAgent = "Learn & Grill (personal study tool)";
 
@@ -52,13 +51,11 @@ export interface WebFetcher {
 // What the WebFetcher's rules run on: one request with no redirect followed, name resolution, and this machine's own
 // addresses. A request connects only to `addresses`, the ones the WebFetcher resolved and checked for its host: a
 // name resolved again could answer differently (DNS rebinding). The host name still goes in the Host header and TLS.
-export type Network = {
+export type Network = NameResolution & {
   request(
     url: URL,
     init: { headers: Record<string, string>; signal: AbortSignal; addresses: string[] },
   ): Promise<Response>;
-  resolve(hostname: string): Promise<string[]>;
-  ownAddresses(): string[];
 };
 
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
@@ -66,31 +63,10 @@ const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 export function createWebFetcher(network: Network, limits: WebFetchLimits = defaultWebFetchLimits): WebFetcher {
   const problem = (problem: WebProblem): WebFetchResult => ({ problem });
 
-  // The addresses this address's host resolves to, all of them allowed; or why it may not be fetched.
-  const checkedAddresses = async (url: URL, signal: AbortSignal): Promise<string[] | { problem: WebProblem }> => {
-    if (!isWebAddress(url)) return { problem: { kind: "notHttp" } };
-    const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    if (host === "localhost" || host.endsWith(".localhost")) return { problem: { kind: "thisComputer" } };
-    let addresses: string[];
-    try {
-      addresses = isIP(host) === 0 ? await untilAborted(network.resolve(host), signal) : [host];
-    } catch (error) {
-      if (signal.aborted) throw error;
-      return { problem: { kind: "unreachable" } };
-    }
-    if (addresses.length === 0) return { problem: { kind: "unreachable" } };
-    const own = new Set(network.ownAddresses().map(canonicalAddress));
-    const canonical = addresses.map(canonicalAddress);
-    if (canonical.some((address) => isLoopback(address) || own.has(address)))
-      return { problem: { kind: "thisComputer" } };
-    if (canonical.some(isLinkLocal)) return { problem: { kind: "linkLocal" } };
-    return addresses;
-  };
-
   const follow = async (start: URL, signal: AbortSignal, options: WebGetOptions): Promise<WebFetchResult> => {
     let url = start;
     for (let redirects = 0; ; redirects++) {
-      const addresses = await checkedAddresses(url, signal);
+      const addresses = await checkedAddresses(url, network, signal);
       if ("problem" in addresses) return addresses;
       const refusal = redirects > 0 ? (options.checkRedirect?.(url) ?? null) : null;
       if (refusal !== null) return problem(refusal);
@@ -255,53 +231,4 @@ async function readCapped(response: Response, maxBytes: number): Promise<Uint8Ar
     offset += chunk.byteLength;
   }
   return bytes;
-}
-
-// The promise, or a rejection with the signal's reason once it aborts: name resolution takes no signal.
-function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
-  });
-}
-
-// An IP address written one way: IPv4 dotted (an IPv4-mapped IPv6 address too), IPv6 as eight lowercase groups with
-// no leading zeros, and no zone (`%7`). Anything else is returned lowercased.
-export function canonicalAddress(address: string): string {
-  const bare = address
-    .replace(/^\[|\]$/g, "")
-    .replace(/%.*$/, "")
-    .toLowerCase();
-  if (isIPv4(bare) || isIP(bare) !== 6) return bare;
-  let text = bare;
-  // A dotted IPv4 tail becomes two groups.
-  const tail = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  if (tail !== null) {
-    const [a, b, c, d] = tail.slice(1).map(Number) as [number, number, number, number];
-    text = `${text.slice(0, tail.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-  }
-  const [head = "", rest] = text.split("::") as [string, string | undefined];
-  const headGroups = head === "" ? [] : head.split(":");
-  const restGroups = rest === undefined || rest === "" ? [] : rest.split(":");
-  const zeros = rest === undefined ? [] : Array<string>(8 - headGroups.length - restGroups.length).fill("0");
-  const groups = [...headGroups, ...zeros, ...restGroups].map((group) => parseInt(group, 16));
-  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
-    const [high = 0, low = 0] = groups.slice(6);
-    return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
-  }
-  return groups.map((group) => group.toString(16)).join(":");
-}
-
-// Loopback (127.0.0.0/8, ::1) or "this host" (0.0.0.0/8, ::), in canonical form.
-function isLoopback(address: string): boolean {
-  if (isIPv4(address)) return address.startsWith("127.") || address.startsWith("0.");
-  return address === "0:0:0:0:0:0:0:1" || address === "0:0:0:0:0:0:0:0";
-}
-
-// Link-local (169.254.0.0/16, fe80::/10), in canonical form: where cloud servers answer with their metadata.
-function isLinkLocal(address: string): boolean {
-  if (isIPv4(address)) return address.startsWith("169.254.");
-  return (parseInt(address.split(":")[0] ?? "", 16) & 0xffc0) === 0xfe80;
 }
