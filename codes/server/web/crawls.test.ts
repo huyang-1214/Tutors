@@ -13,8 +13,10 @@ function crawlsAt() {
   const crawler: Crawler = {
     crawl: (link, { signal } = {}) =>
       link.includes("slow")
-        ? new Promise((resolve) => signal?.addEventListener("abort", () => resolve({ end: "cancelled", items: [] })))
-        : Promise.resolve({ end: "done", items: [] }),
+        ? new Promise((resolve) =>
+            signal?.addEventListener("abort", () => resolve({ end: "cancelled", items: [], noBrowser: false })),
+          )
+        : Promise.resolve({ end: "done", items: [], noBrowser: false }),
   };
   const fetchedPages: FetchedPagesStore = {
     has: async () => false,

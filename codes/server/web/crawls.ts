@@ -40,7 +40,9 @@ export type Crawls = {
 type Found = Omit<FoundItem, "problem"> & { problem?: WebProblem };
 
 // How a crawl ended; a refusal of null is a crawl the app itself failed.
-type Ended = { state: CrawlEnd; items: Found[]; duplicates: number } | { state: "refused"; refusal: WebProblem | null };
+type Ended =
+  | { state: CrawlEnd; items: Found[]; duplicates: number; noBrowser: boolean }
+  | { state: "refused"; refusal: WebProblem | null };
 
 type Job = {
   id: string;
@@ -49,7 +51,7 @@ type Job = {
   reach: Reach;
   // Linked from this page's clicks; undefined for Under this address.
   clicks: number | undefined;
-  progress: { found: number; fetching: string | null };
+  progress: { found: number; fetching: string | null; rendering: boolean };
   ended: Ended | null;
   // When it ended, by `now`; null while it runs.
   endedAt: number | null;
@@ -110,7 +112,8 @@ export function createCrawls({
       problem === undefined ? item : { ...item, problem: strings.problem(problem) },
     );
     const onlyStartPage = reach === "under" && ended.state === "done" && items.length === 1;
-    return { ...fields, state: ended.state, items, duplicates: ended.duplicates, onlyStartPage };
+    const { state, duplicates, noBrowser } = ended;
+    return { ...fields, state, items, duplicates, onlyStartPage, noBrowser };
   };
 
   const changed = (job: Job): void => {
@@ -163,7 +166,7 @@ export function createCrawls({
         maxPages,
         reach,
         clicks: reach === "linked" ? (clicks ?? defaultClicks) : undefined,
-        progress: { found: 0, fetching: null },
+        progress: { found: 0, fetching: null, rendering: false },
         ended: null,
         endedAt: null,
         controller: new AbortController(),
@@ -231,7 +234,7 @@ function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
     items.push({ id: item.sha256, name, address: item.finalAddress, type: item.type, words, readable, alreadyFetched });
   }
   const duplicates = result.items.filter((item) => item.kind === "duplicate").length;
-  return { state: result.end, items, duplicates };
+  return { state: result.end, items, duplicates, noBrowser: result.noBrowser };
 }
 
 // A fetched item's title (an HTML page's), its word count (null for a PDF, whose text the server doesn't read) and

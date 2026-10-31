@@ -6,15 +6,27 @@
 // at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
 // duplicates), and a page that fails is listed with its problem while the crawl carries on. Each fetched original's
 // bytes are handed to the caller's `keep` as they arrive, never held. A page fetched before (by an earlier crawl) is
-// asked for only if it changed, and reused on 304. Pure apart from the WebFetcher, the pages fetched before and the
-// pause.
+// asked for only if it changed, and reused on 304. A page with nothing readable (fewer than 30 words of main text) is
+// rendered in the browser (the PageRenderer, ADR 0008) and the finished page kept in its place; once a render on a site
+// gave something readable, the rest of the crawl's pages on that site are rendered straight away. A site that answers
+// 429 Too Many Requests is asked once more after the wait it names. Pure apart from the WebFetcher, the PageRenderer,
+// the pages fetched before and the waits.
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
-import { defaultMaxPages, maxMaxPages, parseWebLink, urlExtension, type Reach } from "../../shared/webLinks";
+import {
+  defaultMaxPages,
+  maxMaxPages,
+  minReadableWords,
+  parseWebLink,
+  urlExtension,
+  type Reach,
+} from "../../shared/webLinks";
+import { readHtmlPage } from "../ingest/converters";
 import { charsetOfContentType, mimeTypeOf } from "./contentType";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
+import type { PageRenderer, RenderedPage, RenderResult } from "./pageRenderer";
 import { allowEverything, parseRobots, type Robots } from "./robots";
 import { reachOf, type ReachRule } from "./scope";
 import type { WebFetcher, WebFetchResult, WebGetOptions, WebResponse } from "./webFetcher";
@@ -23,6 +35,7 @@ export const defaultCrawlPauseMs = 1000;
 
 // What the crawl tells about a fetched original as it hands its bytes over: `address` is as linked (normalised, no
 // fragment); `finalAddress` is where redirects ended; `validators` are what its server sent to identify this version.
+// A rendered page's original is its finished HTML (UTF-8), its hash that of its main text, and it has no validators.
 export type FetchedOriginal = {
   sha256: string;
   address: string;
@@ -54,11 +67,14 @@ export type CrawlItem =
   | { kind: "failed"; address: string; type: DocumentType | null; problem: WebProblem };
 
 // How the crawl ended: it ran out of pages, reached the limit with more left, was cancelled, or was refused before
-// fetching any page (an invalid link, robots.txt disallowing the link's path or unreadable).
-export type CrawlResult = { end: CrawlEnd; items: CrawlItem[] } | { end: "refused"; refusal: WebProblem; items: [] };
+// fetching any page (an invalid link, robots.txt disallowing the link's path or unreadable). `noBrowser`: a page
+// needed rendering but neither Edge nor Chrome was found, so it was kept as fetched.
+export type CrawlResult =
+  { end: CrawlEnd; items: CrawlItem[]; noBrowser: boolean } | { end: "refused"; refusal: WebProblem; items: [] };
 
-// Reported before each item is fetched: how many items were found so far, and the address being fetched.
-export type CrawlProgress = { found: number; fetching: string };
+// Reported before each item is fetched or rendered: how many items were found so far, the address being fetched, and
+// whether the crawl is reading pages with the browser (from its first render on).
+export type CrawlProgress = { found: number; fetching: string; rendering: boolean };
 
 export type CrawlOptions = {
   // How many items to fetch at most: 50 by default, kept within 1–200.
@@ -75,32 +91,66 @@ export type CrawlOptions = {
 
 export type Crawler = { crawl(link: string, options?: CrawlOptions): Promise<CrawlResult> };
 
+// Waits `ms` unless the signal aborts first; false when it did (or had).
+export type Sleep = (ms: number, signal: AbortSignal | undefined) => Promise<boolean>;
+
+// What a fetch or render got before it is told apart from the items before it: the original, with its hash.
+type Got = Omit<FetchedOriginal, "address"> & { bytes: Uint8Array };
+
 // `pauseMs`: the pause before each request after the first, 1 s by default (0 in tests); none after a request answered
-// 304, which downloaded nothing. `pages`: what was fetched before, by default nothing.
+// 304, which downloaded nothing. `pages`: what was fetched before, by default nothing. `sleep` and `now`: the waits
+// (the pause, a 429's Retry-After) and the clock a Retry-After date is read by.
 export function createCrawler({
   fetcher,
+  renderer,
   pages = nothingFetchedBefore,
   pauseMs = defaultCrawlPauseMs,
+  sleep = pause,
+  now = Date.now,
 }: {
   fetcher: WebFetcher;
+  renderer: PageRenderer;
   pages?: CrawlPages;
   pauseMs?: number;
+  sleep?: Sleep;
+  now?: () => number;
 }): Crawler {
   return {
     async crawl(link, { maxPages = defaultMaxPages, reach = "under", clicks, signal, onProgress, keep } = {}) {
       const limit = Math.min(maxMaxPages, Math.max(1, Math.floor(maxPages)));
       const refused = (refusal: WebProblem): CrawlResult => ({ end: "refused", refusal, items: [] });
       const items: CrawlItem[] = [];
-      const cancelled = (): CrawlResult => ({ end: "cancelled", items });
-      // The WebFetcher's own result, or null once the crawl is cancelled.
-      const get = async (address: string, options: Omit<WebGetOptions, "signal"> = {}) => {
+      // Whether a page needed rendering and no browser was found; then nothing more is rendered.
+      let noBrowser = false;
+      const ended = (end: CrawlEnd): CrawlResult => ({ end, items, noBrowser });
+      const cancelled = (): CrawlResult => ended("cancelled");
+      // What `ask` answers, or null once the crawl is cancelled.
+      const unlessCancelled = async <R>(ask: () => Promise<R>): Promise<R | null> => {
         try {
-          return await fetcher.get(address, { signal, ...options });
+          return await ask();
         } catch (error) {
           if (signal?.aborted) return null;
           throw error;
         }
       };
+      // Asks again once after the wait the site named, when it answered 429 Too Many Requests (`tooMany` gives its
+      // Retry-After then, else null); null once the crawl is cancelled.
+      const askingTwiceIfTooMany = async <R>(
+        ask: () => Promise<R>,
+        tooMany: (result: R) => { retryAfter: string | undefined } | null,
+      ): Promise<R | null> => {
+        const first = await unlessCancelled(ask);
+        const limited = first === null ? null : tooMany(first);
+        if (limited === null) return first;
+        if (!(await sleep(retryWaitMs(limited.retryAfter, now()), signal))) return null;
+        return unlessCancelled(ask);
+      };
+      // The WebFetcher's own result, or null once the crawl is cancelled.
+      const get = (address: string, options: Omit<WebGetOptions, "signal"> = {}) =>
+        askingTwiceIfTooMany(
+          () => fetcher.get(address, { signal, ...options }),
+          (result) => ("problem" in result || result.status !== 429 ? null : { retryAfter: result.retryAfter }),
+        );
       // The address got as a page fetched before is asked for only if it changed; a 304 answer is the original held,
       // as if fetched again. `unchanged` says it was.
       const getAgain = async (address: string, checkRedirect: (to: URL) => WebProblem | null) => {
@@ -131,53 +181,106 @@ export function createCrawler({
       if ("problem" in start) return refused(start.problem);
       start.hash = "";
 
-      const robotsResult = await get(new URL("/robots.txt", start).href);
-      if (robotsResult === null) return cancelled();
-      const robots = robotsOf(robotsResult);
-      if ("problem" in robots) return refused(robots.problem);
-      if (!robots.allows(pathOf(start))) return refused({ kind: "robotsDisallowed" });
+      const session = renderer.session();
+      try {
+        const robotsResult = await get(new URL("/robots.txt", start).href);
+        if (robotsResult === null) return cancelled();
+        const robots = robotsOf(robotsResult);
+        if ("problem" in robots) return refused(robots.problem);
+        if (!robots.allows(pathOf(start))) return refused({ kind: "robotsDisallowed" });
 
-      const rule = reachOf(start, reach, clicks);
-      // Addresses to fetch, each with the clicks taken to find it: breadth-first, so the fewest.
-      const queue = [{ address: start.href, clicks: 0 }];
-      // Every address queued, and every address a fetched item ended at, so none is fetched twice.
-      const seen = new Set([start.href]);
-      const reached = new Set<string>();
-      // The address of the item kept for each content hash.
-      const kept = new Map<string, string>();
-      // Whether the last request downloaded anything, robots.txt's included.
-      let downloaded = true;
+        const rule = reachOf(start, reach, clicks);
+        // Addresses to fetch, each with the clicks taken to find it: breadth-first, so the fewest.
+        const queue = [{ address: start.href, clicks: 0 }];
+        // Every address queued, and every address a fetched item ended at, so none is fetched twice.
+        const seen = new Set([start.href]);
+        const reached = new Set<string>();
+        // The address of the item kept for each content hash.
+        const kept = new Map<string, string>();
+        // The sites (origins) whose pages are rendered straight away.
+        const renderedSites = new Set<string>();
+        // Whether the last request downloaded anything, robots.txt's included.
+        let downloaded = true;
+        // Whether the crawl reads pages with the browser: from its first render on, unless no browser was found.
+        let rendering = false;
 
-      while (queue.length > 0) {
-        const { address, clicks: taken } = queue.shift()!;
-        if (reached.has(address)) continue;
-        if (items.length >= limit) return { end: "stoppedAtLimit", items };
-        if (!(await pause(downloaded ? pauseMs : 0, signal))) return cancelled();
-        onProgress?.({ found: items.length, fetching: address });
-        if (signal?.aborted) return cancelled();
-        const checkRedirect = (to: URL): WebProblem | null => redirectProblem(to, taken, rule, robots);
-        const { result, unchanged } = await getAgain(address, checkRedirect);
-        if (result === null) return cancelled();
-        downloaded = !unchanged;
-        const item = itemOf(address, result, kept);
-        items.push(item);
-        if (item.kind === "failed") continue;
-        reached.add(item.finalAddress);
-        if (item.kind !== "fetched" || "problem" in result) continue;
-        const { kind: _kind, ...original } = item;
-        await keep?.(original, result.bytes);
-        if (item.type !== "html" || !rule.follows(taken)) continue;
-        const charset = charsetOfContentType(item.contentType);
-        for (const linked of extractLinks(result.bytes, item.finalAddress, charset)) {
-          if (seen.has(linked)) continue;
-          seen.add(linked);
-          const url = new URL(linked);
-          if (rule.fetches(url, taken + 1) && robots.allows(pathOf(url)) && mayHoldDocument(url)) {
-            queue.push({ address: linked, clicks: taken + 1 });
+        // Waits the pause, then reports what comes next; false once the crawl is cancelled.
+        const pauseThenReport = async (address: string): Promise<boolean> => {
+          if (!(await sleep(downloaded ? pauseMs : 0, signal))) return false;
+          onProgress?.({ found: items.length, fetching: address, rendering });
+          return !signal?.aborted;
+        };
+        // Renders the address after the pause; null once the crawl is cancelled.
+        const render = async (address: string): Promise<RenderResult | null> => {
+          rendering = true;
+          if (!(await pauseThenReport(address))) return null;
+          const result = await askingTwiceIfTooMany(
+            () => session.render(address, { signal }),
+            (result) =>
+              "problem" in result && result.problem.kind === "status" && result.problem.status === 429
+                ? { retryAfter: result.retryAfter }
+                : null,
+          );
+          // Trying the browser and finding none downloaded nothing.
+          if (result !== null && "unavailable" in result) {
+            noBrowser = true;
+            rendering = false;
+          } else downloaded = true;
+          return result;
+        };
+
+        // Fetches the address after the pause; null once the crawl is cancelled.
+        const fetchPage = async (address: string, checkRedirect: (to: URL) => WebProblem | null) => {
+          if (!(await pauseThenReport(address))) return null;
+          const { result, unchanged } = await getAgain(address, checkRedirect);
+          if (result === null) return null;
+          downloaded = !unchanged;
+          return gotOf(result);
+        };
+
+        while (queue.length > 0) {
+          const { address, clicks: taken } = queue.shift()!;
+          if (reached.has(address)) continue;
+          if (items.length >= limit) return ended("stoppedAtLimit");
+          const checkRedirect = (to: URL): WebProblem | null => redirectProblem(to, taken, rule, robots);
+          // A rendered page, a fetched one, or why there is none.
+          let got: Got | { problem: WebProblem } | null | undefined;
+          const site = new URL(address).origin;
+          const straightToBrowser = renderedSites.has(site) && !noBrowser && typeSuggestedBy(address) === "html";
+          if (!straightToBrowser) got = await fetchPage(address, checkRedirect);
+          if (got === null) return cancelled();
+          if (got === undefined || (!("problem" in got) && !noBrowser && hasNothingReadable(got))) {
+            const result = await render(address);
+            if (result === null) return cancelled();
+            if ("unavailable" in result) got ??= await fetchPage(address, checkRedirect);
+            else {
+              got = renderedOf(address, result, checkRedirect);
+              if (!("problem" in got) && !hasNothingReadable(got)) renderedSites.add(site);
+            }
+            if (got === null) return cancelled();
+          }
+          const item = itemOf(address, got, kept);
+          items.push(item);
+          if (item.kind === "failed") continue;
+          reached.add(item.finalAddress);
+          if (item.kind !== "fetched" || "problem" in got) continue;
+          const { kind: _kind, ...original } = item;
+          await keep?.(original, got.bytes);
+          if (item.type !== "html" || !rule.follows(taken)) continue;
+          const charset = charsetOfContentType(item.contentType);
+          for (const linked of extractLinks(got.bytes, item.finalAddress, charset)) {
+            if (seen.has(linked)) continue;
+            seen.add(linked);
+            const url = new URL(linked);
+            if (rule.fetches(url, taken + 1) && robots.allows(pathOf(url)) && mayHoldDocument(url)) {
+              queue.push({ address: linked, clicks: taken + 1 });
+            }
           }
         }
+        return ended("done");
+      } finally {
+        await session.close();
       }
-      return { end: "done", items };
     },
   };
 }
@@ -198,24 +301,61 @@ function redirectProblem(to: URL, clicks: number, rule: ReachRule, robots: Robot
   return null;
 }
 
-function itemOf(address: string, result: WebFetchResult, kept: Map<string, string>): CrawlItem {
-  const failed = (problem: WebProblem): CrawlItem => ({
-    kind: "failed",
-    address,
-    type: typeSuggestedBy(address),
-    problem,
-  });
-  if ("problem" in result) return failed(result.problem);
-  if (result.status < 200 || result.status >= 300) return failed({ kind: "status", status: result.status });
+// What a fetch got: the original, or why there is none (an error status, a type no Document has).
+function gotOf(result: WebFetchResult): Got | { problem: WebProblem } {
+  if ("problem" in result) return result;
+  if (result.status < 200 || result.status >= 300) return { problem: { kind: "status", status: result.status } };
   const type = typeOf(result.finalUrl, result.contentType);
-  if (type === null) return failed({ kind: "unsupportedType", contentType: mimeTypeOf(result.contentType) });
-  const sha256 = createHash("sha256").update(result.bytes).digest("hex");
-  const finalAddress = result.finalUrl;
+  if (type === null) return { problem: { kind: "unsupportedType", contentType: mimeTypeOf(result.contentType) } };
+  const { finalUrl: finalAddress, contentType, validators, bytes } = result;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return { sha256, finalAddress, type, contentType, validators, bytes };
+}
+
+// The Content-Type a rendered page is kept with.
+const renderedContentType = "text/html; charset=utf-8";
+
+// What a render got: the finished page, kept by the hash of its main text (its markup changes more often than its
+// text, and every page of a site built by JavaScript is fetched as the same shell), with no validators (the shell's
+// say nothing of the page); or why there is none, a browser navigation out of the Reach included.
+function renderedOf(
+  address: string,
+  result: RenderedPage | { problem: WebProblem },
+  checkRedirect: (to: URL) => WebProblem | null,
+): Got | { problem: WebProblem } {
+  if ("problem" in result) return { problem: result.problem };
+  const { finalUrl: finalAddress, html } = result;
+  const moved = finalAddress === address ? null : checkRedirect(new URL(finalAddress));
+  if (moved !== null) return { problem: moved };
+  const bytes = new TextEncoder().encode(html);
+  const { text } = readHtmlPage(bytes, "utf-8");
+  const sha256 = createHash("sha256").update(text).digest("hex");
+  return { sha256, finalAddress, type: "html", contentType: renderedContentType, validators: {}, bytes };
+}
+
+// Whether what was got is a page with nothing readable: fewer than 30 words of main text.
+function hasNothingReadable({ type, bytes, contentType }: Got): boolean {
+  return type === "html" && readHtmlPage(bytes, charsetOfContentType(contentType)).words < minReadableWords;
+}
+
+function itemOf(address: string, got: Got | { problem: WebProblem }, kept: Map<string, string>): CrawlItem {
+  if ("problem" in got) return { kind: "failed", address, type: typeSuggestedBy(address), problem: got.problem };
+  const { sha256, finalAddress, type, contentType, validators } = got;
   const original = kept.get(sha256);
   if (original !== undefined) return { kind: "duplicate", address, finalAddress, type, sha256, duplicateOf: original };
   kept.set(sha256, address);
-  const { contentType, validators } = result;
   return { kind: "fetched", sha256, address, finalAddress, type, contentType, validators };
+}
+
+// How long to wait before asking again a site that answered 429: its Retry-After, in seconds or as a date; 10 s when
+// it gave none (or one that can't be read); at most 60 s.
+const defaultRetryWaitMs = 10_000;
+const maxRetryWaitMs = 60_000;
+
+export function retryWaitMs(retryAfter: string | undefined, now: number): number {
+  const value = retryAfter?.trim() ?? "";
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - now;
+  return Number.isNaN(ms) ? defaultRetryWaitMs : Math.min(maxRetryWaitMs, Math.max(0, ms));
 }
 
 // The path with its query string, as robots.txt rules match it.
@@ -266,8 +406,8 @@ function typeSuggestedBy(address: string): DocumentType | null {
   return extension === "" || pageExtensions.has(extension) ? "html" : null;
 }
 
-// Waits `ms` unless the signal aborts first; false when it did (or had).
-function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
+// The real waits.
+const pause: Sleep = (ms, signal) => {
   if (signal?.aborted) return Promise.resolve(false);
   if (ms <= 0) return Promise.resolve(true);
   return new Promise((resolve) => {
@@ -281,4 +421,4 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
     }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
-}
+};

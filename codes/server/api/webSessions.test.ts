@@ -123,6 +123,8 @@ describe("a Session from a Web link", () => {
       ...new TextEncoder().encode("</p></body></html>"),
     ]);
     app.web.site.pages[link] = { contentType: "text/html; charset=gbk", body: gbk };
+    // Two words aren't readable, so the page would be rendered: with no browser it is kept as fetched.
+    app.browser.unavailable = true;
     const crawl = await crawlToEnd(app, link);
 
     await postSession(app, { name: "Chinese", files: [], fetchedItems: ticked(crawl.items) });
@@ -142,6 +144,8 @@ describe("a Session from a Web link", () => {
       ...new TextEncoder().encode("</p></body></html>"),
     ]);
     app.web.site.pages[link] = { contentType: "text/html; charset=gbk", body: gbk };
+    // Two words aren't readable, so the page would be rendered: with no browser it is kept as fetched.
+    app.browser.unavailable = true;
     const crawl = await crawlToEnd(app, link);
     await postSession(app, { name: "Chinese", files: [], fetchedItems: ticked(crawl.items) });
     await app.whenIdle("Chinese");

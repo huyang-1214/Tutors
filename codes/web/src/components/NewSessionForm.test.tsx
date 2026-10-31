@@ -303,7 +303,7 @@ describe("a Web link on the new-Session form", () => {
     alreadyFetched: false,
     ...item,
   });
-  const running = (url = guide, found = 0, fetching: string | null = null): CrawlView => ({
+  const running = (url = guide, found = 0, fetching: string | null = null, rendering = false): CrawlView => ({
     id: `crawl ${url}`,
     url,
     maxPages: 50,
@@ -311,6 +311,7 @@ describe("a Web link on the new-Session form", () => {
     state: "running",
     found,
     fetching,
+    rendering,
   });
   const ended = (state: CrawlEnd, items: FoundItem[], url = guide, duplicates = 0): CrawlView => ({
     id: `crawl ${url}`,
@@ -321,6 +322,7 @@ describe("a Web link on the new-Session form", () => {
     items,
     duplicates,
     onlyStartPage: false,
+    noBrowser: false,
   });
   // A Linked-from-this-page crawl ended with these items.
   const linkedEnded = (items: FoundItem[], clicks: number, url = guide): CrawlView =>
@@ -750,6 +752,34 @@ describe("a Web link on the new-Session form", () => {
         .getAll("webLinks")
         .map((link) => JSON.parse(link as string)),
     ).toEqual([linkedGuide]);
+  });
+
+  it("says when it reads pages with the browser, and when no browser was found to read them", async () => {
+    const { find, stream } = renderLinkForm();
+    const noBrowser = "Install Microsoft Edge or Google Chrome to read pages like this.";
+
+    await find(guide);
+    stream().emit(running(guide, 12, `${guide}page-13`, true));
+    expect(
+      screen.getByText(`⏳ Found 12 pages… (reading with the browser, this is slower) ${guide}page-13`),
+    ).toBeTruthy();
+    stream().emit({ ...ended("done", [page(1, { words: 0, readable: false })]), noBrowser: true } as CrawlView);
+
+    expect(screen.getByText(noBrowser)).toBeTruthy();
+    expect(screen.getByText("Nothing readable here; it may need a login or JavaScript.")).toBeTruthy();
+  });
+
+  it("speaks Chinese about reading with the browser", async () => {
+    const user = userEvent.setup();
+    renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
+    await user.type(screen.getByLabelText("网址"), guide);
+    await user.click(screen.getByRole("button", { name: "查找网页" }));
+    const stream = FakeEventSource.opened.at(-1)!;
+
+    stream.emit(running(guide, 12, null, true));
+    expect(screen.getByText("⏳ 已找到 12 个网页…（正在用浏览器读取，会慢一些）")).toBeTruthy();
+    stream.emit({ ...ended("done", [page(1, { words: 0, readable: false })]), noBrowser: true } as CrawlView);
+    expect(screen.getByText("安装 Microsoft Edge 或 Google Chrome 后才能读取这类网页。")).toBeTruthy();
   });
 
   it("speaks Chinese about Reach", async () => {

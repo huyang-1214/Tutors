@@ -25,13 +25,15 @@ export const defaultWebFetchLimits: WebFetchLimits = {
 };
 
 // `finalUrl` is the address after any redirects, without a fragment. Any status is a response, an error one too, and
-// 304 Not Modified (with no bytes). `validators` are the response's ETag and Last-Modified, if it sent them.
+// 304 Not Modified (with no bytes). `validators` are the response's ETag and Last-Modified, if it sent them;
+// `retryAfter` its Retry-After (how long to wait before asking again, after a 429), if it sent one.
 export type WebResponse = {
   finalUrl: string;
   status: number;
   contentType: string;
   bytes: Uint8Array;
   validators: Validators;
+  retryAfter?: string;
 };
 export type WebFetchResult = WebResponse | { problem: WebProblem };
 
@@ -80,12 +82,14 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
       }
       const bytes = await readCapped(response, limits.maxBytes);
       if (bytes === null) return problem({ kind: "tooLarge", megabytes: limits.maxBytes / (1024 * 1024) });
+      const retryAfter = response.headers.get("retry-after");
       return {
         finalUrl: url.href,
         status: response.status,
         contentType: response.headers.get("content-type") ?? "",
         bytes,
         validators: validatorsOf(response.headers),
+        ...(retryAfter === null ? {} : { retryAfter }),
       };
     }
   };

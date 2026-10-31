@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCrawler } from "./crawler";
+import { createBrowserPageRenderer } from "./pageRenderer";
 import { createNodeWebFetcher } from "./webFetcher";
 
 // Fetches from the real internet: a small public page, and this computer refused through real name resolution.
@@ -17,7 +18,10 @@ describe("Node WebFetcher (live)", () => {
   });
 
   it("crawls a small public site", async () => {
-    const result = await createCrawler({ fetcher }).crawl("https://example.com/", { maxPages: 2 });
+    const result = await createCrawler({ fetcher, renderer: createBrowserPageRenderer() }).crawl(
+      "https://example.com/",
+      { maxPages: 2 },
+    );
     expect(result.end).not.toBe("refused");
     expect(result.items[0]).toMatchObject({ kind: "fetched", type: "html" });
   });

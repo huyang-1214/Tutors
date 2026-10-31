@@ -70,7 +70,12 @@ export function createApp(deps: AppDeps): App {
   // Crawls belong to no Session, and the pages they fetch are kept in the cache folder: both outlive a switch too.
   const fetchedPages = createFetchedPagesStore(deps.folders.cacheDir);
   const crawls = createCrawls({
-    crawler: createCrawler({ fetcher: deps.webFetcher, pages: fetchedPages, pauseMs: deps.crawlPauseMs }),
+    crawler: createCrawler({
+      fetcher: deps.webFetcher,
+      renderer: deps.pageRenderer,
+      pages: fetchedPages,
+      pauseMs: deps.crawlPauseMs,
+    }),
     fetchedPages,
     language: settings.language,
   });

@@ -8,6 +8,7 @@ import {
   type CrawlProgress,
   type FetchedOriginal,
 } from "./crawler";
+import { createFakePageRenderer } from "./fakePageRenderer";
 import { createFakeSiteFetcher, type FakePage, type FakeSite } from "./fakeSiteFetcher";
 import type { WebFetchLimits } from "./webFetcher";
 
@@ -34,7 +35,10 @@ function crawlOf(site: FakeSite, limits?: WebFetchLimits, pauseMs = 0) {
     kept.set(original.sha256, { original, bytes, requestsSoFar: fetcher.requests.length });
     addressIndex.set(original.address, { address: original.address, sha256: original.sha256, ...original.validators });
   };
-  const crawler = createCrawler({ fetcher, pages, pauseMs });
+  // No browser: a page with nothing readable is kept as fetched.
+  const renderer = createFakePageRenderer();
+  renderer.unavailable = true;
+  const crawler = createCrawler({ fetcher, renderer, pages, pauseMs });
   return {
     fetcher,
     kept,
@@ -370,10 +374,12 @@ describe("Crawler", () => {
       const progress: CrawlProgress[] = [];
       await crawl("https://x.com/guide/", { onProgress: (report) => progress.push(report) });
       expect(progress).toEqual([
-        { found: 0, fetching: "https://x.com/guide/" },
-        { found: 1, fetching: "https://x.com/guide/a.html" },
-        { found: 2, fetching: "https://x.com/guide/b.html" },
-        { found: 3, fetching: "https://x.com/guide/c.html" },
+        { found: 0, fetching: "https://x.com/guide/", rendering: false },
+        // It has nothing readable: the browser is tried, and none is found.
+        { found: 0, fetching: "https://x.com/guide/", rendering: true },
+        { found: 1, fetching: "https://x.com/guide/a.html", rendering: false },
+        { found: 2, fetching: "https://x.com/guide/b.html", rendering: false },
+        { found: 3, fetching: "https://x.com/guide/c.html", rendering: false },
       ]);
     });
 
@@ -412,7 +418,7 @@ describe("Crawler", () => {
       const controller = new AbortController();
       setTimeout(() => controller.abort(), 10);
       const result = await crawl("https://x.com/guide/", { signal: controller.signal });
-      expect(result).toEqual({ end: "cancelled", items: [] });
+      expect(result).toEqual({ end: "cancelled", items: [], noBrowser: false });
     });
   });
 
@@ -582,6 +588,159 @@ describe("Crawler", () => {
         { kind: "failed", address: "https://x.com/guide/down.html", type: "html", problem: { kind: "unreachable" } },
         expect.objectContaining({ kind: "fetched", address: "https://x.com/guide/ok.html" }),
       ]);
+    });
+  });
+
+  describe("pages built by JavaScript, and sites that ask it to slow down", () => {
+    const words = (count: number): string => Array.from({ length: count }, (_, i) => `rain${i}`).join(" ");
+    const readable = html(`<a href="b.html">B</a> <a href="notes.pdf">Notes</a><p>${words(40)}</p>`);
+    // A page whose plain fetch is a shell, rendered with its text and a link; another page; a file.
+    const site = (): FakeSite => ({
+      pages: {
+        "https://x.com/guide/a.html": html(`<div id="app"></div>`),
+        "https://x.com/guide/b.html": html(`<div id="app"></div>`),
+        "https://x.com/guide/notes.pdf": { contentType: "application/pdf", body: "%PDF-1.4" },
+      },
+    });
+
+    // A crawler on the fake site and the fake browser, whose waits are recorded (and the pauses `pauseMs` long) and
+    // end at once unless the test says otherwise; its clock stands at `now`.
+    function crawlerOf(fakeSite: FakeSite, pauseMs = 1000) {
+      const fetcher = createFakeSiteFetcher(fakeSite);
+      const renderer = createFakePageRenderer({
+        pages: { "https://x.com/guide/a.html": { html: `<html>${readable.body as string}</html>` } },
+      });
+      const waits: number[] = [];
+      const steps: string[] = [];
+      const now = Date.parse("Sat, 31 Oct 2026 12:00:00 GMT");
+      let onWait = async (): Promise<boolean> => true;
+      const crawler = createCrawler({
+        fetcher: {
+          get: (address, options) => {
+            steps.push(`fetch ${address}`);
+            return fetcher.get(address, options);
+          },
+        },
+        renderer: {
+          session: () => {
+            const session = renderer.session();
+            return {
+              render: (address, options) => {
+                steps.push(`render ${address}`);
+                return session.render(address, options);
+              },
+              close: () => session.close(),
+            };
+          },
+        },
+        pauseMs,
+        sleep: async (ms) => {
+          if (ms > 0) {
+            waits.push(ms);
+            steps.push(`wait ${ms}`);
+          }
+          return onWait();
+        },
+        now: () => now,
+      });
+      return {
+        fetcher,
+        renderer,
+        waits,
+        steps,
+        crawler,
+        whenWaiting: (wait: () => Promise<boolean>) => (onWait = wait),
+      };
+    }
+
+    it("pauses before a render as before a fetch", async () => {
+      const { crawler, steps, renderer } = crawlerOf(site());
+      renderer.pages["https://x.com/guide/b.html"] = { html: `<p>${words(30)}</p>` };
+      const result = await crawler.crawl("https://x.com/guide/a.html", { reach: "linked", clicks: 1 });
+      expect(addresses(result.items)).toEqual([
+        "https://x.com/guide/a.html",
+        "https://x.com/guide/b.html",
+        "https://x.com/guide/notes.pdf",
+      ]);
+      expect(steps).toEqual([
+        "fetch https://x.com/robots.txt",
+        "wait 1000",
+        "fetch https://x.com/guide/a.html",
+        "wait 1000",
+        "render https://x.com/guide/a.html",
+        "wait 1000",
+        "render https://x.com/guide/b.html",
+        "wait 1000",
+        "fetch https://x.com/guide/notes.pdf",
+      ]);
+    });
+
+    it("asks a page answered 429 once more after its Retry-After, in seconds or as a date", async () => {
+      for (const [retryAfter, wait] of [
+        ["5", 5000],
+        ["Sat, 31 Oct 2026 12:00:20 GMT", 20_000],
+        ["Sat, 31 Oct 2026 11:00:00 GMT", 0],
+        [undefined, 10_000],
+        ["soon", 10_000],
+        ["3600", 60_000],
+      ] as const) {
+        const { crawler, fetcher, waits, whenWaiting } = crawlerOf({ pages: {} }, 0);
+        fetcher.site.pages["https://x.com/guide/"] = {
+          status: 429,
+          ...(retryAfter === undefined ? {} : { headers: { "retry-after": retryAfter } }),
+        };
+        // The site answers once the crawl has waited after its 429.
+        whenWaiting(async () => {
+          if (fetcher.requests.some(({ url }) => url === "https://x.com/guide/")) {
+            fetcher.site.pages["https://x.com/guide/"] = readable;
+          }
+          return true;
+        });
+        const result = await crawler.crawl("https://x.com/guide/", { maxPages: 1 });
+        expect(result.items, String(retryAfter)).toEqual([expect.objectContaining({ kind: "fetched" })]);
+        expect(waits, String(retryAfter)).toEqual(wait === 0 ? [] : [wait]);
+      }
+    });
+
+    it("lists a page answered 429 twice as failed with its status, and carries on", async () => {
+      const { crawler, fetcher, waits } = crawlerOf(site(), 0);
+      fetcher.site.pages["https://x.com/guide/"] = readable;
+      fetcher.site.pages["https://x.com/guide/b.html"] = { status: 429, headers: { "retry-after": "2" } };
+      const result = await crawler.crawl("https://x.com/guide/");
+      expect(result.items).toEqual([
+        expect.objectContaining({ kind: "fetched", address: "https://x.com/guide/" }),
+        {
+          kind: "failed",
+          address: "https://x.com/guide/b.html",
+          type: "html",
+          problem: { kind: "status", status: 429 },
+        },
+        expect.objectContaining({ kind: "fetched", address: "https://x.com/guide/notes.pdf" }),
+      ]);
+      expect(waits).toEqual([2000]);
+    });
+
+    it("renders a page answered 429 once more after its Retry-After", async () => {
+      const { crawler, renderer, waits, steps, whenWaiting } = crawlerOf(site(), 0);
+      const rendered = renderer.pages["https://x.com/guide/a.html"]!;
+      renderer.pages["https://x.com/guide/a.html"] = { problem: { kind: "status", status: 429 }, retryAfter: "7" };
+      whenWaiting(async () => {
+        if (renderer.renders.length > 0) renderer.pages["https://x.com/guide/a.html"] = rendered;
+        return true;
+      });
+      const result = await crawler.crawl("https://x.com/guide/a.html", { maxPages: 1 });
+      expect(result.items).toEqual([
+        expect.objectContaining({ kind: "fetched", address: "https://x.com/guide/a.html" }),
+      ]);
+      expect(waits).toEqual([7000]);
+      expect(steps.filter((step) => step.startsWith("render"))).toHaveLength(2);
+    });
+
+    it("stops waiting for a Retry-After when cancelled", async () => {
+      const { crawler, fetcher, whenWaiting } = crawlerOf({ pages: {} }, 0);
+      fetcher.site.pages["https://x.com/guide/"] = { status: 429, headers: { "retry-after": "60" } };
+      whenWaiting(async () => false);
+      expect(await crawler.crawl("https://x.com/guide/")).toEqual({ end: "cancelled", items: [], noBrowser: false });
     });
   });
 });

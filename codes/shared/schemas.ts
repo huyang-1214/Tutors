@@ -845,12 +845,14 @@ export const foundItemSchema = z.object({
 });
 export type FoundItem = z.infer<typeof foundItemSchema>;
 
-// A crawl as the form follows it, and each event of its stream: running (the items found so far, and the address
-// being fetched, null until the first page's fetch); ended with its items (done, stopped at the limit with more left,
+// A crawl as the form follows it, and each event of its stream: running (the items found so far, the address
+// being fetched, null until the first page's fetch, and `rendering`: it reads pages with the browser, which is
+// slower, from its first render on); ended with its items (done, stopped at the limit with more left,
 // cancelled) and how many items were left out because an earlier one had their content (`duplicates`: the limit
 // counts them too); or refused before any page was fetched, with the reason worded in the Language. Each carries the
 // request's Reach, and Linked from this page's clicks. `onlyStartPage`: an Under-this-address crawl ended done with one
-// item listed, for the form's hint to try Linked from this page.
+// item listed, for the form's hint to try Linked from this page. `noBrowser`: a page needed rendering but neither Edge
+// nor Chrome was found, so its pages built by JavaScript stayed with nothing readable.
 const crawlFields = {
   id: z.string(),
   url: z.string(),
@@ -862,13 +864,20 @@ const crawlFields = {
 export const crawlEndSchema = z.enum(["done", "stoppedAtLimit", "cancelled"]);
 export type CrawlEnd = z.infer<typeof crawlEndSchema>;
 export const crawlViewSchema = z.discriminatedUnion("state", [
-  z.object({ ...crawlFields, state: z.literal("running"), found: z.number(), fetching: z.string().nullable() }),
+  z.object({
+    ...crawlFields,
+    state: z.literal("running"),
+    found: z.number(),
+    fetching: z.string().nullable(),
+    rendering: z.boolean(),
+  }),
   z.object({
     ...crawlFields,
     state: crawlEndSchema,
     items: z.array(foundItemSchema),
     duplicates: z.number().int().nonnegative(),
     onlyStartPage: z.boolean(),
+    noBrowser: z.boolean(),
   }),
   z.object({ ...crawlFields, state: z.literal("refused"), refusal: z.string() }),
 ]);

@@ -68,6 +68,10 @@ describe("Crawl API", () => {
       "https://x.com/guide/notes.txt": { contentType: "text/plain", body: "Notes on rain and snow." },
       "https://x.com/guide/manual.pdf": { contentType: "application/pdf", body: "%PDF-1.4 manual" },
     } satisfies Record<string, FakePage>);
+    // The app's page is still empty once rendered.
+    app.browser.pages["https://x.com/guide/app.html"] = {
+      html: `<html><head><title>App</title></head><body><div id="root"></div></body></html>`,
+    };
   });
 
   it("lists each found item with its name, address, type, words, readability and problem", async () => {
@@ -233,6 +237,7 @@ describe("Crawl API", () => {
       state: "running",
       found: 3,
       fetching: "https://x.com/guide/same-title.html",
+      rendering: false,
     });
     const cancelled = await app.request(`/api/crawls/${id}/cancel`, { method: "POST" });
     expect(cancelled.status).toBe(200);

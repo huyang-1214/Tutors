@@ -113,6 +113,9 @@ const en = {
     // A Copy's link, not found again yet.
     copiedLink: "from the copied session; find its pages again for the site's latest content",
     found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
+    // Right after "Found 12 pages…" (so with its own space) once the crawl reads pages built by JavaScript in the
+    // browser.
+    readingWithBrowser: " (reading with the browser, this is slower)",
     cancel: "Cancel",
     // What a crawled link reaches: Under this address, the folder's address; Linked from this page, the link and its
     // clicks.
@@ -140,6 +143,8 @@ const en = {
     newlyFetched: "newly fetched",
     words: (count: number): string => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
     nothingReadable: "Nothing readable here; it may need a login or JavaScript.",
+    // A crawl's pages needed the browser, and neither Edge nor Chrome was found.
+    noBrowser: "Install Microsoft Edge or Google Chrome to read pages like this.",
     // The words of the Documents and ticked pages Start would send; a dropped file's and a PDF's aren't counted.
     total: (words: number, uncounted: number): string =>
       `In all: ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}` +
@@ -302,6 +307,7 @@ const zh: HomeStrings = {
     findAgain: "重新查找网页",
     copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
     found: (count) => `已找到 ${count} 个网页…`,
+    readingWithBrowser: "（正在用浏览器读取，会慢一些）",
     cancel: "取消",
     pagesUnder: (folder) => `${folder} 下的网页`,
     pagesLinkedFrom: (link, clicks) => `${link} 链接到的网页（${clicks} 次点击以内）`,
@@ -320,6 +326,7 @@ const zh: HomeStrings = {
     newlyFetched: "新抓取",
     words: (count) => `${count.toLocaleString("en-US")} 字`,
     nothingReadable: "这里没有可读的内容；可能需要登录或 JavaScript。",
+    noBrowser: "安装 Microsoft Edge 或 Google Chrome 后才能读取这类网页。",
     total: (words, uncounted) =>
       `合计 ${words.toLocaleString("en-US")} 字` + (uncounted === 0 ? "" : `，另有 ${uncounted} 个文件未计入`),
     tooMuch: "⚠ Claude 可能读不完这么多内容；请取消勾选一些网页。",

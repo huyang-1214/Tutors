@@ -35,7 +35,9 @@ export type WebLink = {
   url: string;
   reach: Reach;
   clicks: number | undefined;
-  ended: (Pick<EndedCrawl, "state" | "maxPages" | "duplicates" | "onlyStartPage"> & { items: FoundPage[] }) | null;
+  ended:
+    | (Pick<EndedCrawl, "state" | "maxPages" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] })
+    | null;
 };
 
 // A link's Reach and clicks as the form holds them: clicks only for Linked from this page, 2 unless given.
@@ -48,8 +50,9 @@ function reachOfLink({ reach, clicks }: Pick<WebLink, "reach" | "clicks">): Pick
   return clicks === undefined ? { reach } : { reach, clicks };
 }
 
-// The crawl being followed; `crawlId` is null until the server has started it.
-type Running = { crawlId: string | null; found: number; fetching: string | null };
+// The crawl being followed; `crawlId` is null until the server has started it. `rendering`: it reads pages with the
+// browser.
+type Running = { crawlId: string | null; found: number; fetching: string | null; rendering: boolean };
 
 // Why the row's link wasn't crawled, kept as its cause so the words follow the Language.
 type RowProblem =
@@ -129,6 +132,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
         items,
         duplicates: view.duplicates,
         onlyStartPage: view.onlyStartPage,
+        noBrowser: view.noBrowser,
       },
     };
     setLinks((current) =>
@@ -146,13 +150,16 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
     }
     const events = new EventSource(crawlEventsPath(view.id));
     followed.current = { crawlId: view.id, events };
-    setRunning({ crawlId: view.id, found: view.found, fetching: view.fetching });
+    const { found, fetching, rendering } = view;
+    setRunning({ crawlId: view.id, found, fetching, rendering });
     events.onmessage = (message: MessageEvent<string>) => {
       const event = crawlViewSchema.safeParse(JSON.parse(message.data));
       if (!event.success || followed.current?.crawlId !== event.data.id) return;
       const next = event.data;
-      if (next.state === "running") setRunning({ crawlId: next.id, found: next.found, fetching: next.fetching });
-      else finish(next);
+      if (next.state === "running") {
+        const { found, fetching, rendering } = next;
+        setRunning({ crawlId: next.id, found, fetching, rendering });
+      } else finish(next);
     };
     // A stream the server ended for good (an unknown crawl, after a restart); EventSource retries any other failure.
     events.onerror = () => {
@@ -184,7 +191,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       if (!Number.isInteger(limit) || limit < 1 || limit > maxMaxPages) return setProblem({ kind: "maxPages" });
       setProblem(null);
       setAddress(url);
-      setRunning({ crawlId: null, found: 0, fetching: null });
+      setRunning({ crawlId: null, found: 0, fetching: null, rendering: false });
       const crawlId = `starting ${nextKey.current}`;
       followed.current = { crawlId, events: null };
       try {
@@ -342,6 +349,7 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
         <p className="web-link-progress">
           <span className="muted">
             ⏳ {text.found(web.running.found)}
+            {web.running.rendering && text.readingWithBrowser}
             {web.running.fetching !== null && ` ${web.running.fetching}`}
           </span>
           <button
@@ -416,6 +424,7 @@ export function FoundItemRows({
             : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
         </span>
         {link.ended.onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
+        {link.ended.noBrowser && <span className="muted">{text.noBrowser}</span>}
         {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
         {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>

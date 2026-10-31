@@ -16,8 +16,9 @@ import { nodeNetwork, userAgent } from "./webFetcher";
 // `html` is the finished page (`document.documentElement.outerHTML`); `title` is the document's title.
 export type RenderedPage = { finalUrl: string; html: string; title: string };
 
-// `unavailable`: neither Edge nor Chrome could be launched.
-export type RenderResult = RenderedPage | { problem: WebProblem } | { unavailable: true };
+// `unavailable`: neither Edge nor Chrome could be launched. A problem's `retryAfter` is the page's Retry-After header,
+// if it answered with one (after a 429).
+export type RenderResult = RenderedPage | { problem: WebProblem; retryAfter?: string } | { unavailable: true };
 
 export type RenderOptions = {
   // Aborting it makes `render` reject with the signal's reason.
@@ -37,13 +38,21 @@ export interface PageRenderer {
 
 // How long the browser waits. `timeoutMs`: the longest a page may take, load, scrolling and toggles together, keeping
 // what loaded by then. `idleMs`: no request under way for this long means the page stopped loading, at first and after
-// each round of toggles. `scrollQuietMs`: scrolling stops when the page hasn't grown for this long. `maxToggleClicks`:
+// each round of toggles; `textQuietMs`: so does its text not changing for this long after its load event (a Notion page
+// never stops asking for more), whichever comes first. `scrollQuietMs`: scrolling stops when the page hasn't grown for this long. `maxToggleClicks`:
 // the most closed toggles clicked open on one page.
-export type RenderLimits = { timeoutMs: number; idleMs: number; scrollQuietMs: number; maxToggleClicks: number };
+export type RenderLimits = {
+  timeoutMs: number;
+  idleMs: number;
+  textQuietMs: number;
+  scrollQuietMs: number;
+  maxToggleClicks: number;
+};
 
 export const defaultRenderLimits: RenderLimits = {
   timeoutMs: 30_000,
   idleMs: 500,
+  textQuietMs: 1500,
   scrollQuietMs: 1000,
   maxToggleClicks: 200,
 };
@@ -134,7 +143,7 @@ async function renderPage(
     const page = await context.newPage();
     // Pages a click opens in a new window are closed at once.
     context.on("page", (opened) => void (opened !== page && opened.close().catch(() => {})));
-    const network = watchNetwork(page);
+    const loading = watchLoading(page);
     // Once the page has loaded, its main frame is never navigated away.
     let loaded = false;
     // The page's own navigation, its redirects included: the last request for it, and where the last answer came from
@@ -142,6 +151,7 @@ async function renderPage(
     let lastNavigation: Request | undefined;
     let finalUrl = withoutFragment(address);
     let status = 200;
+    let retryAfter: string | undefined;
     await page.route("**/*", (route) => {
       const request = route.request();
       if (blockedResourceTypes.has(request.resourceType()) || (loaded && isPageNavigation(request))) {
@@ -156,6 +166,7 @@ async function renderPage(
       if (!isPageNavigation(response.request())) return;
       finalUrl = withoutFragment(response.url());
       status = response.status();
+      retryAfter = response.headers()["retry-after"];
     });
 
     try {
@@ -168,15 +179,16 @@ async function renderPage(
       const refused = lastNavigation && proxy.refusalFor(new URL(lastNavigation.url()).host);
       return { problem: refused ?? { kind: "unreachable" } };
     }
-    await network.quiet(limits.idleMs, deadline);
+    await loading.settled(limits, deadline);
     loaded = true;
-    if (status >= 400) return { problem: { kind: "status", status } };
+    if (status >= 400)
+      return { problem: { kind: "status", status }, ...(retryAfter === undefined ? {} : { retryAfter }) };
     await scrollToEnd(page, limits.scrollQuietMs, deadline);
     for (let clicks = 0; clicks < limits.maxToggleClicks && Date.now() < deadline;) {
       const clicked = await openToggles(page, limits.maxToggleClicks - clicks);
       if (clicked === 0) break;
       clicks += clicked;
-      await network.quiet(limits.idleMs, deadline);
+      await loading.settled(limits, deadline);
     }
     signal?.throwIfAborted();
     const html = await page.evaluate(() => document.documentElement.outerHTML);
@@ -206,11 +218,13 @@ function withoutFragment(address: string): string {
   return url.href;
 }
 
-// The page's requests to the web under way (not `blob:` or `data:` ones, which never say they finished): `quiet`
-// waits until none has been for `idleMs`, or the deadline.
-function watchNetwork(page: Page): { quiet(idleMs: number, deadline: number): Promise<void> } {
+// Whether the page stopped loading: `settled` waits until no request to the web has been under way for `idleMs` (not
+// `blob:` or `data:` ones, which never say they finished), or the body's text hasn't changed for `textQuietMs` since
+// the load event, whichever comes first; or the deadline.
+function watchLoading(page: Page): { settled(limits: RenderLimits, deadline: number): Promise<void> } {
   const underWay = new Set<Request>();
   let changedAt = Date.now();
+  let loadFired = false;
   page.on("request", (request) => {
     if (!/^https?:/.test(request.url())) return;
     underWay.add(request);
@@ -221,10 +235,23 @@ function watchNetwork(page: Page): { quiet(idleMs: number, deadline: number): Pr
   };
   page.on("requestfinished", finished);
   page.on("requestfailed", finished);
+  page.once("load", () => (loadFired = true));
+  const bodyText = (): Promise<string | null> => page.evaluate(() => document.body?.innerText ?? "").catch(() => null);
   return {
-    async quiet(idleMs, deadline) {
+    async settled({ idleMs, textQuietMs }, deadline) {
+      let text: string | null = null;
+      let textChangedAt = Date.now();
+      let checkedTextAt = 0;
       while (Date.now() < deadline && (underWay.size > 0 || Date.now() - changedAt < idleMs)) {
-        await page.waitForTimeout(Math.min(100, deadline - Date.now()));
+        if (loadFired && Date.now() - checkedTextAt >= 250) {
+          checkedTextAt = Date.now();
+          const now = await bodyText();
+          if (now === null || now !== text) {
+            text = now;
+            textChangedAt = Date.now();
+          } else if (Date.now() - textChangedAt >= textQuietMs) return;
+        }
+        await page.waitForTimeout(Math.min(100, Math.max(1, deadline - Date.now())));
       }
     },
   };

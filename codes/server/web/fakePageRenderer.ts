@@ -4,9 +4,10 @@ import type { WebProblem } from "../../shared/schemas";
 import { checkRequest, type PageRenderer, type RenderResult } from "./pageRenderer";
 
 // A page as the browser finishes it: its HTML, its title (by default the HTML's `<title>`) and where its navigation
-// ended (by default its address); or the problem rendering it ends with; or `hang`, never finishing until cancelled.
+// ended (by default its address); or the problem rendering it ends with (and the Retry-After answered with it); or
+// `hang`, never finishing until cancelled.
 export type FakeRenderedPage =
-  { html: string; title?: string; finalUrl?: string } | { problem: WebProblem } | { hang: true };
+  { html: string; title?: string; finalUrl?: string } | { problem: WebProblem; retryAfter?: string } | { hang: true };
 
 // Pages by full address (an address not listed renders as HTTP status 404); names resolve to `addresses`, else to a
 // public address.
@@ -65,7 +66,7 @@ export function createFakePageRenderer(browser: FakeBrowser = { pages: {} }): Fa
               signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
             });
           }
-          if ("problem" in page) return { problem: page.problem };
+          if ("problem" in page) return page;
           return {
             finalUrl: page.finalUrl ?? address,
             html: page.html,
