@@ -2,6 +2,7 @@
 // folder bar, Delete and Restore, and the Session name rules' messages.
 import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
+import type { Reach } from "../webLinks";
 
 // What a crawl that stopped at the limit checked: every item counted, those listed, those the same as another, and
 // those that failed.
@@ -97,14 +98,29 @@ const en = {
     pages: "pages",
     maxPagesLabel: "Most pages to find",
     maxPagesProblem: (max: number): string => `The page limit is a whole number from 1 to ${max}.`,
+    // The link's Reach, and for Linked from this page how many clicks away: "Linked from this page [2] clicks".
+    reachLabel: "Reach",
+    reaches: { under: "Under this address", linked: "Linked from this page" },
+    clicksLabel: "Clicks away",
+    clicks: "clicks",
+    // A Copy's link's Reach, as it will be found again.
+    reachOf: (reach: Reach, clicks: number): string =>
+      reach === "under"
+        ? "Under this address"
+        : `Linked from this page, ${clicks} ${clicks === 1 ? "click" : "clicks"}`,
     find: "Find pages",
     findAgain: "Find pages again",
     // A Copy's link, not found again yet.
     copiedLink: "from the copied session; find its pages again for the site's latest content",
     found: (count: number): string => `Found ${count} ${count === 1 ? "page" : "pages"}…`,
     cancel: "Cancel",
-    // The scope a crawled link covers: the folder's address.
+    // What a crawled link reaches: Under this address, the folder's address; Linked from this page, the link and its
+    // clicks.
     pagesUnder: (folder: string): string => `Pages under ${folder}`,
+    pagesLinkedFrom: (link: string, clicks: number): string =>
+      `Pages linked from ${link} (${clicks} ${clicks === 1 ? "click" : "clicks"})`,
+    // Under this address found only the start page.
+    onlyStartPage: "Nothing found under this address. Try 'Linked from this page'.",
     // The limit counts every page checked: listed, the same as another (left out), or failed (listed with its problem).
     stoppedAtLimit: ({ checked, listed, duplicates, failed }: CheckedPages): string =>
       `Stopped after checking ${checked} ${checked === 1 ? "page" : "pages"}: ` +
@@ -277,12 +293,19 @@ const zh: HomeStrings = {
     pages: "个网页",
     maxPagesLabel: "最多查找的网页数",
     maxPagesProblem: (max) => `网页上限须是 1 到 ${max} 之间的整数。`,
+    reachLabel: "范围",
+    reaches: { under: "此地址下的网页", linked: "此网页链接到的网页" },
+    clicksLabel: "最多点击几次",
+    clicks: "次点击以内",
+    reachOf: (reach, clicks) => (reach === "under" ? "此地址下的网页" : `此网页链接到的网页，${clicks} 次点击以内`),
     find: "查找网页",
     findAgain: "重新查找网页",
     copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
     found: (count) => `已找到 ${count} 个网页…`,
     cancel: "取消",
     pagesUnder: (folder) => `${folder} 下的网页`,
+    pagesLinkedFrom: (link, clicks) => `${link} 链接到的网页（${clicks} 次点击以内）`,
+    onlyStartPage: "这个地址下没有找到其他网页。试试“此网页链接到的网页”。",
     stoppedAtLimit: ({ checked, listed, duplicates, failed }) =>
       `检查了 ${checked} 个网页后停止：` +
       [

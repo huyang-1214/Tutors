@@ -15,7 +15,7 @@ import type {
   WebProblem,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { minReadableWords, parseWebLink } from "../../shared/webLinks";
+import { defaultClicks, minReadableWords, parseWebLink, type Reach } from "../../shared/webLinks";
 import { countWords } from "../../shared/words";
 import { CrawlNotFoundError, WebLinkError } from "../errors";
 import { convertToText, readHtmlPage } from "../ingest/converters";
@@ -46,6 +46,9 @@ type Job = {
   id: string;
   url: string;
   maxPages: number;
+  reach: Reach;
+  // Linked from this page's clicks; undefined for Under this address.
+  clicks: number | undefined;
   progress: { found: number; fetching: string | null };
   ended: Ended | null;
   // When it ended, by `now`; null while it runs.
@@ -92,7 +95,8 @@ export function createCrawls({
 
   const viewOf = (job: Job): CrawlView => {
     const strings = stringsFor(language()).server.web;
-    const fields = { id: job.id, url: job.url, maxPages: job.maxPages };
+    const { id, url, maxPages, reach, clicks } = job;
+    const fields = { id, url, maxPages, reach, ...(clicks === undefined ? {} : { clicks }) };
     const { ended } = job;
     if (ended === null) return { ...fields, state: "running", ...job.progress };
     if (ended.state === "refused") {
@@ -105,7 +109,8 @@ export function createCrawls({
     const items = ended.items.map(({ problem, ...item }) =>
       problem === undefined ? item : { ...item, problem: strings.problem(problem) },
     );
-    return { ...fields, state: ended.state, items, duplicates: ended.duplicates };
+    const onlyStartPage = reach === "under" && ended.state === "done" && items.length === 1;
+    return { ...fields, state: ended.state, items, duplicates: ended.duplicates, onlyStartPage };
   };
 
   const changed = (job: Job): void => {
@@ -119,6 +124,8 @@ export function createCrawls({
     try {
       const result = await crawler.crawl(job.url, {
         maxPages: job.maxPages,
+        reach: job.reach,
+        ...(job.clicks === undefined ? {} : { clicks: job.clicks }),
         signal: job.controller.signal,
         onProgress: (progress) => {
           job.progress = progress;
@@ -147,13 +154,15 @@ export function createCrawls({
   };
 
   return {
-    start({ url, maxPages }) {
+    start({ url, maxPages, reach, clicks }) {
       const link = parseWebLink(url);
       if ("problem" in link) throw new WebLinkError(stringsFor(language()).server.web.refusal(link.problem));
       const job: Job = {
         id: randomUUID(),
         url,
         maxPages,
+        reach,
+        clicks: reach === "linked" ? (clicks ?? defaultClicks) : undefined,
         progress: { found: 0, fetching: null },
         ended: null,
         endedAt: null,

@@ -1,6 +1,8 @@
-// The Crawler: finds what a Web link covers. It reads the site's robots.txt, then walks breadth-first from the link
-// through the pages in its scope (see scope.ts), following links in HTML pages only, and fetches the supported files
-// they link to there under the same rule. One request at a time, with a pause before each after the first; it stops
+// The Crawler: finds what a Web link reaches. It reads the site's robots.txt, then walks breadth-first from the link
+// through the pages in its Reach (see scope.ts), counting the clicks to each, following links in HTML pages only, and
+// fetches the supported files they link to under the same rule (a file is a click further than its page; Linked from
+// this page takes any path on the site, Under this address only its folder). Other sites are never fetched; a redirect
+// out of the Reach ends that page with its problem. One request at a time, with a pause before each after the first; it stops
 // at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
 // duplicates), and a page that fails is listed with its problem while the crawl carries on. Each fetched original's
 // bytes are handed to the caller's `keep` as they arrive, never held. A page fetched before (by an earlier crawl) is
@@ -9,12 +11,12 @@
 import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
-import { defaultMaxPages, maxMaxPages, parseWebLink, urlExtension } from "../../shared/webLinks";
+import { defaultMaxPages, maxMaxPages, parseWebLink, urlExtension, type Reach } from "../../shared/webLinks";
 import { charsetOfContentType, mimeTypeOf } from "./contentType";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
 import { allowEverything, parseRobots, type Robots } from "./robots";
-import { scopeOf, type Scope } from "./scope";
+import { reachOf, type ReachRule } from "./scope";
 import type { WebFetcher, WebFetchResult, WebGetOptions, WebResponse } from "./webFetcher";
 
 export const defaultCrawlPauseMs = 1000;
@@ -61,6 +63,9 @@ export type CrawlProgress = { found: number; fetching: string };
 export type CrawlOptions = {
   // How many items to fetch at most: 50 by default, kept within 1–200.
   maxPages?: number;
+  // The link's Reach, Under this address by default, and Linked from this page's clicks (2 by default).
+  reach?: Reach;
+  clicks?: number;
   signal?: AbortSignal;
   onProgress?: (progress: CrawlProgress) => void;
   // Takes each fetched original (not a duplicate's) as it arrives, before the next request, so the crawl holds no
@@ -82,7 +87,7 @@ export function createCrawler({
   pauseMs?: number;
 }): Crawler {
   return {
-    async crawl(link, { maxPages = defaultMaxPages, signal, onProgress, keep } = {}) {
+    async crawl(link, { maxPages = defaultMaxPages, reach = "under", clicks, signal, onProgress, keep } = {}) {
       const limit = Math.min(maxMaxPages, Math.max(1, Math.floor(maxPages)));
       const refused = (refusal: WebProblem): CrawlResult => ({ end: "refused", refusal, items: [] });
       const items: CrawlItem[] = [];
@@ -132,11 +137,11 @@ export function createCrawler({
       if ("problem" in robots) return refused(robots.problem);
       if (!robots.allows(pathOf(start))) return refused({ kind: "robotsDisallowed" });
 
-      const scope = scopeOf(start);
-      const checkRedirect = (to: URL): WebProblem | null => redirectProblem(to, scope, robots);
-      const queue = [start.href];
+      const rule = reachOf(start, reach, clicks);
+      // Addresses to fetch, each with the clicks taken to find it: breadth-first, so the fewest.
+      const queue = [{ address: start.href, clicks: 0 }];
       // Every address queued, and every address a fetched item ended at, so none is fetched twice.
-      const seen = new Set(queue);
+      const seen = new Set([start.href]);
       const reached = new Set<string>();
       // The address of the item kept for each content hash.
       const kept = new Map<string, string>();
@@ -144,12 +149,13 @@ export function createCrawler({
       let downloaded = true;
 
       while (queue.length > 0) {
-        const address = queue.shift()!;
+        const { address, clicks: taken } = queue.shift()!;
         if (reached.has(address)) continue;
         if (items.length >= limit) return { end: "stoppedAtLimit", items };
         if (!(await pause(downloaded ? pauseMs : 0, signal))) return cancelled();
         onProgress?.({ found: items.length, fetching: address });
         if (signal?.aborted) return cancelled();
+        const checkRedirect = (to: URL): WebProblem | null => redirectProblem(to, taken, rule, robots);
         const { result, unchanged } = await getAgain(address, checkRedirect);
         if (result === null) return cancelled();
         downloaded = !unchanged;
@@ -160,13 +166,15 @@ export function createCrawler({
         if (item.kind !== "fetched" || "problem" in result) continue;
         const { kind: _kind, ...original } = item;
         await keep?.(original, result.bytes);
-        if (item.type !== "html") continue;
+        if (item.type !== "html" || !rule.follows(taken)) continue;
         const charset = charsetOfContentType(item.contentType);
         for (const linked of extractLinks(result.bytes, item.finalAddress, charset)) {
           if (seen.has(linked)) continue;
           seen.add(linked);
           const url = new URL(linked);
-          if (scope.contains(url) && robots.allows(pathOf(url)) && mayHoldDocument(url)) queue.push(linked);
+          if (rule.fetches(url, taken + 1) && robots.allows(pathOf(url)) && mayHoldDocument(url)) {
+            queue.push({ address: linked, clicks: taken + 1 });
+          }
         }
       }
       return { end: "done", items };
@@ -183,8 +191,9 @@ function robotsOf(result: WebFetchResult): Robots | { problem: WebProblem } {
   return { problem: { kind: "status", status: result.status } };
 }
 
-function redirectProblem(to: URL, scope: Scope, robots: Robots): WebProblem | null {
-  if (!scope.contains(to)) return { kind: "movedOutsidePath", to: to.href };
+// A redirect lands as many clicks from the link as the address redirected.
+function redirectProblem(to: URL, clicks: number, rule: ReachRule, robots: Robots): WebProblem | null {
+  if (!rule.fetches(to, clicks)) return { kind: "movedOutsidePath", to: to.href };
   if (!robots.allows(pathOf(to))) return { kind: "robotsDisallowed" };
   return null;
 }

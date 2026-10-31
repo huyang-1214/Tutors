@@ -26,7 +26,7 @@ function crawlsAt() {
   const crawls = createCrawls({ crawler, fetchedPages, language: () => "en", now: () => clock.now });
   // Starts a crawl and answers once it has ended.
   const crawlToEnd = async (url: string): Promise<string> => {
-    const { id } = crawls.start({ url, maxPages: 50 });
+    const { id } = crawls.start({ url, maxPages: 50, reach: "under" });
     await new Promise<void>((resolve) =>
       crawls.subscribe(id, (view) => {
         if (view.state !== "running") resolve();
@@ -65,7 +65,7 @@ describe("Crawls", () => {
 
   it("never forget a crawl still running", async () => {
     const { clock, crawls, crawlToEnd } = crawlsAt();
-    const { id } = crawls.start({ url: "https://x.com/slow/", maxPages: 50 });
+    const { id } = crawls.start({ url: "https://x.com/slow/", maxPages: 50, reach: "under" });
     for (let index = 0; index < 21; index++) await crawlToEnd(`https://x.com/guide/${index}/`);
     clock.now = 60 * minute;
 

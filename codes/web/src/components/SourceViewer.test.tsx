@@ -41,7 +41,7 @@ const session: Session = {
       address: "https://example.com/guide/water.html",
     },
   ],
-  webLinks: ["https://example.com/guide/"],
+  webLinks: [{ address: "https://example.com/guide/", reach: "under" }],
   ideas: [],
   glossary: [],
   notes: [],

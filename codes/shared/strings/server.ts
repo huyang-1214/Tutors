@@ -46,7 +46,7 @@ function enWebProblem(problem: WebProblem): string {
     case "tooManyRedirects":
       return `It redirected more than ${problem.limit} times.`;
     case "movedOutsidePath":
-      return `It moved outside the link's path, to ${problem.to}.`;
+      return `It moved outside the link's reach, to ${problem.to}.`;
     case "robotsDisallowed":
       return "The site asks not to have this page crawled.";
     case "status":
@@ -77,7 +77,7 @@ function zhWebProblem(problem: WebProblem): string {
     case "tooManyRedirects":
       return `重定向超过了 ${problem.limit} 次。`;
     case "movedOutsidePath":
-      return `跳转到了链接路径之外：${problem.to}`;
+      return `跳转到了链接的范围之外：${problem.to}`;
     case "robotsDisallowed":
       return "网站要求不要抓取这个网页。";
     case "status":

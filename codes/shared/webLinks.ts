@@ -5,6 +5,14 @@ import type { WebProblem } from "./schemas";
 export const defaultMaxPages = 50;
 export const maxMaxPages = 200;
 
+// A Web link's Reach: Under this address (pages whose address starts with the link's folder) or Linked from this page
+// (pages on its site reached by following links from it, up to `clicks` clicks away: 1–3, 2 unless the learner
+// changes it).
+export const reaches = ["under", "linked"] as const;
+export type Reach = (typeof reaches)[number];
+export const defaultClicks = 2;
+export const maxClicks = 3;
+
 // A web page whose main text has fewer words has nothing readable: a login page, or one built by JavaScript.
 export const minReadableWords = 30;
 

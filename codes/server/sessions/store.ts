@@ -25,6 +25,7 @@ import {
   type Session,
   type SessionDocument,
   type SessionListItem,
+  type WebLink,
 } from "../../shared/schemas";
 import { sessionNameFormatProblem, sessionNameProblem, suggestCopyName } from "../../shared/sessionName";
 import { stringsFor } from "../../shared/strings";
@@ -66,9 +67,9 @@ export type NewSession = {
   copiedFrom: string | undefined;
   keptFileNames: string[];
   // A crawl's items to make Documents of, read from the fetched-pages store (never fetched again), and the Web links
-  // the learner gave.
+  // the learner gave, each with its Reach.
   fetchedItems: FetchedItem[];
-  webLinks: string[];
+  webLinks: WebLink[];
 };
 
 export type SessionStore = {
