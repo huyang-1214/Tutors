@@ -808,7 +808,7 @@ export const webProblemSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tooLarge"), megabytes: z.number() }),
   z.object({ kind: z.literal("tooManyRedirects"), limit: z.number() }),
   // `to`: the address it was redirected to.
-  z.object({ kind: z.literal("movedOutsidePath"), to: z.string() }),
+  z.object({ kind: z.literal("movedOutsideReach"), to: z.string() }),
   z.object({ kind: z.literal("robotsDisallowed") }),
   z.object({ kind: z.literal("status"), status: z.number() }),
   z.object({ kind: z.literal("unsupportedType"), contentType: z.string() }),
@@ -931,9 +931,10 @@ export const newSessionFieldsSchema = z.object({
   copiedFrom: z.string().optional(),
 });
 
-// A found item the form sends at Start to become a Document: its id (content hash) in the fetched-pages store, and
-// the name the form showed for it. Its address is the store's, never the request's.
-export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1) });
+// A found item the form sends at Start to become a Document (or saves to a Page set): its id (content hash) in the
+// fetched-pages store, the name the form showed for it, and the address it showed. That address is taken only when the
+// store saw the content there; else the store's first address is, so an address never comes from the request unchecked.
+export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1), address: z.string().optional() });
 export type FetchedItem = z.infer<typeof fetchedItemSchema>;
 
 // What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by

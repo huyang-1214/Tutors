@@ -183,9 +183,10 @@ export function safeDocumentName(fileName: string): string {
 }
 
 // `name (2).ext`, `name (3).ext`… when the name is already used (case-insensitively, as Windows compares).
-// `usedNames` holds the names in lower case.
-export function unusedName(name: string, usedNames: ReadonlySet<string>): string {
-  const dot = name.lastIndexOf(".");
+// `usedNames` holds the names in lower case. `withExtension: false` takes the whole name as the stem (a name with no
+// extension that may hold a dot).
+export function unusedName(name: string, usedNames: ReadonlySet<string>, withExtension = true): string {
+  const dot = withExtension ? name.lastIndexOf(".") : -1;
   const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let copy = 1; ; copy++) {
     const candidate = copy === 1 ? name : `${stem} (${copy})${extension}`;

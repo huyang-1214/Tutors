@@ -179,9 +179,17 @@ describe("Under this address", () => {
 
   it("says so for a start page with nothing readable too, but not for Linked from this page", async () => {
     app.web.site.pages["https://n.site/Shell-zzz"] = html(`<head><title>Notion</title></head><body></body>`);
+    // No browser, so the shell is kept as fetched, with nothing readable.
+    app.browser.unavailable = true;
     expect(await crawlToEnd(app, "https://n.site/Shell-zzz")).toMatchObject({ onlyStartPage: true });
     expect(await crawlToEnd(app, "https://n.site/Shell-zzz", { reach: "linked" })).toMatchObject({
       onlyStartPage: false,
     });
+  });
+
+  it("doesn't say so when the start page itself failed", async () => {
+    const crawl = await crawlToEnd(app, "https://n.site/Gone-yyy");
+    expect(crawl.items).toEqual([expect.objectContaining({ id: null, address: "https://n.site/Gone-yyy" })]);
+    expect(crawl).toMatchObject({ state: "done", onlyStartPage: false });
   });
 });

@@ -335,11 +335,12 @@ export function createSessionStore(
 
   // A crawl's items as Ingest takes them: each original as the crawl fetched it, read in the charset its server
   // declared, under the name the form showed (given its type's extension when that name lacks it), with the address
-  // the store holds for it. An item the store doesn't hold is refused.
+  // the form showed when the store found its content there, else the store's first. An item the store doesn't hold is
+  // refused.
   const fetchedDocuments = async (items: FetchedItem[]): Promise<DroppedDocument[]> => {
     const documents: DroppedDocument[] = [];
-    for (const { id, name } of items) {
-      const stored = await fetchedPages.read(id);
+    for (const { id, name, address: shown } of items) {
+      const stored = await fetchedPages.read(id, shown);
       if (stored === null) throw new DocumentError(stringsFor(language()).server.web.notFetched(name));
       const { page, bytes } = stored;
       const fileName = documentTypeOf(name) === page.type ? name : `${name}${extensionOf(page.type)}`;

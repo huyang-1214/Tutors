@@ -1,12 +1,13 @@
 // Saving found pages to a folder as a Page set, without making a Session: the new-Session form's "💾 Save ticked
 // pages to a folder…" beside Start, and the Welcome page dialog's "💾 Save to a folder…". The folder is typed or
-// chosen with the Windows folder picker; a chosen folder gets a subfolder named after the start page's title, unless
-// it is already named so (saving the same link into its Page set again).
+// chosen with the Windows folder picker. The row opens with a folder named after the start page's title beside the
+// last Page set used (saved to or added), when there was one; a chosen folder gets that subfolder too, unless it is
+// already named so (saving the same link into its Page set again).
 import { useState, type ReactElement } from "react";
 import type { PageSetSaved } from "../../../shared/schemas";
 import { browseForPageSetFolder, revealPageSet, savePageSet } from "../api";
 import { useProblemOf, useStrings } from "../language";
-import { webLinksToSend, type ListedLink } from "./WebLinks";
+import { folderName, webLinksToSend, type ListedLink } from "./WebLinks";
 
 export type SavePageSet = {
   // What would be saved: the ticked items listed, and every link held.
@@ -53,7 +54,10 @@ export function useSavePageSet(listed: ListedLink[]): SavePageSet {
     problem,
     saved,
     open: () => {
-      setFolder("");
+      const last = lastPageSetFolder();
+      const title = startPageTitle(listed);
+      const parent = last === null ? null : parentOf(last);
+      setFolder(parent === null || title === null ? "" : inFolder(parent, title));
       setProblem(null);
     },
     close: () => {
@@ -70,6 +74,7 @@ export function useSavePageSet(listed: ListedLink[]): SavePageSet {
       work(async () => {
         const items = toSave.fetchedItems;
         const result = await savePageSet({ folder: (folder ?? "").trim(), webLinks: toSave.webLinks, items });
+        rememberPageSetFolder(result.folder);
         setSaved({ count: items.length, result });
         setFolder(null);
       }),
@@ -79,19 +84,19 @@ export function useSavePageSet(listed: ListedLink[]): SavePageSet {
 
 // The button that opens the folder row; `label` says what it saves.
 export function SavePageSetButton({
-  pageSet,
+  saving,
   label,
   disabled,
 }: {
-  pageSet: SavePageSet;
+  saving: SavePageSet;
   label: string;
   disabled: boolean;
 }): ReactElement {
   return (
     <button
       type="button"
-      disabled={disabled || pageSet.working || pageSet.toSave.fetchedItems.length === 0}
-      onClick={pageSet.open}
+      disabled={disabled || saving.working || saving.toSave.fetchedItems.length === 0}
+      onClick={saving.open}
     >
       {label}
     </button>
@@ -100,10 +105,10 @@ export function SavePageSetButton({
 
 // The folder row (the folder, typed or browsed, Save and Cancel), why a save was refused, and what the last save did,
 // with "📂 Open folder".
-export function SavePageSetPanel({ pageSet }: { pageSet: SavePageSet }): ReactElement {
+export function SavePageSetPanel({ saving }: { saving: SavePageSet }): ReactElement {
   const { home, shell } = useStrings();
   const strings = home.pageSet;
-  const { folder, working, saved, problem } = pageSet;
+  const { folder, working, saved, problem } = saving;
   return (
     <div className="page-set-save">
       {folder !== null && (
@@ -111,7 +116,7 @@ export function SavePageSetPanel({ pageSet }: { pageSet: SavePageSet }): ReactEl
           className="page-set-row"
           // Escape closes the row wherever the focus is inside it.
           onKeyDown={(event) => {
-            if (event.key === "Escape") pageSet.close();
+            if (event.key === "Escape") saving.close();
           }}
         >
           <input
@@ -121,26 +126,26 @@ export function SavePageSetPanel({ pageSet }: { pageSet: SavePageSet }): ReactEl
             value={folder}
             autoFocus
             disabled={working}
-            onChange={(event) => pageSet.setFolder(event.target.value)}
+            onChange={(event) => saving.setFolder(event.target.value)}
             onKeyDown={(event) => {
               // Enter saves rather than submitting the new-Session form.
               if (event.key !== "Enter") return;
               event.preventDefault();
-              if (folder.trim() !== "") void pageSet.save();
+              if (folder.trim() !== "") void saving.save();
             }}
           />
-          <button type="button" disabled={working} onClick={() => void pageSet.browse()}>
+          <button type="button" disabled={working} onClick={() => void saving.browse()}>
             {strings.browse}
           </button>
           <button
             type="button"
             className="primary-button"
-            disabled={working || folder.trim() === "" || pageSet.toSave.fetchedItems.length === 0}
-            onClick={() => void pageSet.save()}
+            disabled={working || folder.trim() === "" || saving.toSave.fetchedItems.length === 0}
+            onClick={() => void saving.save()}
           >
             {strings.save}
           </button>
-          <button type="button" disabled={working} onClick={pageSet.close}>
+          <button type="button" disabled={working} onClick={saving.close}>
             {shell.cancel}
           </button>
           {working && <span className="muted">{strings.saving}</span>}
@@ -153,7 +158,7 @@ export function SavePageSetPanel({ pageSet }: { pageSet: SavePageSet }): ReactEl
           {saved.result.replaced + saved.result.kept > 0 && (
             <span className="muted">{strings.savedInto(saved.result.added, saved.result.replaced)}</span>
           )}
-          <button type="button" className="link-button" disabled={working} onClick={() => void pageSet.reveal()}>
+          <button type="button" className="link-button" disabled={working} onClick={() => void saving.reveal()}>
             {strings.openFolder}
           </button>
         </p>
@@ -162,17 +167,52 @@ export function SavePageSetPanel({ pageSet }: { pageSet: SavePageSet }): ReactEl
   );
 }
 
-// The first crawled link's start page's title, as its item is named (without the extension): the subfolder suggested.
+// The last Page set folder saved to or added, remembered in this browser only, as a convenience: none when the browser
+// keeps nothing.
+const lastFolderKey = "grill-tutor-last-page-set";
+
+export function rememberPageSetFolder(folder: string): void {
+  try {
+    localStorage.setItem(lastFolderKey, folder);
+  } catch {
+    // Nothing remembered: the row opens empty.
+  }
+}
+
+function lastPageSetFolder(): string | null {
+  try {
+    return localStorage.getItem(lastFolderKey);
+  } catch {
+    return null;
+  }
+}
+
+// The first crawled link's start page's title, as its item is named (without the extension): the subfolder
+// suggested. An added Page set's pages are never the start page.
 function startPageTitle(listed: ListedLink[]): string | null {
-  const name = listed.find(({ link }) => link.ended !== null)?.link.ended?.items[0]?.name;
-  return name === undefined ? null : name.replace(/\.[^.]*$/, "");
+  for (const { link } of listed) {
+    if (link.kind !== "link" || link.found === null) continue;
+    const name = link.found.items[0]?.name;
+    return name === undefined ? null : name.replace(/\.[^.]*$/, "");
+  }
+  return null;
 }
 
 // The chosen folder with a subfolder named after the start page, unless it is named so already.
 function suggestedFolder(picked: string, title: string | null): string {
-  const separator = picked.includes("/") && !picked.includes("\\") ? "/" : "\\";
-  const parent = picked.replace(/[\\/]+$/, "");
-  const last = parent.split(/[\\/]/).at(-1) ?? "";
-  if (title === null || title === "" || last.toLowerCase() === title.toLowerCase()) return picked;
-  return `${parent}${separator}${title}`;
+  if (title === null || title === "" || folderName(picked).toLowerCase() === title.toLowerCase()) return picked;
+  return inFolder(picked, title);
+}
+
+// The folder holding this one, null for a drive or a folder named alone.
+function parentOf(folder: string): string | null {
+  const trimmed = folder.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+  return cut <= 0 ? null : trimmed.slice(0, cut);
+}
+
+// `name` inside `folder`, joined with the separator the folder is written with.
+function inFolder(folder: string, name: string): string {
+  const separator = folder.includes("/") && !folder.includes("\\") ? "/" : "\\";
+  return `${folder.replace(/[\\/]+$/, "")}${separator}${name}`;
 }

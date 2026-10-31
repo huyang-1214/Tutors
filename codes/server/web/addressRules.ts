@@ -2,14 +2,28 @@
 // alike: only http and https, never this computer (localhost, loopback, the machine's own addresses) nor a link-local
 // address (a cloud server's metadata service), checked after resolving the name. Private network addresses are
 // allowed, for an intranet wiki.
-import { isIP, isIPv4 } from "node:net";
+import { lookup } from "node:dns/promises";
+import { isIP, isIPv4, type LookupFunction } from "node:net";
+import { networkInterfaces } from "node:os";
 import type { WebProblem } from "../../shared/schemas";
 import { isWebAddress } from "../../shared/webLinks";
+
+// What the app tells the sites it reads: the WebFetcher's User-Agent, and the end of the browser's.
+export const userAgent = "Learn & Grill (personal study tool)";
 
 // What the rules need to know: what a name resolves to, and this machine's own addresses.
 export type NameResolution = {
   resolve(hostname: string): Promise<string[]>;
   ownAddresses(): string[];
+};
+
+// The system's name resolution and this machine's network interfaces' addresses.
+export const nodeNames: NameResolution = {
+  resolve: async (hostname) => (await lookup(hostname, { all: true })).map((entry) => entry.address),
+  ownAddresses: () =>
+    Object.values(networkInterfaces())
+      .flat()
+      .flatMap((info) => (info === undefined ? [] : [info.address])),
 };
 
 // The addresses this address's host resolves to, all of them allowed; or why it may not be fetched. Aborting `signal`
@@ -86,4 +100,35 @@ function isLoopback(address: string): boolean {
 function isLinkLocal(address: string): boolean {
   if (isIPv4(address)) return address.startsWith("169.254.");
   return (parseInt(address.split(":")[0] ?? "", 16) & 0xffc0) === 0xfe80;
+}
+
+// Whether the browser may make this request, by the address rules (addressRules.ts): null when it may, else why not.
+// A web socket (ws:, wss:) is checked as the http or https address of its host.
+export async function checkRequest(address: string, names: NameResolution): Promise<WebProblem | null> {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return { kind: "invalidLink" };
+  }
+  if (url.protocol === "ws:" || url.protocol === "wss:") url = new URL(`http${url.href.slice(2)}`);
+  const checked = await checkedAddresses(url, names);
+  return "problem" in checked ? checked.problem : null;
+}
+
+// A name lookup for Node's sockets that answers with `addresses` whatever the name. The socket still uses the host
+// name for TLS (SNI and the certificate check), as the request's Host header does.
+export function pinnedLookup(addresses: string[]): LookupFunction {
+  const entries = addresses.map((address) => ({ address, family: isIPv4(address) ? 4 : 6 }));
+  return (_hostname, options, callback) => {
+    const wanted =
+      options.family === 4 || options.family === 6
+        ? entries.filter(({ family }) => family === options.family)
+        : entries;
+    const [first] = wanted;
+    if (first === undefined) {
+      callback(Object.assign(new Error("No checked address of the family asked for."), { code: "ENOTFOUND" }), "");
+    } else if (options.all === true) callback(null, wanted);
+    else callback(null, first.address, first.family);
+  };
 }

@@ -1,7 +1,8 @@
 // The fake browser: a PageRenderer for tests, over a table of addresses → rendered HTML (or a problem) in place of
 // Edge or Chrome, with the same request check on the address (as fakeSiteFetcher.ts stands in for the network).
 import type { WebProblem } from "../../shared/schemas";
-import { checkRequest, type PageRenderer, type RenderResult } from "./pageRenderer";
+import { checkRequest } from "./addressRules";
+import type { PageRenderer, RenderResult } from "./pageRenderer";
 
 // A page as the browser finishes it: its HTML, its title (by default the HTML's `<title>`) and where its navigation
 // ended (by default its address); or the problem rendering it ends with (and the Retry-After answered with it); or

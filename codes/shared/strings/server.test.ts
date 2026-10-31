@@ -9,10 +9,10 @@ describe("a Web link's problems", () => {
     expect(zh.problem({ kind: "status", status: 404 })).toBe("网站返回了 HTTP 状态码 404。");
     expect(en.problem({ kind: "timeout", seconds: 20 })).toBe("It took longer than 20 seconds to load.");
     expect(zh.problem({ kind: "tooLarge", megabytes: 10 })).toBe("大于 10 MB。");
-    expect(en.problem({ kind: "movedOutsidePath", to: "https://x.com/a" })).toBe(
+    expect(en.problem({ kind: "movedOutsideReach", to: "https://x.com/a" })).toBe(
       "It moved outside the link's reach, to https://x.com/a.",
     );
-    expect(zh.problem({ kind: "movedOutsidePath", to: "https://x.com/a" })).toBe(
+    expect(zh.problem({ kind: "movedOutsideReach", to: "https://x.com/a" })).toBe(
       "跳转到了链接的范围之外：https://x.com/a",
     );
     expect(en.problem({ kind: "unsupportedType", contentType: "" })).toBe("It isn't a web page or a supported file.");

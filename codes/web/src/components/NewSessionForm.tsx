@@ -11,6 +11,7 @@ import { DropZone } from "./DropZone";
 import { ModelSelect } from "./ModelSelect";
 import { SavePageSetButton, SavePageSetPanel, useSavePageSet } from "./SavePageSet";
 import {
+  anyFound,
   FoundItemRows,
   listedLinks,
   namingPage,
@@ -37,8 +38,9 @@ type DroppedFile = {
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// Starts a Session in `mode`, from dropped files, the pages found from Web links and the pages of Page sets added. `prefill` makes the form a Copy of
-// another Session: its name, Directions, model, Documents and Web links, each removable.
+// Starts a Session in `mode`, from dropped files, the pages found from Web links and the pages of Page sets added.
+// `prefill` makes the form a Copy of another Session: its name, Directions, model, Documents and Web links, each
+// removable.
 export function NewSessionForm({
   mode,
   home,
@@ -71,8 +73,7 @@ export function NewSessionForm({
   );
   const toSend = webLinksToSend(listed);
   // Found pages can be saved to a Page set instead, or as well.
-  const pageSet = useSavePageSet(listed);
-  const pagesListed = listed.some(({ link }) => link.ended !== null);
+  const saving = useSavePageSet(listed);
   const words = totalWords(
     listed,
     files.map((dropped) => dropped.words),
@@ -238,9 +239,9 @@ export function NewSessionForm({
       <div className="form-footer">
         <ModelSelect value={model} disabled={creating} onChange={setModel} />
         <span className="muted">{strings.lockNote}</span>
-        {pagesListed && (
+        {anyFound(listed) && (
           <SavePageSetButton
-            pageSet={pageSet}
+            saving={saving}
             label={homeStrings.pageSet.saveTicked}
             disabled={creating || web.running !== null}
           />
@@ -249,7 +250,7 @@ export function NewSessionForm({
           {strings.start}
         </button>
       </div>
-      <SavePageSetPanel pageSet={pageSet} />
+      <SavePageSetPanel saving={saving} />
       {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
       {createError !== null && <p className="problem">{createError}</p>}
     </form>

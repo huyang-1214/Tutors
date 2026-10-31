@@ -8,6 +8,12 @@ import type { Reach } from "../webLinks";
 // those that failed.
 export type CheckedPages = { checked: number; listed: number; duplicates: number; failed: number };
 
+// The Reaches' names, and how many clicks away Linked from this page goes: "2 clicks".
+const enReaches = { under: "Under this address", linked: "Linked from this page" };
+const enClicks = (clicks: number): string => `${clicks} ${clicks === 1 ? "click" : "clicks"}`;
+const zhReaches = { under: "此地址下的网页", linked: "此网页链接到的网页" };
+const zhClicks = (clicks: number): string => `${clicks} 次点击以内`;
+
 const en = {
   // The Session name rules' messages, shown live in the new-Session form and sent by the server.
   nameRules: {
@@ -100,14 +106,12 @@ const en = {
     maxPagesProblem: (max: number): string => `The page limit is a whole number from 1 to ${max}.`,
     // The link's Reach, and for Linked from this page how many clicks away: "Linked from this page [2] clicks".
     reachLabel: "Reach",
-    reaches: { under: "Under this address", linked: "Linked from this page" },
+    reaches: enReaches,
     clicksLabel: "Clicks away",
     clicks: "clicks",
     // A Copy's link's Reach, as it will be found again.
     reachOf: (reach: Reach, clicks: number): string =>
-      reach === "under"
-        ? "Under this address"
-        : `Linked from this page, ${clicks} ${clicks === 1 ? "click" : "clicks"}`,
+      reach === "under" ? enReaches.under : `${enReaches.linked}, ${enClicks(clicks)}`,
     find: "Find pages",
     findAgain: "Find pages again",
     // A Copy's link, not found again yet.
@@ -120,8 +124,7 @@ const en = {
     // What a crawled link reaches: Under this address, the folder's address; Linked from this page, the link and its
     // clicks.
     pagesUnder: (folder: string): string => `Pages under ${folder}`,
-    pagesLinkedFrom: (link: string, clicks: number): string =>
-      `Pages linked from ${link} (${clicks} ${clicks === 1 ? "click" : "clicks"})`,
+    pagesLinkedFrom: (link: string, clicks: number): string => `Pages linked from ${link} (${enClicks(clicks)})`,
     // Under this address found only the start page.
     onlyStartPage: "Nothing found under this address. Try 'Linked from this page'.",
     // The limit counts every page checked: listed, the same as another (left out), or failed (listed with its problem).
@@ -170,8 +173,11 @@ const en = {
     savedInto: (added: number, replaced: number): string =>
       `${added} new, ${replaced} updated; the Page set's other pages are kept`,
     openFolder: "📂 Open folder",
-    // Adding a Page set's pages to the new-Session form: the button beside the link row, and what each page shows.
+    // Adding a Page set's pages to the new-Session form: the button under the link row, the row it opens (its folder,
+    // typed, or chosen with Browse, as for saving), and what each page shows.
     add: "📂 Add a Page set…",
+    addLabel: "Page set to add",
+    addFolder: "Add",
     fromPageSet: (name: string): string => `from Page set ${name}`,
   },
 
@@ -322,10 +328,10 @@ const zh: HomeStrings = {
     maxPagesLabel: "最多查找的网页数",
     maxPagesProblem: (max) => `网页上限须是 1 到 ${max} 之间的整数。`,
     reachLabel: "范围",
-    reaches: { under: "此地址下的网页", linked: "此网页链接到的网页" },
+    reaches: zhReaches,
     clicksLabel: "最多点击几次",
     clicks: "次点击以内",
-    reachOf: (reach, clicks) => (reach === "under" ? "此地址下的网页" : `此网页链接到的网页，${clicks} 次点击以内`),
+    reachOf: (reach, clicks) => (reach === "under" ? zhReaches.under : `${zhReaches.linked}，${zhClicks(clicks)}`),
     find: "查找网页",
     findAgain: "重新查找网页",
     copiedLink: "来自被复制的会话；重新查找可获取网站的最新网页",
@@ -333,7 +339,7 @@ const zh: HomeStrings = {
     readingWithBrowser: "（正在用浏览器读取，会慢一些）",
     cancel: "取消",
     pagesUnder: (folder) => `${folder} 下的网页`,
-    pagesLinkedFrom: (link, clicks) => `${link} 链接到的网页（${clicks} 次点击以内）`,
+    pagesLinkedFrom: (link, clicks) => `${link} 链接到的网页（${zhClicks(clicks)}）`,
     onlyStartPage: "这个地址下没有找到其他网页。试试“此网页链接到的网页”。",
     stoppedAtLimit: ({ checked, listed, duplicates, failed }) =>
       `检查了 ${checked} 个网页后停止：` +
@@ -370,6 +376,8 @@ const zh: HomeStrings = {
     savedInto: (added, replaced) => `新增 ${added} 个，更新 ${replaced} 个；网页集里的其他网页都保留`,
     openFolder: "📂 打开文件夹",
     add: "📂 添加网页集…",
+    addLabel: "要添加的网页集",
+    addFolder: "添加",
     fromPageSet: (name) => `来自网页集 ${name}`,
   },
 

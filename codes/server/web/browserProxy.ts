@@ -7,8 +7,7 @@ import http, { type IncomingHttpHeaders } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import type { WebProblem } from "../../shared/schemas";
-import { checkedAddresses, type NameResolution } from "./addressRules";
-import { pinnedLookup } from "./webFetcher";
+import { checkedAddresses, pinnedLookup, type NameResolution } from "./addressRules";
 
 export type CheckingProxy = {
   // The proxy's address, for the browser: `http://127.0.0.1:<port>`.

@@ -199,6 +199,7 @@ describe("saving pages from a link on the Welcome page", () => {
   const requests: { path: string; body: unknown }[] = [];
 
   beforeEach(() => {
+    localStorage.clear();
     requests.length = 0;
     FakeEventSource.opened = [];
     serve([]);
@@ -249,7 +250,7 @@ describe("saving pages from a link on the Welcome page", () => {
       {
         folder: "D:\\Study\\Page 1",
         webLinks: [{ address: guide, reach: "under" }],
-        items: [{ id: page(1).id, name: "Page 1.html" }],
+        items: [{ id: page(1).id, name: "Page 1.html", address: page(1).address }],
       },
     ]);
     expect(await screen.findByText("Saved 1 page to D:\\Study\\Page 1")).toBeTruthy();

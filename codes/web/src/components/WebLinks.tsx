@@ -6,7 +6,7 @@ import {
   type FetchedItem,
   type FoundItem,
   type PageSetOpened,
-  type WebLink as GivenWebLink,
+  type WebLink,
   type WebProblem,
 } from "../../../shared/schemas";
 import {
@@ -29,27 +29,35 @@ type FoundPage = FoundItem & { ticked: boolean };
 // A crawl that ended with its items, as the server tells it.
 type EndedCrawl = Extract<CrawlView, { state: CrawlEnd }>;
 
-// A Web link the form holds, with its Reach (`clicks` for Linked from this page, else undefined): a Copy's, not found
-// again yet (`ended` null), or one whose crawl ended with its items. Or a Page set added (`pageSet`): its folder is the
-// `url`, its pages the items, as if found by a crawl that was done, and its own Web links are what Start sends for it.
-export type WebLink = {
+// What the form holds to find pages from: a Web link (`kind: "link"`) or a Page set added (`kind: "pageSet"`).
+export type HeldLink = CrawledLink | AddedPageSet;
+
+// A Web link, with its Reach (`clicks` for Linked from this page, else undefined): a Copy's, not found again yet
+// (`found` null), or one whose crawl ended, with how it ended and its items.
+export type CrawledLink = {
+  kind: "link";
   key: number;
   url: string;
   reach: Reach;
   clicks: number | undefined;
-  ended:
-    | (Pick<EndedCrawl, "state" | "maxPages" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] })
-    | null;
-  pageSet?: { webLinks: GivenWebLink[] };
+  found: (Pick<EndedCrawl, "state" | "duplicates" | "onlyStartPage" | "noBrowser"> & { items: FoundPage[] }) | null;
 };
 
-// A link's Reach and clicks as the form holds them: clicks only for Linked from this page, 2 unless given.
-function reachFields(reach: Reach, clicks: number | undefined): Pick<WebLink, "reach" | "clicks"> {
+// A Page set added: its folder, its pages, and its own Web links, which Start sends for it.
+export type AddedPageSet = { kind: "pageSet"; key: number; folder: string; webLinks: WebLink[]; items: FoundPage[] };
+
+// A held link's items, null for a Copy's link not found again yet.
+function itemsOf(link: HeldLink): FoundPage[] | null {
+  return link.kind === "pageSet" ? link.items : (link.found?.items ?? null);
+}
+
+// A Web link's Reach and clicks as the form holds them: clicks only for Linked from this page, 2 unless given.
+function heldReach(reach: Reach, clicks: number | undefined): Pick<CrawledLink, "reach" | "clicks"> {
   return { reach, clicks: reach === "linked" ? (clicks ?? defaultClicks) : undefined };
 }
 
-// A link's Reach and clicks as a request carries them: no clicks for Under this address.
-function reachOfLink({ reach, clicks }: Pick<WebLink, "reach" | "clicks">): Pick<GivenWebLink, "reach" | "clicks"> {
+// A Web link's Reach and clicks as a request carries them: no clicks for Under this address.
+function sentReach({ reach, clicks }: Pick<CrawledLink, "reach" | "clicks">): Pick<WebLink, "reach" | "clicks"> {
   return clicks === undefined ? { reach } : { reach, clicks };
 }
 
@@ -66,7 +74,7 @@ type RowProblem =
   | { kind: "failed"; error: unknown };
 
 export type WebLinks = {
-  links: WebLink[];
+  links: HeldLink[];
   running: Running | null;
   address: string;
   maxPages: string;
@@ -80,7 +88,7 @@ export type WebLinks = {
   setClicks(clicks: number): void;
   // Crawls the row's address with the row's Reach, or a link the form holds (a Copy's) with its own, up to the row's
   // page limit; a crawl of a link the form already holds replaces it and its items.
-  find(link?: Pick<WebLink, "url" | "reach" | "clicks">): Promise<void>;
+  find(link?: Pick<CrawledLink, "url" | "reach" | "clicks">): Promise<void>;
   cancel(): Promise<void>;
   // Lists a Page set's pages with the found pages, replacing that Page set's if it was added already.
   addPageSet(opened: PageSetOpened): void;
@@ -90,13 +98,14 @@ export type WebLinks = {
 
 // The form's Web links and the crawl it follows: started, followed on the crawl's events stream until it ends, and
 // cancelled. A Copy starts with the original's links, each with its Reach.
-export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
-  const [links, setLinks] = useState<WebLink[]>(() =>
+export function useWebLinks(copiedLinks: readonly WebLink[]): WebLinks {
+  const [links, setLinks] = useState<HeldLink[]>(() =>
     copiedLinks.map(({ address, reach, clicks }, key) => ({
+      kind: "link",
       key,
       url: address,
-      ...reachFields(reach, clicks),
-      ended: null,
+      ...heldReach(reach, clicks),
+      found: null,
     })),
   );
   const nextKey = useRef(copiedLinks.length);
@@ -130,19 +139,13 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       setProblem({ kind: "refused", refusal: view.refusal });
       return;
     }
-    const items = tickedItems(view.items);
-    const link: WebLink = {
+    const { state, duplicates, onlyStartPage, noBrowser } = view;
+    const link: CrawledLink = {
+      kind: "link",
       key: nextKey.current++,
       url: view.url,
-      ...reachFields(view.reach, view.clicks),
-      ended: {
-        state: view.state,
-        maxPages: view.maxPages,
-        items,
-        duplicates: view.duplicates,
-        onlyStartPage: view.onlyStartPage,
-        noBrowser: view.noBrowser,
-      },
+      ...heldReach(view.reach, view.clicks),
+      found: { state, duplicates, onlyStartPage, noBrowser, items: tickedItems(view.items) },
     };
     setLinks((current) => withLink(current, link));
     setAddress((current) => (current === view.url ? "" : current));
@@ -187,7 +190,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
     setMaxPages,
     setReach,
     setClicks,
-    async find(given = { url: address.trim(), ...reachFields(reach, clicks) }) {
+    async find(given = { url: address.trim(), ...heldReach(reach, clicks) }) {
       const { url } = given;
       const limit = Number(maxPages);
       // Checked as the crawl API would refuse it.
@@ -200,7 +203,7 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       const crawlId = `starting ${nextKey.current}`;
       followed.current = { crawlId, events: null };
       try {
-        const view = await startCrawl({ url, maxPages: limit, ...reachOfLink(given) });
+        const view = await startCrawl({ url, maxPages: limit, ...sentReach(given) });
         if (followed.current?.crawlId !== crawlId) return;
         followed.current = { crawlId: view.id, events: null };
         follow(view);
@@ -222,20 +225,12 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       }
     },
     addPageSet({ folder, webLinks, items }) {
-      const link: WebLink = {
+      const link: AddedPageSet = {
+        kind: "pageSet",
         key: nextKey.current++,
-        url: folder,
-        reach: "under",
-        clicks: undefined,
-        ended: {
-          state: "done",
-          maxPages: items.length,
-          items: tickedItems(items),
-          duplicates: 0,
-          onlyStartPage: false,
-          noBrowser: false,
-        },
-        pageSet: { webLinks },
+        folder,
+        webLinks,
+        items: tickedItems(items),
       };
       setLinks((current) => withLink(current, link));
     },
@@ -243,18 +238,14 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
       setLinks((current) => current.filter((link) => link.key !== key));
     },
     toggle(key, index) {
+      const toggled = (items: FoundPage[]): FoundPage[] =>
+        items.map((item, at) => (at === index ? { ...item, ticked: !item.ticked } : item));
       setLinks((current) =>
-        current.map((link) =>
-          link.key !== key || link.ended === null
-            ? link
-            : {
-                ...link,
-                ended: {
-                  ...link.ended,
-                  items: link.ended.items.map((item, at) => (at === index ? { ...item, ticked: !item.ticked } : item)),
-                },
-              },
-        ),
+        current.map((link): HeldLink => {
+          if (link.key !== key) return link;
+          if (link.kind === "pageSet") return { ...link, items: toggled(link.items) };
+          return link.found === null ? link : { ...link, found: { ...link.found, items: toggled(link.found.items) } };
+        }),
       );
     },
   };
@@ -262,22 +253,22 @@ export function useWebLinks(copiedLinks: readonly GivenWebLink[]): WebLinks {
 
 // The links with `link` in place of the one it finds again (the same link crawled, or the same Page set added), else
 // after them.
-function withLink(links: WebLink[], link: WebLink): WebLink[] {
-  const same = (other: WebLink): boolean =>
-    other.url === link.url && (other.pageSet === undefined) === (link.pageSet === undefined);
+function withLink(links: HeldLink[], link: HeldLink): HeldLink[] {
+  const placeOf = (held: HeldLink): string => (held.kind === "pageSet" ? `folder ${held.folder}` : `link ${held.url}`);
+  const same = (other: HeldLink): boolean => placeOf(other) === placeOf(link);
   return links.some(same) ? links.map((other) => (same(other) ? link : other)) : [...links, link];
 }
 
 // A link's items as the Documents list shows them: an item whose content a file or an earlier listed item has is left
 // out (Start would be refused with the same content twice), and counted.
-export type ListedLink = { link: WebLink; items: (FoundPage & { index: number })[]; leftOut: number };
+export type ListedLink = { link: HeldLink; items: (FoundPage & { index: number })[]; leftOut: number };
 
-export function listedLinks(links: WebLink[], fileHashes: readonly string[]): ListedLink[] {
+export function listedLinks(links: HeldLink[], fileHashes: readonly string[]): ListedLink[] {
   const seen = new Set(fileHashes);
   return links.map((link) => {
     const items: ListedLink["items"] = [];
     let leftOut = 0;
-    (link.ended?.items ?? []).forEach((item, index) => {
+    (itemsOf(link) ?? []).forEach((item, index) => {
       if (item.id !== null && seen.has(item.id)) {
         leftOut++;
         return;
@@ -289,17 +280,24 @@ export function listedLinks(links: WebLink[], fileHashes: readonly string[]): Li
   });
 }
 
-// What Start sends of the Web links: every ticked, fetched item listed, and every link held, with its Reach (a Page
-// set's own links for a Page set), each address once.
-export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: GivenWebLink[] } {
-  const webLinks: GivenWebLink[] = [];
+// Whether anything has been found to list: a link crawled, or a Page set added.
+export function anyFound(listed: ListedLink[]): boolean {
+  return listed.some(({ link }) => itemsOf(link) !== null);
+}
+
+// What Start sends of the Web links: every ticked, fetched item listed, with the address it was found at, and every
+// link held, with its Reach (a Page set's own links for a Page set), each address once.
+export function webLinksToSend(listed: ListedLink[]): { fetchedItems: FetchedItem[]; webLinks: WebLink[] } {
+  const webLinks: WebLink[] = [];
   for (const { link } of listed) {
-    for (const given of link.pageSet?.webLinks ?? [{ address: link.url, ...reachOfLink(link) }]) {
+    for (const given of link.kind === "pageSet" ? link.webLinks : [{ address: link.url, ...sentReach(link) }]) {
       if (!webLinks.some(({ address }) => address === given.address)) webLinks.push(given);
     }
   }
   return {
-    fetchedItems: listed.flatMap(({ items }) => items.filter(sent).map(({ id, name }) => ({ id, name }))),
+    fetchedItems: listed.flatMap(({ items }) =>
+      items.filter(sent).map(({ id, name, address }) => ({ id, name, address })),
+    ),
     webLinks,
   };
 }
@@ -314,15 +312,15 @@ function sent<Item extends FoundPage>(item: Item): item is Item & { id: string }
 export function namingPage(listed: ListedLink[]): string | undefined {
   for (const { link, items } of listed) {
     const sending = items.filter(sent);
-    const start = link.pageSet?.webLinks[0]?.address;
+    const start = link.kind === "pageSet" ? link.webLinks[0]?.address : undefined;
     const named = sending.find(({ address }) => address === start) ?? sending[0];
     if (named !== undefined) return named.name;
   }
   return undefined;
 }
 
-// A Page set's folder's last part, which it goes by.
-export function pageSetName(folder: string): string {
+// A folder's last part, which a Page set goes by: "Water cycle" for `D:\Study\Water cycle\`.
+export function folderName(folder: string): string {
   return (
     folder
       .replace(/[\\/]+$/, "")
@@ -439,7 +437,7 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
         </p>
       )}
       {web.links
-        .filter((link) => link.ended === null)
+        .filter((link): link is CrawledLink => link.kind === "link" && link.found === null)
         .map((link) => (
           <p key={link.key} className="web-link-copied">
             🌐 <span>{link.url}</span>{" "}
@@ -457,8 +455,9 @@ export function WebLinkRow({ web, disabled }: { web: WebLinks; disabled: boolean
   );
 }
 
-// A crawled link's rows in the Documents list: the link, how its crawl ended and "remove", then each item with its
-// tick box, words, whether it was already fetched, its address and any problem.
+// A crawled link's or an added Page set's rows in the Documents list: the link and how its crawl ended (or the Page
+// set's folder) and "remove", then each item with its tick box, words, whether it was already fetched (or which Page
+// set it is from), its address and any problem.
 export function FoundItemRows({
   listed,
   web,
@@ -471,36 +470,20 @@ export function FoundItemRows({
   const strings = useStrings().home;
   const text = strings.webLink;
   const { link, items, leftOut } = listed;
-  if (link.ended === null) return null;
-  const { state, items: found, duplicates } = link.ended;
-  // Every item the crawl checked counts towards the limit: those listed, those failed, and those left out because an
-  // earlier one has their content.
-  const failed = found.filter((item) => item.id === null).length;
-  const checked = { checked: found.length + duplicates, listed: found.length - failed, duplicates, failed };
-  // A Page set's name, null for a crawled link.
-  const pageSet = link.pageSet === undefined ? null : pageSetName(link.url);
+  // The name of the Page set the items come from, null for a crawled link's.
+  const fromPageSet = link.kind === "pageSet" ? folderName(link.folder) : null;
+  if (link.kind === "link" && link.found === null) return null;
   return (
     <>
       <li className="web-link-group">
-        {pageSet !== null ? (
+        {link.kind === "pageSet" ? (
           <>
-            <strong>📂 {pageSet}</strong>
-            <span className="muted">{link.url}</span>
+            <strong>📂 {fromPageSet}</strong>
+            <span className="muted">{link.folder}</span>
           </>
         ) : (
-          <>
-            <strong>🌐 {link.url}</strong>
-            <span className="muted">
-              {link.reach === "under"
-                ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
-                : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
-            </span>
-          </>
+          <CrawlEnding link={link} />
         )}
-        {link.ended.onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
-        {link.ended.noBrowser && <span className="muted">{text.noBrowser}</span>}
-        {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
-        {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
         <button type="button" className="link-button" disabled={disabled} onClick={() => web.remove(link.key)}>
           {strings.form.remove}
         </button>
@@ -522,8 +505,8 @@ export function FoundItemRows({
             {item.words !== null && <span className="muted">{text.words(item.words)}</span>}
             {item.id !== null && (
               <span className="tag">
-                {pageSet !== null
-                  ? strings.pageSet.fromPageSet(pageSet)
+                {fromPageSet !== null
+                  ? strings.pageSet.fromPageSet(fromPageSet)
                   : item.alreadyFetched
                     ? text.alreadyFetched
                     : text.newlyFetched}
@@ -538,6 +521,32 @@ export function FoundItemRows({
   );
 }
 
+// A crawled link's group row, after the link: what it reaches, and how its crawl ended (only the start page, no
+// browser, stopped at the limit, cancelled).
+function CrawlEnding({ link }: { link: CrawledLink }): ReactElement | null {
+  const text = useStrings().home.webLink;
+  if (link.found === null) return null;
+  const { state, items, duplicates, onlyStartPage, noBrowser } = link.found;
+  // Every item the crawl checked counts towards the limit: those listed, those failed, and those left out because an
+  // earlier one has their content.
+  const failed = items.filter((item) => item.id === null).length;
+  const checked = { checked: items.length + duplicates, listed: items.length - failed, duplicates, failed };
+  return (
+    <>
+      <strong>🌐 {link.url}</strong>
+      <span className="muted">
+        {link.reach === "under"
+          ? text.pagesUnder(scopeFolderOf(new URL(link.url)).href)
+          : text.pagesLinkedFrom(link.url, link.clicks ?? defaultClicks)}
+      </span>
+      {onlyStartPage && <span className="muted">{text.onlyStartPage}</span>}
+      {noBrowser && <span className="muted">{text.noBrowser}</span>}
+      {state === "stoppedAtLimit" && <span className="muted">{text.stoppedAtLimit(checked)}</span>}
+      {state === "cancelled" && <span className="muted">{text.cancelled}</span>}
+    </>
+  );
+}
+
 // The words of everything Start would send: the form's files (`fileWords`: a kept Document's words when the server
 // knows them, else null, as for every dropped file) and the ticked items; and how many have none counted (a dropped
 // file, a PDF). Null when no link has been crawled and no file's words are known.
@@ -545,7 +554,7 @@ export function totalWords(
   listed: ListedLink[],
   fileWords: (number | null)[],
 ): { words: number; uncounted: number; tooMany: boolean } | null {
-  if (listed.every(({ link }) => link.ended === null) && fileWords.every((words) => words === null)) return null;
+  if (!anyFound(listed) && fileWords.every((words) => words === null)) return null;
   const counts = [
     ...fileWords,
     ...listed.flatMap(({ items }) => items.filter((item) => item.ticked).map((item) => item.words)),

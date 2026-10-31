@@ -19,13 +19,11 @@ export function createFakeFolderOpener(): FakeFolderOpener {
   return opener;
 }
 
-// The real opener: a new Explorer window on the folder (`open` or `xdg-open` off Windows), not waited for.
+// The real opener: a new Explorer window on the folder, not waited for.
 export function createDesktopFolderOpener(): FolderOpener {
   return {
     async open(folder) {
-      const command =
-        process.platform === "win32" ? "explorer.exe" : process.platform === "darwin" ? "open" : "xdg-open";
-      spawn(command, [folder], { detached: true, stdio: "ignore" }).on("error", console.error).unref();
+      spawn("explorer.exe", [folder], { detached: true, stdio: "ignore" }).on("error", console.error).unref();
     },
   };
 }

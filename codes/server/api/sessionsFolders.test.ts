@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, type TestApp } from "./testApp";
+import { createTestApp, gatedReply, postSession, readView, setLanguage, type TestApp } from "./testApp";
 
 let harness: TestApp | undefined;
 const elsewhere: string[] = [];
@@ -397,6 +397,15 @@ describe("browsing for a folder", () => {
     expect(await response.json()).toEqual({ folder: chosen });
     expect(harness.folderPicker.picks).toBe(1);
     expect((await readHome(harness)).sessionsFolders.folders).toEqual([harness.folders.sessionsFolder]);
+  });
+
+  it("describes the folder wanted in the Language", async () => {
+    harness = await createTestApp();
+    await harness.request("/api/sessions-folders/browse", { method: "POST" });
+    await setLanguage(harness, "zh");
+    await harness.request("/api/sessions-folders/browse", { method: "POST" });
+
+    expect(harness.folderPicker.descriptions).toEqual(["Choose a folder to keep Sessions in", "选择存放会话的文件夹"]);
   });
 });
 

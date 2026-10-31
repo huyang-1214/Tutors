@@ -326,6 +326,7 @@ describe("a Web link on the new-Session form", () => {
 
   beforeEach(() => {
     requests.length = 0;
+    localStorage.clear();
     FakeEventSource.opened = [];
     startAnswer = (url) => Response.json(running(url), { status: 201 });
     browsed = null;
@@ -498,7 +499,7 @@ describe("a Web link on the new-Session form", () => {
     expect(start.disabled).toBe(true);
   });
 
-  it("sends the ticked pages and the links with the files at Start, leaving out a page with a file's content", async () => {
+  it("sends the ticked pages, with the addresses they were found at, and the links with the files at Start, leaving out a page with a file's content", async () => {
     const { user, find, stream, drop, start } = renderLinkForm();
 
     await drop(new File(["abc"], "notes.txt"));
@@ -510,7 +511,7 @@ describe("a Web link on the new-Session form", () => {
     const form = posted();
     expect(form.getAll("files").map((file) => (file as File).name)).toEqual(["notes.txt"]);
     expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
-      { id: page(1).id, name: "Page 1.html" },
+      { id: page(1).id, name: "Page 1.html", address: page(1).address },
     ]);
     expect(form.getAll("webLinks").map((link) => JSON.parse(link as string))).toEqual([underGuide]);
   });
@@ -827,7 +828,7 @@ describe("a Web link on the new-Session form", () => {
         {
           folder: "D:\\Study\\The water cycle",
           webLinks: [underGuide],
-          items: [{ id: page(1).id, name: "The water cycle.html" }],
+          items: [{ id: page(1).id, name: "The water cycle.html", address: page(1).address }],
         },
       ]);
       expect(await screen.findByText("Saved 1 page to D:\\Study\\The water cycle")).toBeTruthy();
@@ -877,6 +878,45 @@ describe("a Web link on the new-Session form", () => {
       expect(screen.queryByText(refusal)).toBeNull();
     });
 
+    it("suggests a folder beside the last Page set saved to, named after the start page", async () => {
+      const first = renderLinkForm();
+      const folderField = () => screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
+      await first.find(guide);
+      first.stream().emit(ended("done", [page(1, { name: "The water cycle.html" })]));
+      await first.user.click(screen.getByRole("button", { name: saveTicked }));
+      expect(folderField().value).toBe("");
+      await first.user.type(folderField(), "D:\\Study\\Rain");
+      await first.user.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Saved 1 page to D:\\Study\\Rain")).toBeTruthy();
+      cleanup();
+
+      const again = renderLinkForm();
+      await again.find(guide);
+      again.stream().emit(ended("done", [page(2, { name: "Tides.html" })]));
+      await again.user.click(screen.getByRole("button", { name: saveTicked }));
+
+      expect(folderField().value).toBe("D:\\Study\\Tides");
+    });
+
+    it("names the folder after a found link's start page, not an added Page set's, and suggests it beside that Page set", async () => {
+      const { user, find, stream } = renderLinkForm();
+      browsed = "D:\\Notes\\Water cycle";
+      openAnswer = () =>
+        Response.json({ folder: browsed, webLinks: [], items: [page(7, { name: "Evaporation.html" })] });
+      await user.click(screen.getByRole("button", { name: "📂 Add a Page set…" }));
+      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+      expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
+      await find(guide);
+      stream().emit(ended("done", [page(1, { name: "Rain.html" })]));
+
+      await user.click(screen.getByRole("button", { name: saveTicked }));
+      const folderField = screen.getByLabelText("Folder for the Page set") as HTMLInputElement;
+      expect(folderField.value).toBe("D:\\Notes\\Rain");
+      browsed = "E:\\Keep";
+      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+      expect(folderField.value).toBe("E:\\Keep\\Rain");
+    });
+
     it("speaks Chinese", async () => {
       const user = userEvent.setup();
       browsed = "D:\\Study";
@@ -900,6 +940,13 @@ describe("a Web link on the new-Session form", () => {
   describe("adding a Page set", () => {
     const addPageSet = "📂 Add a Page set…";
     const pathOf = (path: string) => requests.filter((request) => request.path === path);
+    // Opens the row under the link row, then the Windows folder picker.
+    const browseForPageSet = async (user: ReturnType<typeof userEvent.setup>) => {
+      if (screen.queryByLabelText("Page set to add") === null) {
+        await user.click(screen.getByRole("button", { name: addPageSet }));
+      }
+      await user.click(screen.getByRole("button", { name: "📂 Browse…" }));
+    };
     const folder = "D:\\Study\\Water cycle";
     const linkedGuide = { address: guide, reach: "linked", clicks: 1 } as const;
     // A Page set saved from the guide: its start page second, and a page whose file is gone.
@@ -926,7 +973,7 @@ describe("a Web link on the new-Session form", () => {
       openAnswer = () => Response.json(opened);
       const nameField = () => (screen.getByLabelText("Session name · also the folder name") as HTMLInputElement).value;
 
-      await user.click(screen.getByRole("button", { name: addPageSet }));
+      await browseForPageSet(user);
 
       expect(pathOf("/api/page-sets/browse")).toHaveLength(1);
       expect(pathOf("/api/page-sets/open").map(({ body }) => body)).toEqual([{ folder }]);
@@ -948,7 +995,7 @@ describe("a Web link on the new-Session form", () => {
       await user.click(start);
       const form = posted();
       expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
-        { id: page(1).id, name: "The water cycle.html" },
+        { id: page(1).id, name: "The water cycle.html", address: guide },
       ]);
       expect(form.getAll("webLinks").map((link) => JSON.parse(link as string))).toEqual([linkedGuide]);
     });
@@ -958,7 +1005,7 @@ describe("a Web link on the new-Session form", () => {
       browsed = folder;
       openAnswer = () => Response.json({ ...opened, items: [page(1, { words: 100_000 }), page(2, { words: 50_001 })] });
 
-      await user.click(screen.getByRole("button", { name: addPageSet }));
+      await browseForPageSet(user);
       expect(await screen.findByText("⚠ Claude may not read all of this; untick some pages.")).toBeTruthy();
 
       await user.click(screen.getByRole("button", { name: "remove" }));
@@ -968,13 +1015,36 @@ describe("a Web link on the new-Session form", () => {
 
     it("does nothing when no folder is chosen, and shows why a folder isn't a Page set", async () => {
       const { user } = renderLinkForm();
-      await user.click(screen.getByRole("button", { name: addPageSet }));
+      await browseForPageSet(user);
       expect(pathOf("/api/page-sets/open")).toEqual([]);
 
       browsed = "D:\\Thesis";
       openAnswer = () => Response.json({ error: "This folder isn't a Page set." }, { status: 400 });
-      await user.click(screen.getByRole("button", { name: addPageSet }));
+      await browseForPageSet(user);
       expect(await screen.findByText("This folder isn't a Page set.")).toBeTruthy();
+    });
+
+    it("adds a Page set from a typed folder, and closes its row once it is added", async () => {
+      const { user } = renderLinkForm();
+      const wet = "D:\\Study\\Wet";
+      openAnswer = (body) =>
+        body.folder === folder
+          ? Response.json(opened)
+          : Response.json({ error: "This folder isn't a Page set." }, { status: 400 });
+
+      await user.click(screen.getByRole("button", { name: addPageSet }));
+      await user.type(screen.getByLabelText("Page set to add"), `${wet}{Enter}`);
+      expect(await screen.findByText("This folder isn't a Page set.")).toBeTruthy();
+      await user.clear(screen.getByLabelText("Page set to add"));
+      await user.type(screen.getByLabelText("Page set to add"), folder);
+      await user.click(screen.getByRole("button", { name: "Add" }));
+
+      expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
+      expect(pathOf("/api/page-sets/open").map(({ body }) => body)).toEqual([{ folder: wet }, { folder }]);
+      expect(pathOf("/api/page-sets/browse")).toEqual([]);
+      expect(pathOf("/api/sessions")).toEqual([]);
+      expect(screen.queryByLabelText("Page set to add")).toBeNull();
+      expect(screen.queryByText("This folder isn't a Page set.")).toBeNull();
     });
 
     it("speaks Chinese", async () => {
@@ -984,6 +1054,9 @@ describe("a Web link on the new-Session form", () => {
       renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
 
       await user.click(screen.getByRole("button", { name: "📂 添加网页集…" }));
+      expect(screen.getByRole("button", { name: "添加" })).toBeTruthy();
+      expect(screen.getByLabelText("要添加的网页集")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "📂 浏览…" }));
 
       expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
       expect(screen.getAllByText("来自网页集 Water cycle")).toHaveLength(2);

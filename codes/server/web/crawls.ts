@@ -15,14 +15,12 @@ import type {
   WebProblem,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { defaultClicks, minReadableWords, parseWebLink, type Reach } from "../../shared/webLinks";
-import { countWords } from "../../shared/words";
+import { defaultClicks, parseWebLink, type Reach } from "../../shared/webLinks";
 import { CrawlNotFoundError, WebLinkError } from "../errors";
-import { convertToText, readHtmlPage } from "../ingest/converters";
 import { safeDocumentName, unusedName } from "../ingest/ingest";
-import { charsetOfContentType } from "./contentType";
-import type { CrawlResult, Crawler, FetchedOriginal } from "./crawler";
+import type { CrawlResult, Crawler } from "./crawler";
 import type { FetchedPagesStore } from "./fetchedPages";
+import { readingOf, type Reading } from "./reading";
 
 export type Crawls = {
   // Starts crawling the link in the background, or refuses a link that isn't an http or https address.
@@ -111,7 +109,8 @@ export function createCrawls({
     const items = ended.items.map(({ problem, ...item }) =>
       problem === undefined ? item : { ...item, problem: strings.problem(problem) },
     );
-    const onlyStartPage = reach === "under" && ended.state === "done" && items.length === 1;
+    // The start page was fetched (readable or not) and nothing else was found: a failed start page isn't hinted at.
+    const onlyStartPage = reach === "under" && ended.state === "done" && items.length === 1 && items[0]!.id !== null;
     const { state, duplicates, noBrowser } = ended;
     return { ...fields, state, items, duplicates, onlyStartPage, noBrowser };
   };
@@ -123,7 +122,7 @@ export function createCrawls({
 
   const run = async (job: Job): Promise<void> => {
     // What each fetched original holds, read as it arrived: only this is kept, the bytes go to the store.
-    const readings = new Map<string, Reading>();
+    const readings = new Map<string, Held>();
     try {
       const result = await crawler.crawl(job.url, {
         maxPages: job.maxPages,
@@ -138,9 +137,8 @@ export function createCrawls({
           const alreadyFetched = await fetchedPages.has(original.sha256);
           const reading = await readingOf(original, bytes);
           const { sha256, address, finalAddress, type, contentType, validators } = original;
-          if (!alreadyFetched) {
-            await fetchedPages.store({ sha256, address, finalAddress, title: reading.title, type, contentType }, bytes);
-          }
+          // Kept unless held already, and recorded as found at its final address either way.
+          await fetchedPages.store({ sha256, address, finalAddress, title: reading.title, type, contentType }, bytes);
           await fetchedPages.remember({ address, sha256, ...validators });
           readings.set(original.sha256, { ...reading, alreadyFetched });
         },
@@ -203,11 +201,11 @@ export function createCrawls({
 }
 
 // A fetched original's title, size and readability, and whether the store held it before this crawl.
-type Reading = { title: string | null; words: number | null; readable: boolean; alreadyFetched: boolean };
+type Held = Reading & { alreadyFetched: boolean };
 
 // Lists the items, leaving out duplicates (their content is listed once, at the item that has it) but counting them.
 // Each fetched item's name is unique within the crawl.
-function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
+function endedOf(result: CrawlResult, readings: Map<string, Held>): Ended {
   if (result.end === "refused") return { state: "refused", refusal: result.refusal };
   const usedNames = new Set<string>();
   const items: Found[] = [];
@@ -235,33 +233,6 @@ function endedOf(result: CrawlResult, readings: Map<string, Reading>): Ended {
   }
   const duplicates = result.items.filter((item) => item.kind === "duplicate").length;
   return { state: result.end, items, duplicates, noBrowser: result.noBrowser };
-}
-
-// A fetched item's title (an HTML page's), its word count (null for a PDF, whose text the server doesn't read) and
-// whether it has anything to read: a page needs 30 words of main text, any other file a word (a PDF only bytes); a
-// file that can't be converted has nothing. A Page set's pages are read the same way.
-export async function readingOf(
-  { type, contentType }: Pick<FetchedOriginal, "type" | "contentType">,
-  bytes: Uint8Array,
-): Promise<Omit<Reading, "alreadyFetched">> {
-  const hasWords = (words: number) => ({ title: null, words, readable: words > 0 });
-  switch (type) {
-    case "html": {
-      const { title, words } = readHtmlPage(bytes, charsetOfContentType(contentType));
-      return { title, words, readable: words >= minReadableWords };
-    }
-    case "pdf":
-      return { title: null, words: null, readable: bytes.length > 0 };
-    case "txt":
-    case "md":
-      return hasWords(countWords(new TextDecoder().decode(bytes)));
-    default:
-      try {
-        return hasWords(countWords(await convertToText(`file${extensionOf(type)}`, type, bytes)));
-      } catch {
-        return hasWords(0);
-      }
-  }
 }
 
 // Long enough to tell pages apart, short enough for Windows paths.

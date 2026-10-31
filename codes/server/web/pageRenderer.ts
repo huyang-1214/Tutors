@@ -1,16 +1,15 @@
-// The PageRenderer seam: renders one web page in the installed Microsoft Edge (else Google Chrome), headless and
-// locked down, and gives the finished HTML, for pages a plain fetch finds nothing readable in (ADR 0008). Every
-// request the browser makes goes by the WebFetcher's address rules (addressRules.ts) through a checking proxy
-// (browserProxy.ts), others refused; each launch gets a fresh temporary profile (no cookies, no sign-ins); images,
-// media and fonts are never downloaded; the User-Agent is the browser's own plus ours. It waits for the page to stop loading, scrolls it to the end, opens every
-// `<details>` and clicks closed toggles open, never navigating away, all within 30 s, keeping what loaded by then. The
-// real adapter drives the browser with playwright-core (below); tests use a table of addresses → rendered HTML
-// (fakePageRenderer.ts).
+// The PageRenderer seam: renders one web page in the installed Microsoft Edge (else Google Chrome), headless and locked
+// down, and gives the finished HTML, for pages a plain fetch finds nothing readable in (ADR 0008). Every request the
+// browser makes goes by the WebFetcher's address rules (addressRules.ts) through a checking proxy (browserProxy.ts),
+// others refused; each launch gets a fresh temporary profile (no cookies, no sign-ins); images, media and fonts are
+// never downloaded; the User-Agent is the browser's own plus ours. It waits for the page to stop loading, scrolls it to
+// the end, opens every `<details>` and clicks closed toggles open, never navigating away, all within 30 s, keeping what
+// loaded by then. The real adapter drives the browser with playwright-core (below); tests use a table of addresses →
+// rendered HTML (fakePageRenderer.ts).
 import { chromium, errors, type Browser, type Page, type Request } from "playwright-core";
 import type { WebProblem } from "../../shared/schemas";
-import { checkedAddresses, type NameResolution } from "./addressRules";
+import { checkRequest, nodeNames, userAgent, type NameResolution } from "./addressRules";
 import { startCheckingProxy, type CheckingProxy } from "./browserProxy";
-import { nodeNetwork, userAgent } from "./webFetcher";
 
 // A rendered page: `finalUrl` is where the browser's navigation ended (after any redirects), without a fragment;
 // `html` is the finished page (`document.documentElement.outerHTML`); `title` is the document's title.
@@ -39,8 +38,8 @@ export interface PageRenderer {
 // How long the browser waits. `timeoutMs`: the longest a page may take, load, scrolling and toggles together, keeping
 // what loaded by then. `idleMs`: no request under way for this long means the page stopped loading, at first and after
 // each round of toggles; `textQuietMs`: so does its text not changing for this long after its load event (a Notion page
-// never stops asking for more), whichever comes first. `scrollQuietMs`: scrolling stops when the page hasn't grown for this long. `maxToggleClicks`:
-// the most closed toggles clicked open on one page.
+// never stops asking for more), whichever comes first. `scrollQuietMs`: scrolling stops when the page hasn't grown for
+// this long. `maxToggleClicks`: the most closed toggles clicked open on one page.
 export type RenderLimits = {
   timeoutMs: number;
   idleMs: number;
@@ -68,7 +67,7 @@ type LaunchedBrowser = { browser: Browser; proxy: CheckingProxy; userAgent: stri
 // The real adapter: Edge or Chrome through playwright-core, headless, with no profile of its own (playwright-core
 // launches each browser on a fresh temporary one), its requests through the checking proxy (browserProxy.ts).
 export function createBrowserPageRenderer(
-  names: NameResolution = nodeNetwork,
+  names: NameResolution = nodeNames,
   limits: RenderLimits = defaultRenderLimits,
 ): PageRenderer {
   return {
@@ -305,18 +304,4 @@ function openToggles(page: Page, most: number): Promise<number> {
     }
     return toggles.length;
   }, most);
-}
-
-// Whether the browser may make this request, by the address rules (addressRules.ts): null when it may, else why not.
-// A web socket (ws:, wss:) is checked as the http or https address of its host.
-export async function checkRequest(address: string, names: NameResolution): Promise<WebProblem | null> {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return { kind: "invalidLink" };
-  }
-  if (url.protocol === "ws:" || url.protocol === "wss:") url = new URL(`http${url.href.slice(2)}`);
-  const checked = await checkedAddresses(url, names);
-  return "problem" in checked ? checked.problem : null;
 }

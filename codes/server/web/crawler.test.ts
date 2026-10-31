@@ -285,7 +285,7 @@ describe("Crawler", () => {
       expect(items[2]).toMatchObject({
         kind: "failed",
         address: "https://x.com/guide/moved.html",
-        problem: { kind: "movedOutsidePath", to: "https://x.com/elsewhere/page.html" },
+        problem: { kind: "movedOutsideReach", to: "https://x.com/elsewhere/page.html" },
       });
       expect(items[3]).toMatchObject({
         kind: "failed",
@@ -304,7 +304,7 @@ describe("Crawler", () => {
       });
       expect(await crawl("http://x.com/guide/")).toMatchObject({
         end: "done",
-        items: [{ kind: "failed", problem: { kind: "movedOutsidePath", to: "https://x.com/guide/" } }],
+        items: [{ kind: "failed", problem: { kind: "movedOutsideReach", to: "https://x.com/guide/" } }],
       });
     });
   });

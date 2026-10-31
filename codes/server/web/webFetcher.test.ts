@@ -1,13 +1,12 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
+import { pinnedLookup, userAgent } from "./addressRules";
 import { createFakeSiteFetcher } from "./fakeSiteFetcher";
 import {
   createWebFetcher,
   defaultWebFetchLimits,
   nodeNetwork,
-  pinnedLookup,
-  userAgent,
   type Network,
   type WebFetchResult,
   type WebResponse,
@@ -215,9 +214,9 @@ describe("WebFetcher", () => {
         pages: { "https://x.com/guide/old": { status: 301, location: "https://x.com/elsewhere/new" } },
       });
       const result = await fetcher.get("https://x.com/guide/old", {
-        checkRedirect: (to) => (to.pathname.startsWith("/guide/") ? null : { kind: "movedOutsidePath", to: to.href }),
+        checkRedirect: (to) => (to.pathname.startsWith("/guide/") ? null : { kind: "movedOutsideReach", to: to.href }),
       });
-      expect(result).toEqual({ problem: { kind: "movedOutsidePath", to: "https://x.com/elsewhere/new" } });
+      expect(result).toEqual({ problem: { kind: "movedOutsideReach", to: "https://x.com/elsewhere/new" } });
       expect(fetcher.requests).toHaveLength(1);
     });
   });

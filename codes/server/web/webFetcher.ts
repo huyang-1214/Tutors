@@ -4,16 +4,11 @@
 // if it changed (ETag, Last-Modified). Each hop connects only to the addresses checked for it. The rules are the same
 // for both adapters; only the network under them differs: Node's http and https and name resolution in the app, a
 // table of addresses → responses in tests (the fake site, fakeSiteFetcher.ts).
-import { lookup } from "node:dns/promises";
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
-import { isIPv4, type LookupFunction } from "node:net";
-import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
 import type { Validators, WebProblem } from "../../shared/schemas";
-import { checkedAddresses, type NameResolution } from "./addressRules";
-
-export const userAgent = "Learn & Grill (personal study tool)";
+import { checkedAddresses, nodeNames, pinnedLookup, userAgent, type NameResolution } from "./addressRules";
 
 export type WebFetchLimits = { timeoutMs: number; maxBytes: number; maxRedirects: number };
 
@@ -120,6 +115,7 @@ export function createWebFetcher(network: Network, limits: WebFetchLimits = defa
 // Node's http and https modules, which never follow a redirect (the WebFetcher checks each), connecting through
 // `pinnedLookup` so a request reaches only the addresses checked; the system's name resolution.
 export const nodeNetwork: Network = {
+  ...nodeNames,
   request: (url, { headers, signal, addresses }) =>
     new Promise((resolve, reject) => {
       const client = url.protocol === "https:" ? https : http;
@@ -134,32 +130,10 @@ export const nodeNetwork: Network = {
       request.on("error", reject);
       request.end();
     }),
-  resolve: async (hostname) => (await lookup(hostname, { all: true })).map((entry) => entry.address),
-  ownAddresses: () =>
-    Object.values(networkInterfaces())
-      .flat()
-      .flatMap((info) => (info === undefined ? [] : [info.address])),
 };
 
 export function createNodeWebFetcher(limits: WebFetchLimits = defaultWebFetchLimits): WebFetcher {
   return createWebFetcher(nodeNetwork, limits);
-}
-
-// A name lookup for Node's sockets that answers with `addresses` whatever the name. The socket still uses the host
-// name for TLS (SNI and the certificate check), as the request's Host header does.
-export function pinnedLookup(addresses: string[]): LookupFunction {
-  const entries = addresses.map((address) => ({ address, family: isIPv4(address) ? 4 : 6 }));
-  return (_hostname, options, callback) => {
-    const wanted =
-      options.family === 4 || options.family === 6
-        ? entries.filter(({ family }) => family === options.family)
-        : entries;
-    const [first] = wanted;
-    if (first === undefined) {
-      callback(Object.assign(new Error("No checked address of the family asked for."), { code: "ENOTFOUND" }), "");
-    } else if (options.all === true) callback(null, wanted);
-    else callback(null, first.address, first.family);
-  };
 }
 
 // Statuses whose response has no body.

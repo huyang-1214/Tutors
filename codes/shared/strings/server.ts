@@ -1,6 +1,6 @@
 // The text the server writes for the learner: busy messages, Translate's messages, the Summary file, the saved
-// Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch problems, and why a Page set
-// wasn't saved.
+// Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch problems, why a Page set wasn't
+// saved, and the folder picker's descriptions.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation, WebProblem } from "../schemas";
 import { labelStrings } from "./labels";
@@ -46,7 +46,7 @@ function enWebProblem(problem: WebProblem): string {
       return `It's larger than ${problem.megabytes} MB.`;
     case "tooManyRedirects":
       return `It redirected more than ${problem.limit} times.`;
-    case "movedOutsidePath":
+    case "movedOutsideReach":
       return `It moved outside the link's reach, to ${problem.to}.`;
     case "robotsDisallowed":
       return "The site asks not to have this page crawled.";
@@ -77,7 +77,7 @@ function zhWebProblem(problem: WebProblem): string {
       return `大于 ${problem.megabytes} MB。`;
     case "tooManyRedirects":
       return `重定向超过了 ${problem.limit} 次。`;
-    case "movedOutsidePath":
+    case "movedOutsideReach":
       return `跳转到了链接的范围之外：${problem.to}`;
     case "robotsDisallowed":
       return "网站要求不要抓取这个网页。";
@@ -189,6 +189,11 @@ const en = {
     // A page the Page set lists whose file is gone.
     missingPage: "Missing from the Page set.",
   },
+  // The Windows folder picker's description of the folder wanted.
+  folderPicker: {
+    sessionsFolder: "Choose a folder to keep Sessions in",
+    pageSet: "Choose a folder for the Page set",
+  },
 };
 
 const zh: ServerStrings = {
@@ -265,6 +270,10 @@ const zh: ServerStrings = {
     cantWrite: (folder, code) => `无法写入 ${folder}（${code}）。`,
     notOne: "这个文件夹不是网页集。",
     missingPage: "网页集里缺少这个文件。",
+  },
+  folderPicker: {
+    sessionsFolder: "选择存放会话的文件夹",
+    pageSet: "选择网页集的文件夹",
   },
 };
 

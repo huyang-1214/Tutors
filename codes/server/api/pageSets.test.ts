@@ -37,9 +37,9 @@ afterEach(async () => {
   rmSync(studyFolder, { recursive: true, force: true });
 });
 
-// What the form sends for the ticked items: each by its id, with the name it showed.
+// What the form sends for the ticked items: each by its id, with the name and address it showed.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- items are checked field by field
-const ticked = (items: any[]) => items.map(({ id, name }) => ({ id, name }));
+const ticked = (items: any[]) => items.map(({ id, name, address }) => ({ id, name, address }));
 
 function savePageSet(body: unknown): Promise<Response> {
   return app.request("/api/page-sets/save", {
@@ -263,13 +263,15 @@ describe("saving a Page set while Claude is working", () => {
 });
 
 describe("choosing and opening a Page set's folder", () => {
-  it("opens the Windows folder picker, asking for a folder for the Page set", async () => {
+  it("opens the Windows folder picker, asking for a folder for the Page set in the Language", async () => {
     app.folderPicker.next = "D:\\Study\\Databricks";
 
     const response = await app.request("/api/page-sets/browse", { method: "POST" });
 
     expect(await response.json()).toEqual({ folder: "D:\\Study\\Databricks" });
-    expect(app.folderPicker.descriptions).toEqual(["Choose a folder for the Page set"]);
+    await setLanguage(app, "zh");
+    await app.request("/api/page-sets/browse", { method: "POST" });
+    expect(app.folderPicker.descriptions).toEqual(["Choose a folder for the Page set", "选择网页集的文件夹"]);
   });
 
   it("opens a saved Page set's folder in Explorer, and nothing that isn't a Page set", async () => {
@@ -438,5 +440,80 @@ describe("a Session from a Page set", () => {
     ]);
     const prefill = await (await app.request("/api/sessions/From%20the%20Page%20set/copy-prefill")).json();
     expect(prefill.webLinks).toEqual([linked]);
+  });
+});
+
+describe("a page found at one address after its content was found at another", () => {
+  // The guide's Evaporation page, mirrored word for word at another address.
+  const mirror = "https://x.com/mirror/";
+  const mirrored = "https://x.com/mirror/a.html";
+  beforeEach(() => {
+    Object.assign(app.web.site.pages, {
+      [mirror]: html(`<head><title>Mirror</title></head><body><a href="a.html">A</a>${words(40, "copy")}</body>`),
+      [mirrored]: app.web.site.pages["https://x.com/guide/a.html"]!,
+    });
+  });
+  // The mirror crawled first, so the fetched-pages store first saw the page's content there; then the guide.
+  const evaporationFromTheGuide = async () => {
+    await crawlToEnd(app, mirror);
+    const crawl = await crawlToEnd(app, link);
+    const evaporation = crawl.items[1];
+    expect(evaporation).toMatchObject({ address: "https://x.com/guide/a.html", alreadyFetched: true });
+    return evaporation;
+  };
+
+  it("becomes a Document with the address it was found at", async () => {
+    const evaporation = await evaporationFromTheGuide();
+
+    await postSession(app, { name: "Rain", files: [], fetchedItems: ticked([evaporation]) });
+
+    const { session } = await readView(app, "Rain");
+    expect(session.files[0].address).toBe("https://x.com/guide/a.html");
+  });
+
+  it("is saved to a Page set under the address it was found at, and opened and made a Document under it", async () => {
+    const evaporation = await evaporationFromTheGuide();
+    const folder = join(studyFolder, "Water cycle");
+
+    await savePageSet({ folder, webLinks: [underLink], items: ticked([evaporation]) });
+    expect(readPageSet(folder).pages[0].address).toBe("https://x.com/guide/a.html");
+
+    // As on another computer, where the mirror was crawled first.
+    rmSync(join(app.folders.cacheDir, "fetched"), { recursive: true, force: true });
+    rmSync(join(app.folders.cacheDir, "fetched-found-at"), { recursive: true, force: true });
+    await crawlToEnd(app, mirror);
+    const opened = await (await openPageSet(folder)).json();
+    expect(opened.items[0]).toMatchObject({ id: evaporation.id, address: "https://x.com/guide/a.html" });
+    await postSession(app, { name: "Rain", files: [], fetchedItems: ticked(opened.items) });
+
+    const { session } = await readView(app, "Rain");
+    expect(session.files[0].address).toBe("https://x.com/guide/a.html");
+  });
+
+  it("replaces its page in a Page set when it changed, whichever address had the new content first", async () => {
+    const folder = join(studyFolder, "Water cycle");
+    const first = await crawlToEnd(app, link);
+    await savePageSet({ folder, webLinks: [underLink], items: ticked(first.items) });
+    const changed = html(`<head><title>Evaporation</title></head><body>${words(50, "fog")}</body>`);
+    Object.assign(app.web.site.pages, { "https://x.com/guide/a.html": changed, [mirrored]: changed });
+    await crawlToEnd(app, mirror);
+    const again = await crawlToEnd(app, link);
+
+    const response = await savePageSet({ folder, webLinks: [underLink], items: ticked(again.items) });
+
+    expect(await response.json()).toEqual({ folder, added: 0, replaced: 1, kept: 2 });
+    expect(readPageSet(folder).pages[1]).toMatchObject({ address: "https://x.com/guide/a.html", words: 50 });
+  });
+
+  it("never takes an address from the request that its content wasn't found at", async () => {
+    const evaporation = await evaporationFromTheGuide();
+    const elsewhere = { ...evaporation, address: "https://evil.example/a.html" };
+
+    await postSession(app, { name: "Rain", files: [], fetchedItems: ticked([elsewhere]) });
+    await savePageSet({ folder: join(studyFolder, "Rain"), webLinks: [], items: ticked([elsewhere]) });
+
+    const { session } = await readView(app, "Rain");
+    expect(session.files[0].address).toBe(mirrored);
+    expect(readPageSet(join(studyFolder, "Rain")).pages[0].address).toBe(mirrored);
   });
 });

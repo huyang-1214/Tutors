@@ -1,9 +1,9 @@
 // The Crawler: finds what a Web link reaches. It reads the site's robots.txt, then walks breadth-first from the link
-// through the pages in its Reach (see scope.ts), counting the clicks to each, following links in HTML pages only, and
+// through the pages in its Reach (see reach.ts), counting the clicks to each, following links in HTML pages only, and
 // fetches the supported files they link to under the same rule (a file is a click further than its page; Linked from
 // this page takes any path on the site, Under this address only its folder). Other sites are never fetched; a redirect
-// out of the Reach ends that page with its problem. One request at a time, with a pause before each after the first; it stops
-// at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
+// out of the Reach ends that page with its problem. One request at a time, with a pause before each after the first; it
+// stops at the limit, and a cancel keeps what was found. Identical content is kept once (later copies are listed as
 // duplicates), and a page that fails is listed with its problem while the crawl carries on. Each fetched original's
 // bytes are handed to the caller's `keep` as they arrive, never held. A page fetched before (by an earlier crawl) is
 // asked for only if it changed, and reused on 304. A page with nothing readable (fewer than 30 words of main text) is
@@ -11,7 +11,6 @@
 // gave something readable, the rest of the crawl's pages on that site are rendered straight away. A site that answers
 // 429 Too Many Requests is asked once more after the wait it names. Pure apart from the WebFetcher, the PageRenderer,
 // the pages fetched before and the waits.
-import { createHash } from "node:crypto";
 import { documentTypeOf } from "../../shared/fileTypes";
 import type { CrawlEnd, DocumentType, Validators, WebProblem } from "../../shared/schemas";
 import {
@@ -27,8 +26,9 @@ import { charsetOfContentType, mimeTypeOf } from "./contentType";
 import type { FetchedPagesStore } from "./fetchedPages";
 import { extractLinks } from "./links";
 import type { PageRenderer, RenderedPage, RenderResult } from "./pageRenderer";
+import { renderedPageId, sha256Of } from "./reading";
 import { allowEverything, parseRobots, type Robots } from "./robots";
-import { reachOf, type ReachRule } from "./scope";
+import { reachOf, type ReachRule } from "./reach";
 import type { WebFetcher, WebFetchResult, WebGetOptions, WebResponse } from "./webFetcher";
 
 export const defaultCrawlPauseMs = 1000;
@@ -296,7 +296,7 @@ function robotsOf(result: WebFetchResult): Robots | { problem: WebProblem } {
 
 // A redirect lands as many clicks from the link as the address redirected.
 function redirectProblem(to: URL, clicks: number, rule: ReachRule, robots: Robots): WebProblem | null {
-  if (!rule.fetches(to, clicks)) return { kind: "movedOutsidePath", to: to.href };
+  if (!rule.fetches(to, clicks)) return { kind: "movedOutsideReach", to: to.href };
   if (!robots.allows(pathOf(to))) return { kind: "robotsDisallowed" };
   return null;
 }
@@ -308,16 +308,14 @@ function gotOf(result: WebFetchResult): Got | { problem: WebProblem } {
   const type = typeOf(result.finalUrl, result.contentType);
   if (type === null) return { problem: { kind: "unsupportedType", contentType: mimeTypeOf(result.contentType) } };
   const { finalUrl: finalAddress, contentType, validators, bytes } = result;
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  return { sha256, finalAddress, type, contentType, validators, bytes };
+  return { sha256: sha256Of(bytes), finalAddress, type, contentType, validators, bytes };
 }
 
 // The Content-Type a rendered page is kept with.
 const renderedContentType = "text/html; charset=utf-8";
 
-// What a render got: the finished page, kept by the hash of its main text (its markup changes more often than its
-// text, and every page of a site built by JavaScript is fetched as the same shell), with no validators (the shell's
-// say nothing of the page); or why there is none, a browser navigation out of the Reach included.
+// What a render got: the finished page, kept by the hash of its main text (`renderedPageId`), with no validators (the
+// shell's say nothing of the page); or why there is none, a browser navigation out of the Reach included.
 function renderedOf(
   address: string,
   result: RenderedPage | { problem: WebProblem },
@@ -328,8 +326,7 @@ function renderedOf(
   const moved = finalAddress === address ? null : checkRedirect(new URL(finalAddress));
   if (moved !== null) return { problem: moved };
   const bytes = new TextEncoder().encode(html);
-  const { text } = readHtmlPage(bytes, "utf-8");
-  const sha256 = createHash("sha256").update(text).digest("hex");
+  const sha256 = renderedPageId(bytes, renderedContentType);
   return { sha256, finalAddress, type: "html", contentType: renderedContentType, validators: {}, bytes };
 }
 

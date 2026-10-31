@@ -5,9 +5,8 @@
 // (keeping its file names) and keeps every other page: nothing is ever deleted. Reads and writes only inside the
 // chosen folder, every file atomically, the index last, so an interrupted save leaves the Page set as it was. Opening a
 // Page set puts its pages back into the fetched-pages store, so a new Session takes them as it takes found pages.
-import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { extensionOf } from "../../shared/fileTypes";
 import {
   pageSetIndexSchema,
@@ -21,14 +20,11 @@ import {
   type WebLink,
 } from "../../shared/schemas";
 import { stringsFor } from "../../shared/strings";
-import { countWords } from "../../shared/words";
 import { PageSetError } from "../errors";
 import { errnoCode, isInside, lookUpFolder, writeBytesAtomically, writeJsonAtomically } from "../files";
-import { convertToText, readHtmlPage } from "../ingest/converters";
 import { safeDocumentName, unusedName } from "../ingest/ingest";
-import { charsetOfContentType } from "./contentType";
-import { readingOf } from "./crawls";
 import type { FetchedPagesStore, StoredPage } from "./fetchedPages";
+import { contentOf, readingOf, renderedPageId, sha256Of } from "./reading";
 
 export const pageSetIndexFile = "page-set.json";
 
@@ -63,9 +59,10 @@ export function createPageSetStore({
     if (looked === null) throw new PageSetError(text.fullPath);
     const { path: folder, found } = looked;
     if (found === "file") throw new PageSetError(text.notAFolder(folder));
+    // Compared in lower case, as Windows compares paths.
     const inSessionsFolder = sessionsFolders().some((sessions) => {
       const root = resolve(sessions).toLowerCase();
-      return folder.toLowerCase() === root || folder.toLowerCase().startsWith(root + sep);
+      return folder.toLowerCase() === root || isInside(root, folder.toLowerCase());
     });
     if (inSessionsFolder) throw new PageSetError(text.insideSessionsFolder);
     if (found === "nothing") return { folder, index: null };
@@ -75,21 +72,19 @@ export function createPageSetStore({
       return { folder, index: null };
     }
     try {
-      return {
-        folder,
-        index: pageSetIndexSchema.parse(JSON.parse(await readFile(join(folder, pageSetIndexFile), "utf8"))),
-      };
+      return { folder, index: await readIndex(folder) };
     } catch {
       throw new PageSetError(text.damaged(folder));
     }
   };
 
-  const save = async (typed: string, saving: { webLinks: WebLink[]; pages: FetchedItem[] }): Promise<PageSetSaved> => {
+  const save = async (typed: string, request: { webLinks: WebLink[]; pages: FetchedItem[] }): Promise<PageSetSaved> => {
     const { folder, index } = await usableFolder(typed);
-    // Every original is read before anything is written.
+    // Every original is read before anything is written, each under the address the form showed when its content was
+    // found there.
     const originals: { item: FetchedItem; stored: StoredPage }[] = [];
-    for (const item of saving.pages) {
-      const stored = await fetchedPages.read(item.id);
+    for (const item of request.pages) {
+      const stored = await fetchedPages.read(item.id, item.address);
       if (stored === null) throw new PageSetError(strings().web.notFetched(item.name));
       originals.push({ item, stored });
     }
@@ -112,11 +107,11 @@ export function createPageSetStore({
       const at = pages.findIndex((saved) => saved.address === page.finalAddress);
       const existing = at === -1 ? undefined : pages[at]!;
       if (existing?.id === page.sha256) continue;
-      const { text, words } = await mainTextOf(stored, item.name);
+      const { text, words } = await contentOf(page, bytes, item.name);
       let file: string;
       let textFile: string | null;
       if (existing === undefined) {
-        const stem = unusedStem(stemOfName(item.name, page.type), usedStems);
+        const stem = unusedName(stemOfName(item.name, page.type), usedStems, false);
         usedStems.add(stem.toLowerCase());
         file = `pages/${stem}${extensionOf(page.type)}`;
         textFile = text === null ? null : `text/${stem}.md`;
@@ -141,11 +136,11 @@ export function createPageSetStore({
       if (existing === undefined) pages.push(saved);
       else pages[at] = saved;
       writes.push({ path: file, data: bytes });
-      if (textFile !== null && text !== null) writes.push({ path: textFile, data: text });
+      if (textFile !== null && text !== null) writes.push({ path: textFile, data: withFinalNewline(text) });
     }
 
     const webLinks = [...(index?.webLinks ?? [])];
-    for (const link of saving.webLinks) {
+    for (const link of request.webLinks) {
       const at = webLinks.findIndex((saved) => saved.address === link.address);
       if (at === -1) webLinks.push(link);
       else webLinks[at] = link;
@@ -170,11 +165,11 @@ export function createPageSetStore({
   };
 
   // One save at a time, so two saves into the same Page set never write over each other's index.
-  let saving = Promise.resolve();
+  let lastSave = Promise.resolve();
   return {
     save(folder, request) {
-      const done = saving.then(() => save(folder, request));
-      saving = done.then(
+      const done = lastSave.then(() => save(folder, request));
+      lastSave = done.then(
         () => {},
         () => {},
       );
@@ -195,7 +190,7 @@ export function createPageSetStore({
       const folder = looked.path;
       let index: PageSetIndex;
       try {
-        index = pageSetIndexSchema.parse(JSON.parse(await readFile(join(folder, pageSetIndexFile), "utf8")));
+        index = await readIndex(folder);
       } catch {
         throw new PageSetError(notOne);
       }
@@ -234,46 +229,18 @@ export function createPageSetStore({
   };
 }
 
+// The Page set's index, checked; throws when it is missing or can't be read.
+async function readIndex(folder: string): Promise<PageSetIndex> {
+  return pageSetIndexSchema.parse(JSON.parse(await readFile(join(folder, pageSetIndexFile), "utf8")));
+}
+
 // A page's id in the fetched-pages store, as a crawl would give it: its id when saved while its file is as saved,
 // whether that was its bytes' hash or, for a page rendered in the browser, its main text's; else, for a file changed
 // since (by hand, say), its bytes' hash.
 function idOf(page: PageSetPage, bytes: Uint8Array): string {
   const bytesHash = sha256Of(bytes);
   if (bytesHash === page.id || page.type !== "html") return bytesHash;
-  const textHash = sha256Of(readHtmlPage(bytes, charsetOfContentType(page.contentType)).text);
-  return textHash === page.id ? textHash : bytesHash;
-}
-
-function sha256Of(data: string | Uint8Array): string {
-  return createHash("sha256").update(data).digest("hex");
-}
-
-// A page's main text as Markdown and its words: an HTML page's main text, a text file's text, a converted file's
-// text; none for a PDF (the server doesn't read its text) or a file that can't be converted.
-async function mainTextOf(
-  { page, bytes }: StoredPage,
-  name: string,
-): Promise<{ text: string | null; words: number | null }> {
-  switch (page.type) {
-    case "html": {
-      const { text, words } = readHtmlPage(bytes, charsetOfContentType(page.contentType));
-      return { text, words };
-    }
-    case "pdf":
-      return { text: null, words: null };
-    case "txt":
-    case "md": {
-      const text = new TextDecoder().decode(bytes);
-      return { text: text.endsWith("\n") ? text : `${text}\n`, words: countWords(text) };
-    }
-    default:
-      try {
-        const text = await convertToText(name, page.type, bytes);
-        return { text, words: countWords(text) };
-      } catch {
-        return { text: null, words: null };
-      }
-  }
+  return renderedPageId(bytes, page.contentType) === page.id ? page.id : bytesHash;
 }
 
 // The name without its type's extension, made safe as Document names are.
@@ -291,10 +258,7 @@ function stemOf(path: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-// `stem`, else `stem (2)`, `stem (3)`… whichever isn't in use yet.
-function unusedStem(stem: string, usedStems: ReadonlySet<string>): string {
-  for (let copy = 1; ; copy++) {
-    const candidate = copy === 1 ? stem : `${stem} (${copy})`;
-    if (!usedStems.has(candidate.toLowerCase())) return candidate;
-  }
+// A text file ends with a newline.
+function withFinalNewline(text: string): string {
+  return text.endsWith("\n") ? text : `${text}\n`;
 }
