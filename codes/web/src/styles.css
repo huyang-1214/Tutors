@@ -302,7 +302,7 @@ button {
 }
 
 .page-set-row .folder-input {
-  flex: 1 1 260px;
+  flex: 1 1 14em;
   width: auto;
 }
 
@@ -1576,11 +1576,46 @@ button {
 }
 
 /* "Save pages from a link" (the Welcome page's and the new-Session form's): the link row and its found pages need a
-   wider card. */
+   wider card. Its body (the link row and the found pages) scrolls; its footer (Save, the folder row, what a save is
+   doing, was refused for or saved) stays at the card's bottom, so a new message is always in view. */
 .dialog.save-pages-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(880px, 94vw);
   max-height: 90vh;
+}
+
+.save-pages-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+}
+
+.save-pages-footer {
+  flex: none;
+  max-height: 45vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.save-pages-footer .form-footer {
+  flex-wrap: wrap;
+}
+
+.save-pages-footer .problem,
+.save-pages-footer .page-set-saved {
+  overflow-wrap: anywhere;
+}
+
+/* A row of controls that wraps onto more lines, never past its container's edge: each control may shrink to fit. */
+.wrapping-row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wrapping-row > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dialog h2 {

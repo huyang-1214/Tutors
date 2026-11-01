@@ -107,7 +107,8 @@ export function SavePageSetPanel({ saving }: { saving: SavePageSet }): ReactElem
     <div className="page-set-save">
       {folder !== null && (
         <div
-          className="page-set-row"
+          // Its controls wrap onto more lines rather than run past the dialog's edge, at any Text size.
+          className="page-set-row wrapping-row"
           // Escape closes the row wherever the focus is inside it.
           onKeyDown={(event) => {
             if (event.key === "Escape") saving.close();

@@ -54,6 +54,7 @@ import type { PdfTexts } from "../ingest/pdfText";
 import { renderLearnFiles } from "../learn/lessonDocuments";
 import { charsetOfContentType } from "../web/contentType";
 import type { FetchedPagesStore } from "../web/fetchedPages";
+import { pageSetIndexFile } from "../web/pageSetStore";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -352,7 +353,11 @@ export function createSessionStore(
   };
 
   // A folder as the home lists it: the Session's list item, or what keeps it from opening.
-  const listFolder = async (folder: string): Promise<SessionListItem | { problem: string }> => {
+  // A folder in the Sessions folder: a Session, a damaged one with its problem, or null for a Page set (a folder holding
+  // a `page-set.json` and no Session record), which is neither.
+  const listFolder = async (folder: string): Promise<SessionListItem | { problem: string } | null> => {
+    // The folder's name is one the Sessions folder holds, so it stays inside it.
+    if (await isPageSet(join(sessionsFolder, folder))) return null;
     if (sessionNameFormatProblem(folder, nameRules()) !== null)
       return { problem: "the folder name can't be a Session's name." };
     const records = await readRecords(sessionFolder(folder));
@@ -445,6 +450,7 @@ export function createSessionStore(
       const damagedFolders: DamagedFolder[] = [];
       for (const folder of await existingFolderNames()) {
         const listed = await listFolder(folder);
+        if (listed === null) continue;
         if ("problem" in listed) damagedFolders.push({ folder, problem: listed.problem });
         else if (listed.removedAt === undefined) sessions.push(listed);
       }
@@ -458,7 +464,7 @@ export function createSessionStore(
       const removed: (SessionListItem & { removedAt: string })[] = [];
       for (const folder of await existingFolderNames()) {
         const listed = await listFolder(folder);
-        if (!("problem" in listed) && listed.removedAt !== undefined)
+        if (listed !== null && !("problem" in listed) && listed.removedAt !== undefined)
           removed.push({ ...listed, removedAt: listed.removedAt });
       }
       return removed.sort((a, b) => b.removedAt.localeCompare(a.removedAt));
@@ -721,6 +727,13 @@ async function readRecords(
   const learn = learnText === null ? null : listedRecord(learnProgressSchema, learnText, "learn/learn.json");
   if (learn !== null && "problem" in learn) return learn;
   return { session: record.data, grill: grill?.data ?? null, learn: learn?.data ?? null };
+}
+
+// A Page set's folder: one holding a `page-set.json` and no Session record.
+async function isPageSet(folder: string): Promise<boolean> {
+  const index = await stat(join(folder, pageSetIndexFile)).catch(() => null);
+  if (index?.isFile() !== true) return false;
+  return (await stat(join(folder, recordFile)).catch(() => null)) === null;
 }
 
 // The first of a Session record's Document files that is missing from its folder, or lies outside it.

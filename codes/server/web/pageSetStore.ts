@@ -1,4 +1,5 @@
-// The Page set store: found pages saved to a folder the learner picks, never inside a Sessions folder, so any new
+// The Page set store: found pages saved to a folder the learner picks (inside a Sessions folder too, never a Sessions
+// folder itself nor inside a Session's folder), so any new
 // Session can take them without fetching. A Page set holds `pages/<name>` (each page's original as fetched, from the
 // fetched-pages store), `text/<name>.md` (its main text) and `page-set.json` (its Web links and pages,
 // `pageSetIndexSchema`). Saving into a Page set again adds new pages, replaces a page whose address holds new content
@@ -6,7 +7,7 @@
 // chosen folder, every file atomically, the index last, so an interrupted save leaves the Page set as it was. Opening a
 // Page set puts its pages back into the fetched-pages store, so a new Session takes them as it takes found pages.
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { extensionOf } from "../../shared/fileTypes";
 import {
   pageSetIndexSchema,
@@ -27,6 +28,8 @@ import type { FetchedPagesStore, StoredPage } from "./fetchedPages";
 import { contentOf, readingOf, renderedPageId, sha256Of } from "./reading";
 
 export const pageSetIndexFile = "page-set.json";
+// The record a Session's folder holds (the SessionStore's), which marks a folder no Page set goes in.
+const sessionRecordFile = "session.json";
 
 export type PageSetStore = {
   // Saves the items (by their id in the fetched-pages store, with the name the form showed) into the folder, as a new
@@ -47,10 +50,30 @@ export function createPageSetStore({
 }: {
   fetchedPages: FetchedPagesStore;
   language: () => Language;
-  // The Sessions folders listed, which a Page set is never saved inside.
+  // The Sessions folders listed: a Page set is never saved as one, nor inside a Session's folder in one.
   sessionsFolders: () => string[];
 }): PageSetStore {
   const strings = () => stringsFor(language()).server;
+
+  // Refuses a listed Sessions folder itself, and a folder at or below a Session's folder (one holding a
+  // `session.json`) inside a listed Sessions folder. Any other folder inside a Sessions folder may hold a Page set.
+  const refuseSessionsFolderOrSession = async (folder: string): Promise<void> => {
+    const text = strings().pageSet;
+    // Compared in lower case, as Windows compares paths.
+    const lower = folder.toLowerCase();
+    for (const sessions of sessionsFolders()) {
+      const root = resolve(sessions).toLowerCase();
+      if (lower === root) throw new PageSetError(text.sessionsFolder(folder));
+      if (!isInside(root, lower)) continue;
+      // The folders from the Sessions folder's child down to the folder itself, the outermost first.
+      const below: string[] = [];
+      for (let at = folder; at.toLowerCase() !== root; at = dirname(at)) below.unshift(at);
+      for (const at of below) {
+        const record = await stat(join(at, sessionRecordFile)).catch(() => null);
+        if (record?.isFile() === true) throw new PageSetError(text.insideSession(folder, at));
+      }
+    }
+  };
 
   // The folder as the learner typed it, resolved, and its Page set's index (null for a new Page set); or a refusal.
   const usableFolder = async (typed: string): Promise<{ folder: string; index: PageSetIndex | null }> => {
@@ -59,12 +82,7 @@ export function createPageSetStore({
     if (looked === null) throw new PageSetError(text.fullPath);
     const { path: folder, found } = looked;
     if (found === "file") throw new PageSetError(text.notAFolder(folder));
-    // Compared in lower case, as Windows compares paths.
-    const inSessionsFolder = sessionsFolders().some((sessions) => {
-      const root = resolve(sessions).toLowerCase();
-      return folder.toLowerCase() === root || isInside(root, folder.toLowerCase());
-    });
-    if (inSessionsFolder) throw new PageSetError(text.insideSessionsFolder);
+    await refuseSessionsFolderOrSession(folder);
     if (found === "nothing") return { folder, index: null };
     const entries = await readdir(folder);
     if (!entries.includes(pageSetIndexFile)) {

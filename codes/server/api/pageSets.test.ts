@@ -15,7 +15,7 @@ const link = "https://x.com/guide/";
 const underLink = { address: link, reach: "under" } as const;
 
 let app: TestApp;
-// Where the learner keeps Page sets: outside any Sessions folder.
+// Where the learner keeps Page sets, here outside any Sessions folder.
 let studyFolder: string;
 
 beforeEach(async () => {
@@ -147,6 +147,37 @@ describe("saving found pages as a Page set", () => {
     expect(readFileSync(join(folder, "text", "The water cycle (2).md"), "utf8")).toContain("sea0");
     expect(readdirSync(join(folder, "pages"))).toHaveLength(4);
   });
+
+  it("saves into a folder inside the Sessions folder, beside the Sessions", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const folder = join(app.folders.sessionsFolder, "weblinks2");
+
+    const response = await savePageSet({ folder, webLinks: [underLink], items: ticked([crawl.items[0]]) });
+
+    expect(await response.json()).toEqual({ folder, added: 1, replaced: 0, kept: 0 });
+    expect(readdirSync(join(folder, "pages"))).toEqual(["The water cycle.html"]);
+  });
+});
+
+describe("a Page set in the open Sessions folder", () => {
+  it("is neither listed as a Session nor as damaged, and a new Session can't take its name", async () => {
+    const crawl = await crawlToEnd(app, link);
+    const sessions = app.folders.sessionsFolder;
+    for (const name of ["weblinks2", "a+b"]) {
+      await savePageSet({ folder: join(sessions, name), webLinks: [underLink], items: ticked([crawl.items[0]]) });
+    }
+    await postSession(app, { name: "Rain", files: [{ name: "rain.txt", content: "Rain falls from clouds." }] });
+    await app.whenIdle("Rain");
+
+    const home = await (await app.request("/api/sessions")).json();
+    const taken = await postSession(app, { name: "WebLinks2", files: [{ name: "rain.txt", content: "Rain." }] });
+
+    expect(home.sessions.map(({ id }: { id: string }) => id)).toEqual(["Rain"]);
+    expect(home.damagedFolders).toEqual([]);
+    expect([...home.takenNames].sort()).toEqual(["Rain", "a+b", "weblinks2"]);
+    expect(taken.status).toBe(400);
+    expect(await taken.json()).toEqual({ error: "A Session called “weblinks2” already exists in this folder." });
+  });
 });
 
 describe("refusing to save a Page set", () => {
@@ -206,16 +237,15 @@ describe("refusing to save a Page set", () => {
     expect(readdirSync(folder)).toEqual(before);
   });
 
-  it("refuses a path that isn't a full one, a file, and a folder inside a Sessions folder", async () => {
+  it("refuses a path that isn't a full one, a file, and a Sessions folder itself", async () => {
     writeFileSync(join(studyFolder, "notes.txt"), "x");
 
     for (const [folder, error] of [
       ["Water cycle", "Give the folder's full path, e.g. D:\\Study\\Databricks"],
       [join(studyFolder, "notes.txt"), `${join(studyFolder, "notes.txt")} is a file, not a folder.`],
-      [app.folders.sessionsFolder, "Page sets are kept outside Sessions folders. Choose another folder."],
       [
-        join(app.folders.sessionsFolder, "Pages"),
-        "Page sets are kept outside Sessions folders. Choose another folder.",
+        app.folders.sessionsFolder,
+        `${app.folders.sessionsFolder} is a Sessions folder, which holds only Sessions. Choose a folder inside it, or another folder.`,
       ],
     ]) {
       const response = await saveStartPage(folder!);
@@ -223,6 +253,37 @@ describe("refusing to save a Page set", () => {
       expect(await response.json()).toEqual({ error });
     }
     expect(readdirSync(app.folders.sessionsFolder)).toEqual([]);
+  });
+
+  it("refuses a folder inside a Session's folder, however deep, writing nothing", async () => {
+    await postSession(app, { name: "Rain", files: [{ name: "rain.txt", content: "Rain falls from clouds." }] });
+    await app.whenIdle("Rain");
+    const session = join(app.folders.sessionsFolder, "Rain");
+    const before = readdirSync(session).sort();
+
+    for (const folder of [session, join(session, "Pages"), join(session, "docs", "more", "Pages")]) {
+      const response = await saveStartPage(folder);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: `${folder} is inside the Session folder ${session}. Choose a folder outside it.`,
+      });
+    }
+    expect(readdirSync(session).sort()).toEqual(before);
+  });
+
+  it("refuses a Sessions folder and a folder inside a Session's folder in Chinese", async () => {
+    await postSession(app, { name: "Rain", files: [{ name: "rain.txt", content: "Rain falls from clouds." }] });
+    await app.whenIdle("Rain");
+    await setLanguage(app, "zh");
+    const sessions = app.folders.sessionsFolder;
+    const inSession = join(sessions, "Rain", "Pages");
+
+    const refusals = [await saveStartPage(sessions), await saveStartPage(inSession)];
+
+    expect(await Promise.all(refusals.map((response) => response.json()))).toEqual([
+      { error: `${sessions} 是会话文件夹，只存放会话。请选择它里面的一个文件夹，或另一个文件夹。` },
+      { error: `${inSession} 在会话文件夹 ${join(sessions, "Rain")} 里面。请选择它之外的文件夹。` },
+    ]);
   });
 
   it("refuses in Chinese when the Language is Chinese", async () => {

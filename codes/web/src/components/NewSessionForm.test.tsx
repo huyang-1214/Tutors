@@ -469,6 +469,29 @@ describe("a Web link on the new-Session form", () => {
     expect(ticks()).toEqual([["🌐 Page 1.html", true, false]]);
   });
 
+  it("keeps the dialog's Save panel in its footer below the list, the folder row wrapping, with the refusal in it", async () => {
+    const { user, find, stream } = renderLinkForm();
+    openAnswer = () => Response.json({ error: "This folder isn't a Page set." }, { status: 400 });
+
+    await find(guide);
+    stream().emit(
+      ended(
+        "done",
+        Array.from({ length: 30 }, (_, i) => page(i + 1)),
+      ),
+    );
+    expect(screen.getByRole("checkbox", { name: "🌐 Page 30.html" }).closest(".save-pages-footer")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "💾 Save to a folder…" }));
+    const folderRow = screen.getByLabelText("Folder for the Page set").closest(".page-set-row")!;
+    const footer = folderRow.closest(".save-pages-footer")!;
+    expect(footer.closest(".save-pages-body")).toBeNull();
+    expect(folderRow.classList.contains("wrapping-row")).toBe(true);
+    await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Study\\Rain");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect((await screen.findByText("This folder isn't a Page set.")).closest(".save-pages-footer")).toBe(footer);
+  });
+
   it("sends the ticked pages, with the addresses they were found at, and the links with the files at Start, leaving out a page with a file's content", async () => {
     const { user, saveFromLink, drop, start } = renderLinkForm();
     const pages = [page(1), page(2), page(3, { id: abc }), page(4, { readable: false, words: 3 })];

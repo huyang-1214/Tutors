@@ -179,7 +179,12 @@ const en = {
   pageSet: {
     fullPath: "Give the folder's full path, e.g. D:\\Study\\Databricks",
     notAFolder: (folder: string): string => `${folder} is a file, not a folder.`,
-    insideSessionsFolder: "Page sets are kept outside Sessions folders. Choose another folder.",
+    // The folder is a listed Sessions folder itself; a folder inside one is fine.
+    sessionsFolder: (folder: string): string =>
+      `${folder} is a Sessions folder, which holds only Sessions. Choose a folder inside it, or another folder.`,
+    // The folder is a Session's folder, or inside one.
+    insideSession: (folder: string, session: string): string =>
+      `${folder} is inside the Session folder ${session}. Choose a folder outside it.`,
     notAPageSet: (folder: string): string =>
       `${folder} holds other files and isn't a Page set. Choose an empty folder, or a Page set to add to.`,
     damaged: (folder: string): string => `The page-set.json in ${folder} can't be read, so nothing was saved.`,
@@ -264,7 +269,8 @@ const zh: ServerStrings = {
   pageSet: {
     fullPath: "请填写文件夹的完整路径，例如 D:\\Study\\Databricks",
     notAFolder: (folder) => `${folder} 是文件，不是文件夹。`,
-    insideSessionsFolder: "网页集要放在会话文件夹之外。请换一个文件夹。",
+    sessionsFolder: (folder) => `${folder} 是会话文件夹，只存放会话。请选择它里面的一个文件夹，或另一个文件夹。`,
+    insideSession: (folder, session) => `${folder} 在会话文件夹 ${session} 里面。请选择它之外的文件夹。`,
     notAPageSet: (folder) => `${folder} 里有其他文件，不是网页集。请选择一个空文件夹，或要添加到的网页集。`,
     damaged: (folder) => `${folder} 里的 page-set.json 无法读取，所以没有保存任何内容。`,
     cantWrite: (folder, code) => `无法写入 ${folder}（${code}）。`,

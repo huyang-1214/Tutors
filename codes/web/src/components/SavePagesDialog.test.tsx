@@ -510,6 +510,44 @@ describe("saving the ticked pages as a Page set from the dialog", () => {
     expect(screen.queryByText(refusal)).toBeNull();
   });
 
+  it("keeps the Save panel in a footer below the scrolling list, its folder row wrapping, with the refusal and the saved message in it", async () => {
+    const { user, find, stream } = renderDialog();
+    const refusal =
+      "D:\\Study is a Sessions folder, which holds only Sessions. Choose a folder inside it, or another folder.";
+    saveAnswer = (body) =>
+      body.folder === "D:\\Study"
+        ? Response.json({ error: refusal }, { status: 400 })
+        : Response.json({ folder: body.folder, added: 1, replaced: 0, kept: 0 });
+    const footerOf = (element: Element) => element.closest(".save-pages-footer");
+
+    await find(guide);
+    stream().emit(
+      ended(
+        "done",
+        Array.from({ length: 40 }, (_, i) => page(i + 1)),
+      ),
+    );
+    const listed = screen.getByRole("checkbox", { name: "🌐 Page 40.html" });
+    expect(listed.closest(".save-pages-body")).not.toBeNull();
+    expect(footerOf(listed)).toBeNull();
+    await user.click(saveButton());
+    const folderRow = screen.getByLabelText("Folder for the Page set").closest(".page-set-row")!;
+    const footer = footerOf(folderRow)!;
+    expect(footer).not.toBeNull();
+    expect(footer.closest(".save-pages-body")).toBeNull();
+    expect(folderRow.classList.contains("wrapping-row")).toBe(true);
+    expect(footerOf(saveButton())).toBe(footer);
+    expect(footerOf(screen.getByRole("button", { name: "Cancel" }))).toBe(footer);
+
+    await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Study");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(footerOf(await screen.findByText(refusal))).toBe(footer);
+
+    await user.type(screen.getByLabelText("Folder for the Page set"), "\\Rain");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(footerOf(await screen.findByText("Saved 40 pages to D:\\Study\\Rain"))).toBe(footer);
+  });
+
   it("suggests a folder beside the last Page set saved to, named after the start page", async () => {
     const first = renderDialog();
     const folderField = () => screen.getByLabelText("Folder for the Page set") as HTMLInputElement;

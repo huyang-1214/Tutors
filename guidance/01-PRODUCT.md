@@ -34,7 +34,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Review lesson** | Learn: unlocked once every idea's Lesson is done; connects ideas. Learn's equivalent of the Final round. |
 | **Reference sheet** | Printable HTML pages built from Lessons: "Key ideas at a glance" and "How it all fits together". |
 | **Note for Claude** | A correction or instruction you write that sticks (Learn uses it in every later Lesson and answer). Can be pinned to one Key idea. |
-| **Page set** | A folder you pick, outside any Sessions folder, holding pages saved from one or more Web links: each page as fetched (`pages/`), its main text (`text/`) and an index of their addresses and titles (`page-set.json`). Readable without the app. Saving into it again adds and updates pages, never deletes. |
+| **Page set** | A folder you pick (it may sit in a Sessions folder beside the Sessions, never a Session's folder or inside one), holding pages saved from one or more Web links: each page as fetched (`pages/`), its main text (`text/`) and an index of their addresses and titles (`page-set.json`). Readable without the app. Saving into it again adds and updates pages, never deletes. |
 | **Copy** | A new Session started from an existing one, with its Documents and Directions prefilled. Fresh progress. |
 | **Start over** | Reset **one Mode** to its Briefing. Keeps Documents, Directions, Key ideas, glossary. Deletes that Mode's progress and Claude conversation. |
 | **Delete / Restore** | Act on the whole Session. Delete either hides it (restorable) or deletes the folder. Restore brings it back, or copies one in from another folder. |
