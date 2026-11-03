@@ -299,6 +299,7 @@ describe("while Claude is busy", () => {
         "○ Rain❌",
         "Next lesson →",
         "Retry",
+        "↺ Redo quiz",
         "Redo",
         "Check",
         "↻ Regenerate lesson",

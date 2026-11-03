@@ -42,6 +42,9 @@ const en = {
     regenerateTitle: "Write this lesson again from the documents, following your Notes for Claude",
     regenerateConfirm: "Write this lesson again in a fresh conversation, with your notes? Its quiz answers reset.",
     regenerateConfirmButton: "↻ Regenerate",
+    // At the top of a Lesson whose Quiz has an answer: the score so far and the button clearing every question.
+    quizScore: (right: number, total: number): string => `Quiz: ${right} of ${total} right`,
+    redoQuiz: "↺ Redo quiz",
   },
   // A Lesson's Visuals: the fold-out table under a chart, and the note before how its numbers were worked out.
   visual: {
@@ -108,6 +111,8 @@ const zh: LearnStrings = {
     regenerateTitle: "按照你给 Claude 的备注，根据文档重写这一课",
     regenerateConfirm: "在新的对话中按你的备注重写这一课？测验答案将清空。",
     regenerateConfirmButton: "↻ 重新生成",
+    quizScore: (right: number, total: number): string => `测验：共 ${total} 题，答对 ${right} 题`,
+    redoQuiz: "↺ 重做测验",
   },
   visual: {
     showTheNumbers: "显示数据",

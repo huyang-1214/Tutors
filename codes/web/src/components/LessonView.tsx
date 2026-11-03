@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactElement } from "react";
-import { ideaLessonOf } from "../../../shared/lessonProgress";
+import { useMemo, useRef, useState, type ReactElement } from "react";
+import { ideaLessonOf, isQuizAnswerCorrect } from "../../../shared/lessonProgress";
 import type { LearnProgress, Lesson, Session, Visual } from "../../../shared/schemas";
 import { renderVisual } from "../../../shared/visualRenderer";
 import { learnFilePath } from "../api";
@@ -31,14 +31,36 @@ export function LessonView({
   const { learn: learnText, labels } = useStrings();
   const lessonText = learnText.lesson;
   const quizLocked = busy || learn.stage !== "active";
+  const [quizRedoRound, setQuizRedoRound] = useState(0);
+  const quizPlace = useRef<HTMLDivElement>(null);
   const { content } = lesson;
   const { glossary } = session;
   const buildsOn = content.buildsOnIdeaIds.flatMap((ideaId) => {
     const idea = session.ideas.find(({ id }) => id === ideaId);
     return idea !== undefined && ideaLessonOf(learn, ideaId) !== undefined ? [idea] : [];
   });
+  const answered = lesson.quiz.filter(({ chosenIndexes }) => chosenIndexes !== undefined);
+  const right = answered.filter((question) => isQuizAnswerCorrect(question, question.chosenIndexes ?? [])).length;
   return (
     <article className="lesson">
+      {answered.length > 0 && (
+        // "↺ Redo quiz": every question unanswered again at once, then down to the Quiz. The saved answers (and
+        // so the score and the Lesson being done) stay until each question is checked again.
+        <p className="lesson-quiz-bar">
+          <span className="muted">{lessonText.quizScore(right, lesson.quiz.length)}</span>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={quizLocked}
+            onClick={() => {
+              setQuizRedoRound((round) => round + 1);
+              quizPlace.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
+            {lessonText.redoQuiz}
+          </button>
+        </p>
+      )}
       {buildsOn.length > 0 && (
         <p className="muted lesson-builds-on">
           {lessonText.buildsOn}
@@ -99,7 +121,16 @@ export function LessonView({
           ))}
         </ul>
       </section>
-      <Quiz key={lesson.number} lesson={lesson} glossary={glossary} locked={quizLocked} send={send} />
+      <div ref={quizPlace}>
+        <Quiz
+          key={lesson.number}
+          lesson={lesson}
+          glossary={glossary}
+          locked={quizLocked}
+          send={send}
+          redoRound={quizRedoRound}
+        />
+      </div>
       <footer className="lesson-footer muted">
         {lessonText.askOnTheRight} ·{" "}
         <a href={learnFilePath(session.id, `lessons/${lesson.fileName}`)} target="_blank" rel="noreferrer">

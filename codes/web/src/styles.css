@@ -823,6 +823,15 @@ button {
   margin: 0 0 8px;
 }
 
+.lesson-quiz-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
 .lesson-section h3 {
   margin: 20px 0 6px;
 }

@@ -7,17 +7,20 @@ import { MathText } from "./MathText";
 
 // A Lesson's Quiz: each question is checked as soon as the learner presses Check, with no Claude call, and shows the
 // correct choices and why. Redo clears a question; the next Check replaces its saved answer. `locked` while Claude
-// is busy or Learn isn't going. Key it by the lesson number, so another Lesson starts with nothing picked.
+// is busy or Learn isn't going. Key it by the lesson number, so another Lesson starts with nothing picked. Each new
+// `redoRound` (Redo quiz) clears every question at once, as if each one's Redo were pressed.
 export function Quiz({
   lesson,
   glossary,
   locked,
   send,
+  redoRound = 0,
 }: {
   lesson: Lesson;
   glossary: readonly GlossaryTerm[];
   locked: boolean;
   send: LiveSession["send"];
+  redoRound?: number;
 }): ReactElement {
   const strings = useStrings().learn.quiz;
   return (
@@ -26,13 +29,14 @@ export function Quiz({
       <ol>
         {lesson.quiz.map((question, index) => (
           <QuizItem
-            key={index}
+            key={`${index}-${redoRound}`}
             lessonNumber={lesson.number}
             questionIndex={index}
             question={question}
             glossary={glossary}
             locked={locked}
             send={send}
+            redone={redoRound > 0}
           />
         ))}
       </ol>
@@ -48,6 +52,7 @@ function QuizItem({
   glossary,
   locked,
   send,
+  redone,
 }: {
   lessonNumber: number;
   questionIndex: number;
@@ -55,11 +60,12 @@ function QuizItem({
   glossary: readonly GlossaryTerm[];
   locked: boolean;
   send: LiveSession["send"];
+  redone: boolean;
 }): ReactElement {
   const strings = useStrings().learn.quiz;
   const [picked, setPicked] = useState<number[]>([]);
   // Redo shows the question unanswered again, until its next Check is saved.
-  const [redoing, setRedoing] = useState(false);
+  const [redoing, setRedoing] = useState(redone);
   const saved = redoing ? undefined : question.chosenIndexes;
   const multiple = question.kind === "multiple";
 

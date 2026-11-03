@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { LearnProgress, Lesson, Session, Visual } from "../../../shared/schemas";
+import type { LearnProgress, Lesson, Session, SessionCommand, SessionView, Visual } from "../../../shared/schemas";
+import type { LiveSession } from "../useSession";
 import { renderInChinese } from "../renderInChinese";
 import { LessonView } from "./LessonView";
 
@@ -87,15 +89,15 @@ const learnWith = (lesson: Lesson): LearnProgress => ({ stage: "active", lessons
 
 const send = async () => null;
 
-function lessonView(lesson: Lesson) {
+function lessonView(lesson: Lesson, given: { busy?: boolean; send?: LiveSession["send"] } = {}) {
   return (
     <LessonView
       session={session}
       learn={learnWith(lesson)}
       lesson={lesson}
       onOpenIdea={() => {}}
-      busy={false}
-      send={send}
+      busy={given.busy ?? false}
+      send={given.send ?? send}
     />
   );
 }
@@ -165,5 +167,81 @@ describe("a Visual in a Lesson in Chinese", () => {
     expect(within(example).getByText(/^计算依据：/)).toBeTruthy();
     expect(within(example).getByRole("cell", { name: "1,628.89" })).toBeTruthy();
     expect(within(sectionNamed("Two kinds")).getByRole("button", { name: "📄 interest，第 3 页" })).toBeTruthy();
+  });
+});
+
+describe("Redo quiz, at the top of a Lesson", () => {
+  const question = (text: string, correct: number, chosenIndexes?: number[]) => ({
+    question: text,
+    kind: "single" as const,
+    choices: ["A", "B", "C"],
+    correctIndexes: [correct],
+    explanation: `Because of ${text}.`,
+    ...(chosenIndexes === undefined ? {} : { chosenIndexes }),
+  });
+  const withQuiz = (chosen: (number[] | undefined)[]): Lesson => ({
+    ...lessonWith({}),
+    quiz: [question("First?", 0, chosen[0]), question("Second?", 1, chosen[1]), question("Third?", 2, chosen[2])],
+  });
+  const quizQuestions = () => [...document.querySelectorAll<HTMLElement>(".quiz-question")];
+  const scrolledTo: Element[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolledTo.push(this);
+  };
+
+  it("isn't shown before any question is checked", () => {
+    render(lessonView(withQuiz([])));
+
+    expect(screen.queryByRole("button", { name: "↺ Redo quiz" })).toBeNull();
+  });
+
+  it("shows the score so far above the Lesson's title", () => {
+    render(lessonView(withQuiz([[0], [2]])));
+
+    const score = screen.getByText("Quiz: 1 of 3 right");
+    const title = screen.getByRole("heading", { name: "Interest" });
+    expect(score.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("clears every question at once and goes down to the Quiz, keeping the saved answers until checked again", async () => {
+    const user = userEvent.setup();
+    const sent: SessionCommand[] = [];
+    const lesson = withQuiz([[0], [2], [2]]);
+    render(lessonView(lesson, { send: async (command) => (sent.push(command), {}) as SessionView }));
+    expect(screen.queryAllByRole("button", { name: "Check" })).toHaveLength(0);
+
+    scrolledTo.length = 0;
+    await user.click(screen.getByRole("button", { name: "↺ Redo quiz" }));
+
+    expect(screen.getAllByRole("button", { name: "Check" })).toHaveLength(3);
+    expect(screen.queryByText("✓ Right")).toBeNull();
+    for (const item of quizQuestions()) {
+      expect(
+        within(item)
+          .getAllByRole("radio")
+          .some((radio) => (radio as HTMLInputElement).checked),
+      ).toBe(false);
+    }
+    expect(scrolledTo).toHaveLength(1);
+    expect(scrolledTo[0]?.querySelector(".quiz")).not.toBeNull();
+    expect(screen.getByText("Quiz: 2 of 3 right")).toBeTruthy();
+    expect(sent).toEqual([]);
+
+    await user.click(within(quizQuestions()[1]!).getByRole("radio", { name: "B" }));
+    await user.click(within(quizQuestions()[1]!).getByRole("button", { name: "Check" }));
+    expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 1, questionIndex: 1, chosenIndexes: [1] }]);
+  });
+
+  it("is disabled while Claude is busy", () => {
+    render(lessonView(withQuiz([[0]]), { busy: true }));
+
+    expect((screen.getByRole("button", { name: "↺ Redo quiz" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("speaks Chinese", () => {
+    renderInChinese(lessonView(withQuiz([[0], [2]])));
+
+    expect(screen.getByText("测验：共 3 题，答对 1 题")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "↺ 重做测验" })).toBeTruthy();
   });
 });
