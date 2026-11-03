@@ -105,7 +105,7 @@ function CentredState({ mode, children }: { mode: Mode; children: ReactNode }): 
     <div className="centred-state">
       {children}
       <button type="button" className="link-button" onClick={() => navigate(modePagePath(mode))}>
-        {strings.backToHome(strings.modeNames[mode])}
+        {strings.backToModePage(strings.modeNames[mode])}
       </button>
     </div>
   );

@@ -212,7 +212,7 @@ describe("while Claude is busy", () => {
           "Not now",
           "＋ New session",
           "⧉ Copy as new session",
-          "← Back to Grill home",
+          "← Back to Grill",
           "📄 water, p.1",
           "📄 water, p.1",
         ],

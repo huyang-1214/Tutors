@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Home (`/`): folder bar, hero and subtitle, NewSessionForm with two Start buttons, Continue list or How it works; Mode cards and the separate "Save pages from a link" link gone; `/?copyFrom=<id>` is Copy as new session (folder bar hidden)
 - [x] NewSessionForm: no Mode prop; each Start button sends its Mode as `startWith` and opens the Session in it; disabled under today's rules
@@ -27,3 +27,4 @@
   - **Strings**: `heroSubtitles` → `heroSubtitle`; `welcome` → `homeLists` (Continue / How it works only); `modeLines`; `lists` gains `notStarted`, `startIn`, `newSession` and loses `recentSessions`, `otherModePicker`, `startMode`, `reading`. English and Chinese.
   - **Tests**: router (Home copy, old copy paths, Mode buttons), form (both Starts disabled together, each sending its Mode and opening the Session in it, Enter starts nothing), Home (folder bar, form with two Starts, Continue / How it works below it, a Start creating and opening, folder switch reloading, copy, failures, Chinese), Mode lists (the three groups from a mix incl. reading and other-Mode-only, Start opening in this Mode, copy → Home, empty state, damaged folders, delete, Chinese), Mode page (heading, Restore beside it, reload after delete, failures, Chinese), Summary actions' destinations.
   - Docs: `guidance/01-PRODUCT.md` (creating, Home, Learn and Grill pages, Copy, Sessions folders), `guidance/04-UI.md` (§4.1 routes, HomePage, ModePage, NewSessionForm footer, SavePagesDialog, SessionsFolderBar, Summary, UX rules).
+- 2026-11-03: Review follow-ups (`.scratch/home-creates-sessions/review.md`): the "Back to <Mode> home" labels now say "← Back to Grill" / "← Back to Learn" (tooltip "Back to <Mode>"; Chinese without 首页, which is Home's word), with their string keys renamed (`backToMode`, `backToModeTitle`, `backToModePage`, `grill.backToGrill`); "Home" and "Mode page" are in `GLOSSARY.md`. Enter starting nothing on the form was accepted by the learner.

@@ -55,10 +55,10 @@ export function SessionTopBar({
       <button
         type="button"
         className="link-button"
-        title={strings.backHomeTitle(modeName)}
+        title={strings.backToModeTitle(modeName)}
         onClick={() => navigate(modePagePath(mode))}
       >
-        {strings.backHome(modeName)}
+        {strings.backToMode(modeName)}
       </button>
       <RenameTitle session={session} busy={busy} send={send}>
         <span className="session-title" title={strings.directionsTitle(directions)}>

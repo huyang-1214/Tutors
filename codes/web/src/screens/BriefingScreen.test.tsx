@@ -237,7 +237,7 @@ describe("the Briefing in Chinese", () => {
     expect(screen.getByRole("button", { name: "＋ 添加概念" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "开始第 1 轮 →" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "← 考问" }).title).toBe("返回考问首页");
+    expect(screen.getByRole("button", { name: "← 考问" }).title).toBe("返回考问");
     expect(screen.getByRole("button", { name: "📘 学习" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "✏ 重命名" })).toBeTruthy();
@@ -261,7 +261,7 @@ describe("the Briefing in Chinese", () => {
     expect(screen.getByText("🔒 另一个模式已经开始，这些关键概念已锁定。学习会用一节短课讲解每个概念。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "＋ 添加概念" })).toBeNull();
     expect(screen.getByRole("button", { name: "开始学习 →" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习首页");
+    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习");
     expect(screen.getByRole("button", { name: "🔥 考问" })).toBeTruthy();
   });
 });

@@ -6,7 +6,7 @@ import { learnFilePath } from "../api";
 import { useLanguage, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import type { LiveSession } from "../useSession";
-import { Quiz } from "./Quiz";
+import { Quiz, shownAnswers, useQuizRedo } from "./Quiz";
 import { MathText } from "./MathText";
 import { SourceLink } from "./SourceViewer";
 
@@ -31,7 +31,7 @@ export function LessonView({
   const { learn: learnText, labels } = useStrings();
   const lessonText = learnText.lesson;
   const quizLocked = busy || learn.stage !== "active";
-  const [quizRedoRound, setQuizRedoRound] = useState(0);
+  const quizRedo = useQuizRedo();
   const quizPlace = useRef<HTMLDivElement>(null);
   const { content } = lesson;
   const { glossary } = session;
@@ -39,13 +39,16 @@ export function LessonView({
     const idea = session.ideas.find(({ id }) => id === ideaId);
     return idea !== undefined && ideaLessonOf(learn, ideaId) !== undefined ? [idea] : [];
   });
-  const answered = lesson.quiz.filter(({ chosenIndexes }) => chosenIndexes !== undefined);
-  const right = answered.filter((question) => isQuizAnswerCorrect(question, question.chosenIndexes ?? [])).length;
+  const shown = shownAnswers(lesson, quizRedo.cleared);
+  const right = lesson.quiz.filter((question, index) => {
+    const answer = shown[index];
+    return answer !== undefined && isQuizAnswerCorrect(question, answer);
+  }).length;
   return (
     <article className="lesson">
-      {answered.length > 0 && (
-        // "↺ Redo quiz": every question unanswered again at once, then down to the Quiz. The saved answers (and
-        // so the score and the Lesson being done) stay until each question is checked again.
+      {lesson.quiz.some(({ chosenIndexes }) => chosenIndexes !== undefined) && (
+        // "↺ Redo quiz": every question unanswered again at once, then down to the Quiz. The score counts only the
+        // answers on show; the saved ones (and so the Lesson being done) stay until each question is checked again.
         <p className="lesson-quiz-bar">
           <span className="muted">{lessonText.quizScore(right, lesson.quiz.length)}</span>
           <button
@@ -53,7 +56,7 @@ export function LessonView({
             className="primary-button"
             disabled={quizLocked}
             onClick={() => {
-              setQuizRedoRound((round) => round + 1);
+              quizRedo.redoAll(lesson.quiz.length);
               quizPlace.current?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
           >
@@ -128,7 +131,7 @@ export function LessonView({
           glossary={glossary}
           locked={quizLocked}
           send={send}
-          redoRound={quizRedoRound}
+          redo={quizRedo}
         />
       </div>
       <footer className="lesson-footer muted">

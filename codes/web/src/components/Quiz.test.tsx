@@ -2,11 +2,17 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ComponentProps, ReactElement } from "react";
 import type { Lesson, SessionCommand, SessionView } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
-import { Quiz } from "./Quiz";
+import { Quiz, useQuizRedo } from "./Quiz";
 
 afterEach(cleanup);
+
+// The Quiz holding its own Redo state, as the LessonView would.
+function QuizAlone(props: Omit<ComponentProps<typeof Quiz>, "redo">): ReactElement {
+  return <Quiz {...props} redo={useQuizRedo()} />;
+}
 
 const lesson: Lesson = {
   number: 2,
@@ -55,14 +61,14 @@ function renderQuiz(shown: Lesson, locked = false) {
     sent.push(command);
     return {} as SessionView;
   };
-  const view = render(<Quiz lesson={shown} glossary={[]} locked={locked} send={send} />);
+  const view = render(<QuizAlone lesson={shown} glossary={[]} locked={locked} send={send} />);
   const question = (index: number) =>
     screen.getAllByRole("listitem").filter((item) => item.matches(".quiz-question"))[index]!;
   return {
     user: userEvent.setup(),
     sent,
     question,
-    rerender: (next: Lesson) => view.rerender(<Quiz lesson={next} glossary={[]} locked={locked} send={send} />),
+    rerender: (next: Lesson) => view.rerender(<QuizAlone lesson={next} glossary={[]} locked={locked} send={send} />),
   };
 }
 
@@ -126,8 +132,22 @@ describe("the Quiz", () => {
     expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 2, questionIndex: 0, chosenIndexes: [1] }]);
   });
 
+  it("doesn't say the Lesson is done while a question is redone, and does again once it is checked", async () => {
+    const lessonDone = "✓ Lesson done. Your answers are kept as practice; Grill statuses don't change.";
+    const { user, question, rerender } = renderQuiz(answered([[1], [0, 2]]));
+
+    await user.click(within(question(0)).getByRole("button", { name: "Redo" }));
+    expect(screen.queryByText(lessonDone)).toBeNull();
+
+    await user.click(within(question(0)).getByRole("radio", { name: "Wind" }));
+    await user.click(within(question(0)).getByRole("button", { name: "Check" }));
+    rerender(answered([[0], [0, 2]]));
+    expect(screen.getByText(lessonDone)).toBeTruthy();
+    expect(within(question(0)).getByText("✗ Not quite")).toBeTruthy();
+  });
+
   it("is in Chinese with 中文 selected, a right and a wrong answer checked", () => {
-    renderInChinese(<Quiz lesson={answered([[0], [0, 2]])} glossary={[]} locked={false} send={async () => null} />);
+    renderInChinese(<QuizAlone lesson={answered([[0], [0, 2]])} glossary={[]} locked={false} send={async () => null} />);
     const question = (index: number) =>
       screen.getAllByRole("listitem").filter((item) => item.matches(".quiz-question"))[index]!;
 
@@ -140,7 +160,7 @@ describe("the Quiz", () => {
   });
 
   it("asks to check in Chinese before an answer is checked", () => {
-    renderInChinese(<Quiz lesson={lesson} glossary={[]} locked={false} send={async () => null} />);
+    renderInChinese(<QuizAlone lesson={lesson} glossary={[]} locked={false} send={async () => null} />);
 
     expect(screen.getAllByRole("button", { name: "核对" })).toHaveLength(2);
   });

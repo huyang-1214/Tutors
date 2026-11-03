@@ -203,7 +203,7 @@ describe("Redo quiz, at the top of a Lesson", () => {
     expect(score.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("clears every question at once and goes down to the Quiz, keeping the saved answers until checked again", async () => {
+  it("clears every question at once and goes down to the Quiz, the score counting only the answers on show", async () => {
     const user = userEvent.setup();
     const sent: SessionCommand[] = [];
     const lesson = withQuiz([[0], [2], [2]]);
@@ -224,12 +224,28 @@ describe("Redo quiz, at the top of a Lesson", () => {
     }
     expect(scrolledTo).toHaveLength(1);
     expect(scrolledTo[0]?.querySelector(".quiz")).not.toBeNull();
-    expect(screen.getByText("Quiz: 2 of 3 right")).toBeTruthy();
+    expect(screen.getByText("Quiz: 0 of 3 right")).toBeTruthy();
+    expect(screen.queryByText(/Lesson done/)).toBeNull();
+    expect(screen.getByRole("button", { name: "↺ Redo quiz" })).toBeTruthy();
     expect(sent).toEqual([]);
 
     await user.click(within(quizQuestions()[1]!).getByRole("radio", { name: "B" }));
     await user.click(within(quizQuestions()[1]!).getByRole("button", { name: "Check" }));
     expect(sent).toEqual([{ type: "answerQuiz", lessonNumber: 1, questionIndex: 1, chosenIndexes: [1] }]);
+  });
+
+  it("counts a question again once it is checked after Redo quiz", async () => {
+    const user = userEvent.setup();
+    const view = render(lessonView(withQuiz([[0], [2], [2]]), { send: async () => ({}) as SessionView }));
+    await user.click(screen.getByRole("button", { name: "↺ Redo quiz" }));
+
+    await user.click(within(quizQuestions()[1]!).getByRole("radio", { name: "B" }));
+    await user.click(within(quizQuestions()[1]!).getByRole("button", { name: "Check" }));
+    view.rerender(lessonView(withQuiz([[0], [1], [2]])));
+
+    expect(screen.getByText("Quiz: 1 of 3 right")).toBeTruthy();
+    expect(within(quizQuestions()[1]!).getByText("✓ Right")).toBeTruthy();
+    expect(within(quizQuestions()[0]!).getByRole("button", { name: "Check" })).toBeTruthy();
   });
 
   it("is disabled while Claude is busy", () => {

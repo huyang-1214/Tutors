@@ -65,7 +65,7 @@ export function SummaryScreen({
                 {shell.copyAsNewSession}
               </button>
               <button type="button" className="link-button" onClick={() => navigate(modePagePath("grill"))}>
-                {grillText.backToGrillHome}
+                {grillText.backToGrill}
               </button>
             </>
           ) : (

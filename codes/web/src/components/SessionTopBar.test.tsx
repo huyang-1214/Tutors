@@ -123,7 +123,7 @@ describe("the top bar", () => {
   it("leads home, shows the title with its Directions, and has no End button", () => {
     render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
 
-    expect(screen.getByRole("button", { name: "← Grill" }).title).toBe("Back to Grill home");
+    expect(screen.getByRole("button", { name: "← Grill" }).title).toBe("Back to Grill");
     expect(screen.getByText("Water cycle").title).toBe("🔒 Directions: Focus on rain.");
     expect(screen.queryByRole("button", { name: /End/ })).toBeNull();
   });
@@ -169,7 +169,7 @@ describe("the top bar", () => {
     render(<SessionTopBar mode="learn" session={session} busy={null} subtitle="Lesson" send={heldSend().send} />);
     const user = userEvent.setup();
 
-    expect(screen.getByRole("button", { name: "← Learn" }).title).toBe("Back to Learn home");
+    expect(screen.getByRole("button", { name: "← Learn" }).title).toBe("Back to Learn");
     await user.click(screen.getByRole("button", { name: "🔥 Grill" }));
     expect(location.pathname).toBe("/sessions/Water%20cycle/grill");
     await user.click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
@@ -276,7 +276,7 @@ describe("the top bar in Chinese", () => {
     );
     const user = userEvent.setup();
 
-    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习首页");
+    expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习");
     expect(screen.getByText("Water cycle").title).toBe("🔒 学习方向：（无）");
     expect(screen.getByRole("button", { name: "🔥 考问" }).title).toBe("考问：不断提问，直到你真正理解");
     expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();

@@ -5,42 +5,78 @@ import { useStrings } from "../language";
 import type { LiveSession } from "../useSession";
 import { MathText } from "./MathText";
 
+// Which of a Lesson's questions show unanswered again after Redo or Redo quiz, until each one's next Check is saved.
+// Their saved answers stay (progress never goes back) but aren't shown or counted. `round` grows with each Redo quiz,
+// so every question starts again with nothing picked. Held by whoever shows the Quiz, so a score beside it can count
+// only the answers on show.
+export type QuizRedo = {
+  cleared: ReadonlySet<number>;
+  round: number;
+  redo: (questionIndex: number) => void;
+  redoAll: (questionCount: number) => void;
+  checked: (questionIndex: number) => void;
+};
+
+export function useQuizRedo(): QuizRedo {
+  const [cleared, setCleared] = useState<ReadonlySet<number>>(new Set());
+  const [round, setRound] = useState(0);
+  return {
+    cleared,
+    round,
+    redo: (questionIndex) => setCleared((now) => new Set([...now, questionIndex])),
+    redoAll: (questionCount) => {
+      setCleared(new Set(Array.from({ length: questionCount }, (_, index) => index)));
+      setRound((now) => now + 1);
+    },
+    checked: (questionIndex) =>
+      setCleared((now) => new Set([...now].filter((index) => index !== questionIndex))),
+  };
+}
+
+// The answers a Lesson's Quiz shows: each question's saved answer, unless it has been redone and not checked since.
+export function shownAnswers(lesson: Lesson, cleared: ReadonlySet<number>): (readonly number[] | undefined)[] {
+  return lesson.quiz.map(({ chosenIndexes }, index) => (cleared.has(index) ? undefined : chosenIndexes));
+}
+
 // A Lesson's Quiz: each question is checked as soon as the learner presses Check, with no Claude call, and shows the
 // correct choices and why. Redo clears a question; the next Check replaces its saved answer. `locked` while Claude
-// is busy or Learn isn't going. Key it by the lesson number, so another Lesson starts with nothing picked. Each new
-// `redoRound` (Redo quiz) clears every question at once, as if each one's Redo were pressed.
+// is busy or Learn isn't going. Key it by the lesson number, so another Lesson starts with nothing picked. "Lesson
+// done" shows once every question is answered and none is redone.
 export function Quiz({
   lesson,
   glossary,
   locked,
   send,
-  redoRound = 0,
+  redo,
 }: {
   lesson: Lesson;
   glossary: readonly GlossaryTerm[];
   locked: boolean;
   send: LiveSession["send"];
-  redoRound?: number;
+  redo: QuizRedo;
 }): ReactElement {
   const strings = useStrings().learn.quiz;
+  const shown = shownAnswers(lesson, redo.cleared);
   return (
     <section className="lesson-section quiz">
       <h3>{strings.heading}</h3>
       <ol>
         {lesson.quiz.map((question, index) => (
           <QuizItem
-            key={`${index}-${redoRound}`}
+            key={`${index}-${redo.round}`}
             lessonNumber={lesson.number}
             questionIndex={index}
             question={question}
             glossary={glossary}
             locked={locked}
             send={send}
-            redone={redoRound > 0}
+            saved={shown[index]}
+            onRedo={() => redo.redo(index)}
+            onChecked={() => redo.checked(index)}
           />
         ))}
       </ol>
-      {isLessonDone(lesson) && <p className="quiz-done">{strings.lessonDone}</p>}
+      {isLessonDone(lesson) && shown.every((answer) => answer !== undefined) && <p className="quiz-done">{strings.lessonDone}</p>}
     </section>
   );
 }
@@ -52,7 +88,9 @@ function QuizItem({
   glossary,
   locked,
   send,
-  redone,
+  saved,
+  onRedo,
+  onChecked,
 }: {
   lessonNumber: number;
   questionIndex: number;
@@ -60,13 +98,12 @@ function QuizItem({
   glossary: readonly GlossaryTerm[];
   locked: boolean;
   send: LiveSession["send"];
-  redone: boolean;
+  saved: readonly number[] | undefined;
+  onRedo: () => void;
+  onChecked: () => void;
 }): ReactElement {
   const strings = useStrings().learn.quiz;
   const [picked, setPicked] = useState<number[]>([]);
-  // Redo shows the question unanswered again, until its next Check is saved.
-  const [redoing, setRedoing] = useState(redone);
-  const saved = redoing ? undefined : question.chosenIndexes;
   const multiple = question.kind === "multiple";
 
   const pick = (choiceIndex: number, on: boolean) =>
@@ -75,7 +112,7 @@ function QuizItem({
     );
   const check = async () => {
     const view = await send({ type: "answerQuiz", lessonNumber, questionIndex, chosenIndexes: picked });
-    if (view !== null) setRedoing(false);
+    if (view !== null) onChecked();
   };
 
   return (
@@ -132,7 +169,7 @@ function QuizItem({
             disabled={locked}
             onClick={() => {
               setPicked([]);
-              setRedoing(true);
+              onRedo();
             }}
           >
             {strings.redo}

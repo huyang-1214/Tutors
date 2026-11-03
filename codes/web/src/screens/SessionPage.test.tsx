@@ -46,7 +46,7 @@ describe("the Grill Session page in Chinese", () => {
     renderPageInChinese();
 
     expect(await screen.findByText("服务器没有响应。")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "← 返回考问首页" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "← 返回考问" })).toBeTruthy();
   });
 
   it("says it is reading the documents until the first busy message comes", async () => {

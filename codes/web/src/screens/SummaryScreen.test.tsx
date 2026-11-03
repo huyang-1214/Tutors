@@ -114,7 +114,7 @@ describe("the Finished Summary's actions", () => {
     // The summary's own, not the top bar's.
     await user.click(screen.getAllByRole("button", { name: "⧉ Copy as new session" }).at(-1)!);
     expect(window.location.pathname + window.location.search).toBe("/?copyFrom=Water%20cycle");
-    await user.click(button("← Back to Grill home"));
+    await user.click(button("← Back to Grill"));
     expect(window.location.pathname).toBe("/grill");
   });
 });
@@ -145,7 +145,7 @@ describe("the Summary in Chinese", () => {
 
     heading("🎉 已完成");
     button("＋ 新建会话");
-    button("← 返回考问首页");
+    button("← 返回考问");
     for (const name of ["学习方向", "概述", "关键概念", "错误与纠正", "术语表", "问答记录", "附带问题"]) heading(name);
     screen.getByText("（无）");
     screen.getByText("已理解 · 解释");

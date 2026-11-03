@@ -47,7 +47,7 @@ const en = {
   // SummaryScreen
   finished: "🎉 Finished",
   newSession: "＋ New session",
-  backToGrillHome: "← Back to Grill home",
+  backToGrill: "← Back to Grill",
   backToQuestions: "← Back to questions",
   summaryMissing: "The summary isn't written yet.",
   writeSummaryNow: "Write it now",
@@ -102,7 +102,7 @@ const zh: GrillStrings = {
 
   finished: "🎉 已完成",
   newSession: "＋ 新建会话",
-  backToGrillHome: "← 返回考问首页",
+  backToGrill: "← 返回考问",
   backToQuestions: "← 返回题目",
   summaryMissing: "总结还没有写。",
   writeSummaryNow: "现在就写",

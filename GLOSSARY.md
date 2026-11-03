@@ -160,6 +160,14 @@ _Avoid_: Complete, ended, done
 
 ## App
 
+**Home**:
+The one place a new Session is made, choosing at the start which Mode to begin with. It also shows the Sessions in progress.
+_Avoid_: Welcome page, start page, dashboard
+
+**Mode page**:
+The Learn page or the Grill page: every Session in the open Sessions folder, grouped by where it stands in that Mode, to pick one to study. No Session is made there.
+_Avoid_: Learn home, Grill home, Mode home
+
 **Setting**:
 A choice that applies to the whole app rather than to one Session, made on the Settings page.
 _Avoid_: Preference, option, config

@@ -45,8 +45,8 @@ const en = {
   clickToEdit: "Click to edit",
 
   // The Session top bar.
-  backHome: (modeName: string): string => `← ${modeName}`,
-  backHomeTitle: (modeName: string): string => `Back to ${modeName} home`,
+  backToMode: (modeName: string): string => `← ${modeName}`,
+  backToModeTitle: (modeName: string): string => `Back to ${modeName}`,
   directionsTitle: (directions: string): string => `🔒 Directions: ${directions}`,
   noDirections: "(none)",
   copyAsNewSession: "⧉ Copy as new session",
@@ -57,7 +57,7 @@ const en = {
   sessionTitle: "Session title",
 
   // A Session page before its Mode's screens.
-  backToHome: (modeName: string): string => `← Back to ${modeName} home`,
+  backToModePage: (modeName: string): string => `← Back to ${modeName}`,
   readingFailed: (problem: string): string => `Claude couldn't read the documents: ${problem}`,
   readingDocuments: "Reading documents…",
   readingTakes: " (usually 20–30 seconds)",
@@ -157,8 +157,8 @@ const zh: ShellStrings = {
   model: "模型",
   clickToEdit: "点击编辑",
 
-  backHome: (modeName) => `← ${modeName}`,
-  backHomeTitle: (modeName) => `返回${modeName}首页`,
+  backToMode: (modeName) => `← ${modeName}`,
+  backToModeTitle: (modeName) => `返回${modeName}`,
   directionsTitle: (directions) => `🔒 学习方向：${directions}`,
   noDirections: "（无）",
   copyAsNewSession: "⧉ 复制为新会话",
@@ -168,7 +168,7 @@ const zh: ShellStrings = {
   renameTitle: (folder) => `更改应用中显示的名称；文件夹名称不变（${folder}）`,
   sessionTitle: "会话标题",
 
-  backToHome: (modeName) => `← 返回${modeName}首页`,
+  backToModePage: (modeName) => `← 返回${modeName}`,
   readingFailed: (problem) => `Claude 没能读取文档：${problem}`,
   readingDocuments: "正在阅读文档…",
   readingTakes: "（通常需要 20–30 秒）",
