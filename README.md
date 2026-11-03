@@ -89,6 +89,8 @@ Run these from `codes/`:
 | `npm test` | Unit, API and component tests (Vitest) |
 | `npm run test:live` | A few tests against real Claude (uses your subscription) |
 
+CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, `npm test` and the production build on Windows for every push and pull request. The live tests stay opt-in and never run there.
+
 Stack: TypeScript, Hono, React 19, Vite, zod, the Claude Agent SDK and KaTeX.
 
 ## Repository layout
