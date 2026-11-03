@@ -152,7 +152,7 @@ describe("the top bar", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
 
-    expect(location.pathname + location.search).toBe("/grill?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
     history.replaceState(null, "", "/");
   });
 
@@ -165,7 +165,7 @@ describe("the top bar", () => {
     history.replaceState(null, "", "/");
   });
 
-  it("in Learn, leads to the Learn home, switches to Grill, and copies from the Learn home", async () => {
+  it("in Learn, leads to the Learn page, switches to Grill, and copies on Home", async () => {
     render(<SessionTopBar mode="learn" session={session} busy={null} subtitle="Lesson" send={heldSend().send} />);
     const user = userEvent.setup();
 
@@ -173,7 +173,7 @@ describe("the top bar", () => {
     await user.click(screen.getByRole("button", { name: "🔥 Grill" }));
     expect(location.pathname).toBe("/sessions/Water%20cycle/grill");
     await user.click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
-    expect(location.pathname + location.search).toBe("/learn?copyFrom=Water%20cycle");
+    expect(location.pathname + location.search).toBe("/?copyFrom=Water%20cycle");
     await user.click(screen.getByRole("button", { name: "← Learn" }));
     expect(location.pathname).toBe("/learn");
     history.replaceState(null, "", "/");

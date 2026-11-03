@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GrillProgress, Question, SessionView } from "../../../shared/schemas";
 import { renderInChinese } from "../renderInChinese";
@@ -99,6 +100,24 @@ const heading = (name: string) => screen.getByRole("heading", { name });
 // Matches the element of the given tag whose whole text, rendered Claude text included, is `text`.
 const wholeText = (tag: string, text: string) => (_: string, element: Element | null) =>
   element?.tagName === tag && element.textContent === text;
+
+describe("the Finished Summary's actions", () => {
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("start a new Session or a Copy on Home, or go back to the Grill page", async () => {
+    history.replaceState(null, "", "/sessions/Water%20cycle/grill");
+    const user = userEvent.setup();
+    renderSummary(viewWith(progress("finished")));
+
+    await user.click(button("＋ New session"));
+    expect(window.location.pathname + window.location.search).toBe("/");
+    // The summary's own, not the top bar's.
+    await user.click(screen.getAllByRole("button", { name: "⧉ Copy as new session" }).at(-1)!);
+    expect(window.location.pathname + window.location.search).toBe("/?copyFrom=Water%20cycle");
+    await user.click(button("← Back to Grill home"));
+    expect(window.location.pathname).toBe("/grill");
+  });
+});
 
 describe("a choice Question in the Summary", () => {
   it("shows the options picked as the Answer, and the right options under the mistake", () => {

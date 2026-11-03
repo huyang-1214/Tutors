@@ -20,7 +20,7 @@ import { SourceLink } from "../components/SourceViewer";
 import { StartOverButton } from "../components/StartOverDialog";
 import { TranslationBanner } from "../components/TranslationBanner";
 import { useStrings } from "../language";
-import { copyPagePath, homePath, navigate } from "../router";
+import { copyPagePath, homePath, modePagePath, navigate } from "../router";
 import type { LiveSession } from "../useSession";
 
 // Grill's Summary: "🎉 Finished" once Grill has finished, else the Summary so far, with a way back to the Questions.
@@ -58,17 +58,13 @@ export function SummaryScreen({
         <div className="summary-actions">
           {finished ? (
             <>
-              <button type="button" className="primary-button" onClick={() => navigate(homePath("grill"))}>
+              <button type="button" className="primary-button" onClick={() => navigate(homePath)}>
                 {grillText.newSession}
               </button>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => navigate(copyPagePath(view.session.id, "grill"))}
-              >
+              <button type="button" className="link-button" onClick={() => navigate(copyPagePath(view.session.id))}>
                 {shell.copyAsNewSession}
               </button>
-              <button type="button" className="link-button" onClick={() => navigate(homePath("grill"))}>
+              <button type="button" className="link-button" onClick={() => navigate(modePagePath("grill"))}>
                 {grillText.backToGrillHome}
               </button>
             </>

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { Mode, Model, Session, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
 import { useStrings } from "../language";
-import { copyPagePath, homePath, navigate, sessionPagePath } from "../router";
+import { copyPagePath, modePagePath, navigate, sessionPagePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import type { LiveSession } from "../useSession";
 import { ModelSelect } from "./ModelSelect";
@@ -56,7 +56,7 @@ export function SessionTopBar({
         type="button"
         className="link-button"
         title={strings.backHomeTitle(modeName)}
-        onClick={() => navigate(homePath(mode))}
+        onClick={() => navigate(modePagePath(mode))}
       >
         {strings.backHome(modeName)}
       </button>
@@ -76,7 +76,7 @@ export function SessionTopBar({
           {other === "learn" ? strings.learnButton : strings.grillButton}
         </button>
         {startOver}
-        <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id, mode))}>
+        <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id))}>
           {strings.copyAsNewSession}
         </button>
         <ModelSelect value={chosen ?? session.model} onChange={(model) => void switchModel(model)} />

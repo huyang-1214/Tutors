@@ -1,4 +1,4 @@
-// "💾 Save pages from a link…", on the Welcome page and in the new-Session form: the link row in a dialog (the
+// "💾 Save pages from a link…", in the new-Session form: the link row in a dialog (the
 // address, its Reach, the page limit, Find pages, progress and Cancel, then the found pages with their tick boxes),
 // ending in "💾 Save to a folder…" in a footer that stays at the dialog's bottom with the Save panel (the folder row,
 // what a save is doing, why it was refused, what it saved). Saves a Page set; no Session is made. `onSaved` (the form's) is told the saved

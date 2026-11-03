@@ -7,7 +7,7 @@ import { FakeEventSource } from "../fakeEventSource";
 import { renderInChinese } from "../renderInChinese";
 import { SavePagesDialog } from "./SavePagesDialog";
 
-// The "Save pages from a link" dialog, as the Welcome page and the new-Session form open it: its link row finds a
+// The "Save pages from a link" dialog, on its own and as the new-Session form opens it: its link row finds a
 // link's pages, and its Save panel saves the ticked ones to a folder as a Page set.
 const guide = "https://example.com/guide/";
 const underGuide = { address: guide, reach: "under" } as const;

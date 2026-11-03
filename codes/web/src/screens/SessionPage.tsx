@@ -3,7 +3,7 @@ import type { Mode, SessionView } from "../../../shared/schemas";
 import { isOwnErrorOf } from "../components/ErrorBanner";
 import { TranslationVisit } from "../components/TranslationBanner";
 import { useStrings } from "../language";
-import { homePath, navigate } from "../router";
+import { modePagePath, navigate } from "../router";
 import { useSession, type LiveSession } from "../useSession";
 import { BriefingScreen } from "./BriefingScreen";
 import { RoundScreen } from "./RoundScreen";
@@ -104,7 +104,7 @@ function CentredState({ mode, children }: { mode: Mode; children: ReactNode }): 
   return (
     <div className="centred-state">
       {children}
-      <button type="button" className="link-button" onClick={() => navigate(homePath(mode))}>
+      <button type="button" className="link-button" onClick={() => navigate(modePagePath(mode))}>
         {strings.backToHome(strings.modeNames[mode])}
       </button>
     </div>

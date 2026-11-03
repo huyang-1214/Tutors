@@ -2,12 +2,15 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CopyPrefill, CrawlEnd, CrawlView, FoundItem } from "../../../shared/schemas";
+import type { CopyPrefill, CrawlEnd, CrawlView, FoundItem, SessionView } from "../../../shared/schemas";
 import { FakeEventSource } from "../fakeEventSource";
 import { renderInChinese } from "../renderInChinese";
 import { NewSessionForm } from "./NewSessionForm";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/");
+});
 
 const home = {
   sessions: [],
@@ -18,26 +21,87 @@ const home = {
 };
 const today = new Date(2026, 9, 24);
 
+// The form ends with a Start button per Mode, disabled under the same rules: `start` is Grill's, and `starts()` says
+// whether each is disabled, Learn's first.
 function renderForm() {
   // A real drop ignores the input's accept list, so the form must cope with any file.
   const user = userEvent.setup({ applyAccept: false });
-  render(<NewSessionForm mode="grill" home={home} today={today} />);
+  render(<NewSessionForm home={home} today={today} />);
   const nameInput = screen.getByLabelText("Session name · also the folder name") as HTMLInputElement;
-  const start = screen.getByRole("button", { name: "Start →" }) as HTMLButtonElement;
+  const start = screen.getByRole("button", { name: "🔥 Start with Grill" }) as HTMLButtonElement;
+  const startLearn = screen.getByRole("button", { name: "📘 Start with Learn" }) as HTMLButtonElement;
+  const starts = () => [startLearn.disabled, start.disabled];
   const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
-  return { user, nameInput, start, drop };
+  return { user, nameInput, start, starts, drop };
 }
+
+const viewOf = (id: string): SessionView => ({
+  session: {
+    id,
+    title: id,
+    createdAt: "2026-10-24T10:00:00.000Z",
+    updatedAt: "2026-10-24T10:00:00.000Z",
+    model: "claude-opus-5-5",
+    directions: "",
+    files: [{ name: "notes.txt", type: "txt", path: "docs/notes.txt", sha256: "a".repeat(64) }],
+    ideas: [],
+    glossary: [],
+    notes: [],
+  },
+  grill: null,
+  learn: null,
+  translation: null,
+  busy: null,
+  error: null,
+});
 
 describe("new-Session form", () => {
   it("suggests a name from today's date and the first file, and shows the folder it will create", async () => {
-    const { nameInput, start, drop } = renderForm();
-    expect(start.disabled).toBe(true);
+    const { nameInput, starts, drop } = renderForm();
+    expect(starts()).toEqual([true, true]);
 
     await drop(new File(["abc"], "Media granularity.pdf"), new File(["xyz"], "notes.txt"));
 
     expect(nameInput.value).toBe("2026-10-24 Media granularity");
     expect(await screen.findByText("📁 C:\\Study\\sessions\\2026-10-24 Media granularity\\")).toBeTruthy();
-    expect(start.disabled).toBe(false);
+    expect(starts()).toEqual([false, false]);
+  });
+
+  it.each([
+    ["📘 Start with Learn", "learn", "/sessions/2026-10-24%20notes"],
+    ["🔥 Start with Grill", "grill", "/sessions/2026-10-24%20notes/grill"],
+  ])("creates the Session from “%s”, sending its Mode, and opens the Session in it", async (name, mode, path) => {
+    const posted: FormData[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init?: RequestInit) => {
+        posted.push(init?.body as FormData);
+        return Response.json(viewOf("2026-10-24 notes"), { status: 201 });
+      }),
+    );
+    const { user, drop } = renderForm();
+    await drop(new File(["abc"], "notes.txt"));
+    await screen.findByText(/^📁 /);
+
+    await user.click(screen.getByRole("button", { name }));
+
+    await waitFor(() => expect(location.pathname).toBe(path));
+    expect(vi.mocked(fetch).mock.calls.map(([called]) => called)).toEqual(["/api/sessions"]);
+    expect(posted[0]!.get("startWith")).toBe(mode);
+    expect(posted[0]!.get("name")).toBe("2026-10-24 notes");
+    vi.unstubAllGlobals();
+  });
+
+  it("starts nothing when Enter is pressed in the name, since no Mode was chosen", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const { user, nameInput, drop } = renderForm();
+    await drop(new File(["abc"], "notes.txt"));
+    await screen.findByText(/^📁 /);
+
+    await user.type(nameInput, "{Enter}");
+
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -48,7 +112,7 @@ describe("new-Session form", () => {
     ["NUL", "“NUL” is reserved by Windows. Choose another name."],
     ["x".repeat(61), "Keep the name to 60 characters or fewer."],
   ])("shows the problem with %j as it's typed and disables Start", async (name, problem) => {
-    const { user, nameInput, start, drop } = renderForm();
+    const { user, nameInput, starts, drop } = renderForm();
     await drop(new File(["abc"], "notes.txt"));
     await screen.findByText(/^📁 /);
 
@@ -57,22 +121,22 @@ describe("new-Session form", () => {
 
     expect(screen.getByText(problem)).toBeTruthy();
     expect(screen.queryByText(/^📁 /)).toBeNull();
-    expect(start.disabled).toBe(true);
+    expect(starts()).toEqual([true, true]);
   });
 
   it("asks for a name once the suggestion is cleared", async () => {
-    const { user, nameInput, start, drop } = renderForm();
+    const { user, nameInput, starts, drop } = renderForm();
     await drop(new File(["abc"], "notes.txt"));
     await screen.findByText(/^📁 /);
 
     await user.clear(nameInput);
 
     expect(screen.getByText("Give the Session a name.")).toBeTruthy();
-    expect(start.disabled).toBe(true);
+    expect(starts()).toEqual([true, true]);
   });
 
   it("leaves out a file with the same content as another, lists unsupported files, and removes files", async () => {
-    const { user, start, drop } = renderForm();
+    const { user, starts, drop } = renderForm();
 
     await drop(new File(["abc"], "notes.txt"), new File(["abc"], "copy.md"));
     await drop(new File(["x"], "slides.key", { type: "" }));
@@ -84,7 +148,7 @@ describe("new-Session form", () => {
     ).toBeTruthy();
     expect(screen.queryByText("📄 copy.md")).toBeNull();
     expect(screen.queryByText("📄 notes.txt")).toBeNull();
-    expect(start.disabled).toBe(true);
+    expect(starts()).toEqual([true, true]);
   });
 
   it("stops suggesting once the learner has typed a name", async () => {
@@ -123,7 +187,7 @@ describe("converted documents on the new-Session form", () => {
   const answer = (files: typeof checks): void => answerCheck(Response.json({ files }));
 
   it("shows checking… until the server answers, then whether each converted file is already converted", async () => {
-    const { start, drop } = renderForm();
+    const { starts, drop } = renderForm();
 
     await drop(new File(["abc"], "lecture.docx"), new File(["xyz"], "rain.xlsx"), new File(["def"], "notes.txt"));
     await waitFor(() => expect(asked).toHaveLength(1));
@@ -137,7 +201,7 @@ describe("converted documents on the new-Session form", () => {
       },
     ]);
     expect(screen.getAllByText("checking…")).toHaveLength(2);
-    expect(start.disabled).toBe(true);
+    expect(starts()).toEqual([true, true]);
 
     answer([
       { name: "lecture.docx", conversion: "cached" },
@@ -147,7 +211,7 @@ describe("converted documents on the new-Session form", () => {
     expect(await screen.findByText("✓ already converted")).toBeTruthy();
     expect(screen.getByText("will be converted")).toBeTruthy();
     expect(screen.queryByText("checking…")).toBeNull();
-    expect(start.disabled).toBe(false);
+    expect(starts()).toEqual([false, false]);
   });
 
   it("treats a failed check as will be converted", async () => {
@@ -162,14 +226,14 @@ describe("converted documents on the new-Session form", () => {
   });
 
   it("shows a problem the check finds on a file and disables Start", async () => {
-    const { start, drop } = renderForm();
+    const { starts, drop } = renderForm();
 
     await drop(new File(["abc"], "lecture.docx"));
     await waitFor(() => expect(asked).toHaveLength(1));
     answer([{ name: "lecture.docx", conversion: "needed", problem: "Word isn't installed" }]);
 
     expect(await screen.findByText("Word isn't installed")).toBeTruthy();
-    expect(start.disabled).toBe(true);
+    expect(starts()).toEqual([true, true]);
   });
 
   describe("copying a Session", () => {
@@ -197,7 +261,7 @@ describe("converted documents on the new-Session form", () => {
         return fetchCheck(path, init);
       });
       const user = userEvent.setup({ applyAccept: false });
-      render(<NewSessionForm mode="grill" home={home} today={today} prefill={prefill} />);
+      render(<NewSessionForm home={home} today={today} prefill={prefill} />);
       const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
       return { user, drop };
     }
@@ -228,7 +292,7 @@ describe("converted documents on the new-Session form", () => {
 
       await user.click(screen.getAllByRole("button", { name: "remove" })[1]!);
       await drop(new File(["ice"], "ice.txt"));
-      await user.click(screen.getByRole("button", { name: "Start →" }));
+      await user.click(screen.getByRole("button", { name: "🔥 Start with Grill" }));
 
       expect(posted).toHaveLength(1);
       const form = posted[0]!;
@@ -352,8 +416,8 @@ describe("a Web link on the new-Session form", () => {
 
   function renderLinkForm(prefill?: CopyPrefill) {
     const user = userEvent.setup({ applyAccept: false });
-    render(<NewSessionForm mode="learn" home={home} today={today} prefill={prefill} />);
-    const start = screen.getByRole("button", { name: "Start →" }) as HTMLButtonElement;
+    render(<NewSessionForm home={home} today={today} prefill={prefill} />);
+    const start = screen.getByRole("button", { name: "📘 Start with Learn" }) as HTMLButtonElement;
     // Finds a link's pages in the "Save pages from a link" dialog, opening it first.
     const find = async (link: string, maxPages?: string) => {
       if (screen.queryByRole("dialog") === null) {
@@ -689,7 +753,6 @@ describe("a Web link on the new-Session form", () => {
       });
     renderInChinese(
       <NewSessionForm
-        mode="learn"
         home={home}
         today={today}
         prefill={{
@@ -867,7 +930,7 @@ describe("a Web link on the new-Session form", () => {
       const user = userEvent.setup();
       browsed = folder;
       openAnswer = () => Response.json(opened);
-      renderInChinese(<NewSessionForm mode="learn" home={home} today={today} />);
+      renderInChinese(<NewSessionForm home={home} today={today} />);
 
       await user.click(screen.getByRole("button", { name: "📂 添加网页集…" }));
       expect(screen.getByRole("button", { name: "添加" })).toBeTruthy();
@@ -886,12 +949,13 @@ describe("a Web link on the new-Session form", () => {
 describe("the new-Session form in Chinese", () => {
   it("shows its labels, the name rules and the file problems in Chinese", async () => {
     const user = userEvent.setup({ applyAccept: false });
-    renderInChinese(<NewSessionForm mode="grill" home={home} today={today} />);
+    renderInChinese(<NewSessionForm home={home} today={today} />);
     const nameInput = screen.getByLabelText("会话名称 · 也是文件夹名称") as HTMLInputElement;
     expect(screen.getByText("把文档拖到这里")).toBeTruthy();
     expect(screen.getByLabelText(/^学习方向/)).toBeTruthy();
     expect(screen.getByText("开始后，名称、文档和学习方向都将锁定。")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "开始 →" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "📘 从学习开始" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "🔥 从考问开始" }) as HTMLButtonElement).disabled).toBe(true);
 
     await user.upload(screen.getByLabelText("选择文档"), [
       new File(["abc"], "notes.txt"),

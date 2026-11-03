@@ -1,4 +1,5 @@
-// What the home lists and the Welcome page say of a Session's progress, in each Mode or in all it has started.
+// What the Mode pages' lists and Home's Continue list say of a Session's progress, in each Mode or in all it has
+// started.
 import type { Mode, SessionListItem } from "../../shared/schemas";
 import type { HomeStrings } from "../../shared/strings/home";
 

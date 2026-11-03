@@ -1,4 +1,4 @@
-// The Sessions folder bar on the Grill home: the open Sessions folder, a picker to switch, "＋ Add folder…" (typed
+// The Sessions folder bar on Home and the Mode pages: the open Sessions folder, a picker to switch, "＋ Add folder…" (typed
 // or browsed) and "Remove from list". A folder the environment fixes is only shown, with the reason.
 import { useState, type ReactElement } from "react";
 import type { SessionsFolderChange, SessionsFolders } from "../../../shared/schemas";
@@ -7,7 +7,7 @@ import { useProblemOf, useStrings } from "../language";
 
 type SessionsFolderBarProps = {
   folders: SessionsFolders;
-  // The new list once the server has applied a change; the home reloads for the folder it leaves open.
+  // The new list once the server has applied a change; the page reloads for the folder it leaves open.
   onChanged(folders: SessionsFolders): void;
   change?: (change: SessionsFolderChange) => Promise<SessionsFolders>;
   browse?: () => Promise<string | null>;

@@ -1,5 +1,5 @@
-// The home pages' and Session management's own text: the heroes, the new-Session form, saving a Page set, the lists,
-// the Sessions folder bar, Delete and Restore, and the Session name rules' messages.
+// Home's and the Mode pages' own text, and Session management's: the hero, the new-Session form, saving a Page set,
+// the lists, the Sessions folder bar, Delete and Restore, and the Session name rules' messages.
 import { documentTypeLabels, unsupportedTypeProblem } from "../fileTypes";
 import type { Language, Mode } from "../schemas";
 import type { Reach } from "../webLinks";
@@ -33,24 +33,21 @@ const en = {
   // Delete and Restore say this when no answer came.
   unreachable: "Couldn't reach the server.",
 
+  // Home, where the app opens and Sessions are made: its hero over the new-Session form.
   heroTitle: "What do you want to understand today?",
   copyHeroTitle: "Copy as new session",
-  heroSubtitles: {
-    grill: "Drop your documents, say what matters, and Grill will question you until it sticks.",
-    learn: "Drop your documents, say what matters, and Learn will teach you each key idea in a short lesson.",
-  } satisfies Record<Mode, string>,
+  heroSubtitle:
+    "Drop your documents, say what matters, then learn each key idea in short lessons, or let Grill question you until it sticks.",
   homeLoadFailed: "Couldn't reach the Learn & Grill server. Is it running?",
   prefillFailed: (name: string, problem: string): string => `Couldn't load “${name}” to copy: ${problem}`,
+  // A Mode page's line under its heading, the Mode's name.
+  modeLines: {
+    learn: "Short lessons on each key idea, each ending with a quick quiz.",
+    grill: "Questions until each key idea sticks, from warm-up to grill level.",
+  } satisfies Record<Mode, string>,
 
-  // The Welcome page the app opens on: a card per Mode, then the Sessions to continue, or how it works before any.
-  welcome: {
-    title: "Tutors",
-    tagline: "Understand your documents, with Claude.",
-    modeCards: {
-      learn: "Short lessons on each key idea, each ending with a quick quiz.",
-      grill: "Questions until each key idea sticks, from warm-up to grill level.",
-    } satisfies Record<Mode, string>,
-    newSession: { learn: "＋ New Learn session", grill: "＋ New Grill session" } satisfies Record<Mode, string>,
+  // Under Home's form: the Sessions to continue, or how it works before there are any.
+  homeLists: {
     continueHeading: "Continue",
     allSessions: { learn: "All Learn sessions", grill: "All Grill sessions" } satisfies Record<Mode, string>,
     howItWorks: "How it works",
@@ -86,7 +83,8 @@ const en = {
     directionsPlaceholder:
       "e.g. I present this to the client next week. Focus on why we shrink split-level coefficients, without maths jargon.",
     lockNote: "Name, documents and directions lock once you start.",
-    start: "Start →",
+    // The form's last buttons, each creating the Session and opening it in its Mode.
+    startWith: { learn: "📘 Start with Learn", grill: "🔥 Start with Grill" } satisfies Record<Mode, string>,
     saving: "Saving your documents…",
     converting: (converting: number, reusing: number): string => {
       const newFiles = `Converting ${converting} new ${converting === 1 ? "file" : "files"}`;
@@ -156,8 +154,8 @@ const en = {
     tooMuch: "⚠ Claude may not read all of this; untick some pages.",
   },
 
-  // Saving found pages to a folder as a Page set: the "Save pages from a link" dialog, opened from the Welcome page and
-  // the new-Session form; and adding a Page set to the form.
+  // Saving found pages to a folder as a Page set: the "Save pages from a link" dialog, opened from the new-Session form
+  // (`dialogNote` is for the dialog on its own, not joining a form); and adding a Page set to the form.
   pageSet: {
     saveFromLink: "💾 Save pages from a link…",
     dialogTitle: "Save pages from a link",
@@ -192,22 +190,19 @@ const en = {
     hidePages: "▾ Hide pages",
   },
 
+  // A Mode page's lists: its groups, each row's buttons (before the Session's title), and the empty state.
   lists: {
+    inProgress: "In progress",
+    notStarted: "Not started",
+    finished: "Finished",
     continue: "▶ Continue ",
-    recentSessions: "Recent sessions",
+    startIn: { learn: "📘 Start learning ", grill: "🔥 Start grilling " } satisfies Record<Mode, string>,
     restore: "↺ Restore",
     noSessions: "No sessions yet.",
+    newSession: "＋ New session",
     copy: "⧉ copy",
     delete: "🗑 delete",
     damaged: " damaged: ",
-    otherModePicker: {
-      grill: "Or grill a session you began in Learn",
-      learn: "Or learn a session you began in Grill",
-    } satisfies Record<Mode, string>,
-    startMode: { grill: "🔥 Start Grill", learn: "📘 Start Learn" } satisfies Record<Mode, string>,
-    finished: "Finished",
-    reading: "Reading",
-    inProgress: "In progress",
     readingDocuments: "Reading documents",
     learnBriefing: "Learn: Briefing",
     learnLessons: (done: number, count: number): string => `Learn ${done}/${count} lessons`,
@@ -276,21 +271,16 @@ const zh: HomeStrings = {
 
   heroTitle: "今天你想弄懂什么？",
   copyHeroTitle: "复制为新会话",
-  heroSubtitles: {
-    grill: "放入你的文档，说明哪些内容重要，考问会不断向你提问，直到你真正记住。",
-    learn: "放入你的文档，说明哪些内容重要，学习会用一节节短课讲解每个关键概念。",
-  },
+  heroSubtitle:
+    "放入你的文档，说明哪些内容重要，然后用一节节短课学懂每个关键概念，或者让考问不断向你提问，直到你真正记住。",
   homeLoadFailed: "连接不上 Learn & Grill 服务器。它在运行吗？",
   prefillFailed: (name, problem) => `无法载入“${name}”来复制：${problem}`,
+  modeLines: {
+    learn: "用一节节短课讲解每个关键概念，每课最后有一个小测验。",
+    grill: "从热身级到考问级不断向你提问，直到每个关键概念都真正记住。",
+  },
 
-  welcome: {
-    title: "Tutors",
-    tagline: "借助 Claude，弄懂你的文档。",
-    modeCards: {
-      learn: "用一节节短课讲解每个关键概念，每课最后有一个小测验。",
-      grill: "从热身级到考问级不断向你提问，直到每个关键概念都真正记住。",
-    },
-    newSession: { learn: "＋ 新建学习会话", grill: "＋ 新建考问会话" },
+  homeLists: {
     continueHeading: "继续",
     allSessions: { learn: "全部学习会话", grill: "全部考问会话" },
     howItWorks: "使用方法",
@@ -324,7 +314,7 @@ const zh: HomeStrings = {
     directionsHint: "· 侧重什么、为什么、学到多深",
     directionsPlaceholder: "例如：下周我要给客户讲这份材料。重点讲清为什么要缩小分层系数，不要用数学术语。",
     lockNote: "开始后，名称、文档和学习方向都将锁定。",
-    start: "开始 →",
+    startWith: { learn: "📘 从学习开始", grill: "🔥 从考问开始" },
     saving: "正在保存文档…",
     converting: (converting, reusing) =>
       reusing === 0 ? `正在转换 ${converting} 个新文件…` : `正在转换 ${converting} 个新文件，复用 ${reusing} 个…`,
@@ -398,21 +388,17 @@ const zh: HomeStrings = {
   },
 
   lists: {
+    inProgress: "进行中",
+    notStarted: "未开始",
+    finished: "已完成",
     continue: "▶ 继续 ",
-    recentSessions: "最近的会话",
+    startIn: { learn: "📘 开始学习 ", grill: "🔥 开始考问 " },
     restore: "↺ 恢复",
     noSessions: "还没有会话。",
+    newSession: "＋ 新建会话",
     copy: "⧉ 复制",
     delete: "🗑 删除",
     damaged: " 已损坏：",
-    otherModePicker: {
-      grill: "或者考问一个在学习中开始的会话",
-      learn: "或者学习一个在考问中开始的会话",
-    },
-    startMode: { grill: "🔥 开始考问", learn: "📘 开始学习" },
-    finished: "已完成",
-    reading: "阅读中",
-    inProgress: "进行中",
     readingDocuments: "正在阅读文档",
     learnBriefing: "学习：导读",
     learnLessons: (done, count) => `学习 ${done}/${count} 课`,

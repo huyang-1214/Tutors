@@ -30,7 +30,7 @@ describe("the left bar", () => {
     expect(button("⚙️ Settings").className).toBe("nav-button");
   });
 
-  it("opens the Welcome page from Home and from the title, with no Mode active there", async () => {
+  it("opens Home from Home and from the title, with no Mode active there", async () => {
     history.replaceState(null, "", "/sessions/Tides/grill");
     render(<AppNavigator />);
     const user = userEvent.setup();

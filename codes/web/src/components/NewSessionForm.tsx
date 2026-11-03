@@ -39,17 +39,18 @@ type DroppedFile = {
 };
 type Drops = { files: DroppedFile[]; leftOut: string[] };
 
-// Starts a Session in `mode`, from dropped files and the pages of Page sets: added with "📂 Add a Page set…", or saved
-// from a link with "💾 Save pages from a link…" (the dialog the Welcome page has), which adds the Page set it saves.
-// `prefill` makes the form a Copy of another Session: its name, Directions, model, Documents and Web links, each
-// removable; a Copy's Web link is found again in that dialog.
+const modes: readonly Mode[] = ["learn", "grill"];
+
+// Home's form: makes a Session from dropped files and the pages of Page sets, added with "📂 Add a Page set…", or saved
+// from a link with "💾 Save pages from a link…", which adds the Page set it saves. It ends with a Start button per
+// Mode, each opening the new Session in its Mode; Enter starts nothing, as no Mode is chosen. `prefill` makes the form
+// a Copy of another Session: its name, Directions, model, Documents and Web links, each removable; a Copy's Web link is
+// found again in that dialog.
 export function NewSessionForm({
-  mode,
   home,
   prefill,
   today = new Date(),
 }: {
-  mode: Mode;
   home: HomeData;
   prefill?: CopyPrefill;
   today?: Date;
@@ -129,7 +130,7 @@ export function NewSessionForm({
     setDrops(update);
   };
 
-  const start = async (): Promise<void> => {
+  const start = async (mode: Mode): Promise<void> => {
     setCreating(true);
     setCreateError(null);
     const form = new FormData();
@@ -155,13 +156,7 @@ export function NewSessionForm({
 
   return (
     <>
-      <form
-        className="new-session"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canStart) void start();
-        }}
-      >
+      <form className="new-session" onSubmit={(event) => event.preventDefault()}>
         {prefill !== undefined && (
           <p className="copy-banner">
             {strings.copyingBefore}
@@ -246,9 +241,17 @@ export function NewSessionForm({
         <div className="form-footer">
           <ModelSelect value={model} disabled={creating} onChange={setModel} />
           <span className="muted">{strings.lockNote}</span>
-          <button type="submit" className="primary-button" disabled={!canStart}>
-            {strings.start}
-          </button>
+          {modes.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className="primary-button"
+              disabled={!canStart}
+              onClick={() => void start(mode)}
+            >
+              {strings.startWith[mode]}
+            </button>
+          ))}
         </div>
         {creating && <p className="muted">⏳ {creatingMessage(files, strings)}</p>}
         {createError !== null && <p className="problem">{createError}</p>}
