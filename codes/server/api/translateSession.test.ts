@@ -12,6 +12,7 @@ import {
   sendCommand,
   setLanguage,
   type TestApp,
+  whenAborted,
 } from "./testApp";
 import { folderFile, id, lessonReply, quote, savedRecord, send, studiedInEnglish } from "./translationTestSupport";
 
@@ -253,21 +254,27 @@ describe("translateSession", () => {
 });
 
 // Holds the translation of the first piece of `kind` until the test releases it. `reached` resolves once it is sent.
-function holdPiece(app: TestApp, kind: string): { reached: Promise<void>; release: () => void } {
+function holdPiece(
+  app: TestApp,
+  kind: string,
+): { reached: Promise<void>; aborted: Promise<void>; release: () => void } {
   let release = (): void => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let reach = (): void => {};
   const reached = new Promise<void>((resolve) => (reach = resolve));
+  let cancelled = (): void => {};
+  const aborted = new Promise<void>((resolve) => (cancelled = resolve));
   let held = false;
   app.setReply("translate", async (request) => {
     if (request.context.piece.kind === kind && !held) {
       held = true;
+      whenAborted(request.signal, cancelled);
       reach();
       await released;
     }
     return fakeClaudeScript(request);
   });
-  return { reached, release: () => release() };
+  return { reached, aborted, release: () => release() };
 }
 
 describe("Start over", () => {
@@ -361,6 +368,7 @@ describe("Start over", () => {
     const translating = sendCommand(harness, id, { type: "translateSession" });
     await hold.reached;
     const startingOver = sendCommand(harness, id, { type: "learnStartOver" });
+    await hold.aborted;
     hold.release();
     await Promise.all([translating, startingOver]);
 

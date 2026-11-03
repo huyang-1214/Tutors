@@ -341,23 +341,34 @@ export function readEvents(response: Response): {
 }
 
 // A reply the test releases when it chooses, to look at the Session while Claude is still working. `reached` resolves
-// once Claude has been asked.
+// once Claude has been asked; `aborted`, once that call has been cancelled, so a test can release it only after.
 export function gatedReply(reply: unknown): {
-  reply: () => Promise<unknown>;
+  reply: (request?: { signal?: AbortSignal | undefined }) => Promise<unknown>;
   reached: Promise<void>;
+  aborted: Promise<void>;
   release: () => void;
 } {
   let release = (): void => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   let asked = (): void => {};
   const reached = new Promise<void>((resolve) => (asked = resolve));
+  let cancelled = (): void => {};
+  const aborted = new Promise<void>((resolve) => (cancelled = resolve));
   return {
-    reply: async () => {
+    reply: async ({ signal } = {}) => {
+      whenAborted(signal, cancelled);
       asked();
       await released;
       return reply;
     },
     reached,
+    aborted,
     release: () => release(),
   };
+}
+
+// Calls `then` once `signal` is aborted, at once if it already is.
+export function whenAborted(signal: AbortSignal | undefined, then: () => void): void {
+  if (signal?.aborted === true) then();
+  else signal?.addEventListener("abort", then, { once: true });
 }

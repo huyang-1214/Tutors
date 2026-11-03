@@ -275,6 +275,7 @@ describe("a cancelled Claude call", () => {
     const grading = sendCommand(harness, id, { type: "answer", questionId: "r1q1", answer: "Rain." });
     await gate.reached;
     const startingOver = sendCommand(harness, id, { type: "startOver" });
+    await gate.aborted;
     gate.release();
 
     expect((await grading).status).toBe(200);
