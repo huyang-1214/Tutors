@@ -21,10 +21,12 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
 
   useEffect(() => {
     let current = true;
+    // Once a view has come on the stream, the first load is older than it and isn't shown.
+    let streamed = false;
     fetchSessionView(sessionId).then(
       (loaded) => {
         rememberSession(mode, loaded.session.id);
-        if (current) setView(loaded);
+        if (current && !streamed) setView(loaded);
       },
       (error: unknown) => {
         forgetSession(sessionId);
@@ -42,6 +44,7 @@ export function useSession(sessionId: string, mode: Mode): LiveSession {
         navigate(modePagePath(mode));
         return;
       }
+      streamed = true;
       setView(event.data.view);
       setFailure(null);
     };

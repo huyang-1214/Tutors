@@ -108,10 +108,9 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
 
   // Changes one at a time, so two quick clicks never save over each other.
   let changing = Promise.resolve();
+  const busyMessage = "Claude is still working on a Session; switch folders once it's done.";
   const refuseIfBusy = (): void => {
-    if (deps.isBusy()) {
-      throw new SessionsFolderError("Claude is still working on a Session; switch folders once it's done.");
-    }
+    if (deps.isBusy()) throw new SessionsFolderError(busyMessage);
   };
   const apply = async (change: SessionsFolderChange): Promise<SessionsFolders> => {
     refuseIfBusy();
@@ -119,6 +118,12 @@ export function createSessionsFolderControl(deps: SessionsFolderControlDeps): Se
     // A command may have been queued while the folder was checked.
     refuseIfBusy();
     await deps.settings.save({ sessionsFolders: next.folders, currentSessionsFolder: next.currentFolder });
+    // A command may have started during the save, in the folder still open: the change is taken back. From here to
+    // the switch nothing is awaited, so no command can start in between.
+    if (deps.isBusy()) {
+      await deps.settings.save({ sessionsFolders: state.folders, currentSessionsFolder: state.currentFolder });
+      throw new SessionsFolderError(busyMessage);
+    }
     const opening = !sameFolder(next.currentFolder, state.currentFolder);
     state = next;
     if (opening) deps.open(state.currentFolder);

@@ -82,8 +82,15 @@ export function BriefingScreen({
     setAddedKey(key);
   };
 
+  // Start locks the ideas, so it goes only once the edits are saved: a save that didn't reach the server is sent
+  // again first, and if it still doesn't, nothing starts (the page shows the problem).
   const start = async () => {
     await pendingSave.current;
+    if (lastSent.current === "") {
+      save(latest.current);
+      await pendingSave.current;
+      if (lastSent.current === "") return;
+    }
     await send(mode === "grill" ? { type: "acceptBriefing" } : { type: "learnAcceptBriefing", ideaId: firstIdeaId });
   };
 

@@ -302,7 +302,7 @@ Parsed with a loose zod object (`settingsFileSchema`; other keys kept) by the Se
 - **add:** absolute path only ("Give the folder's full path, e.g. D:\Study\Sessions"); refuse a folder containing `session.json` ("one Session's own folder"); create it; check it's writable; add and open.
 - **select:** must be listed and still exist ("… no longer exists. Remove it from the list, or add it again.").
 - **remove:** forget only; never the last ("The list needs at least one folder."); removing the open one opens the first remaining.
-- Any change refused while busy: "Claude is still working on a Session; switch folders once it's done."
+- Any change refused while busy: "Claude is still working on a Session; switch folders once it's done." Checked again once the change is saved: a command that started during the save takes the change back (saved again as it was) and the same refusal is answered; nothing is awaited between that check and the switch.
 - **Browse:** `powershell.exe -STA` running a `FolderBrowserDialog` owned by a `TopMost` form (so it doesn't hide behind the browser), description "Choose a folder to keep Sessions in" (in the Language), UTF-8 output, 10-minute timeout; returns the path or null.
 - `SESSIONS_DIR` env → fixed folder, `lockedReason` shown in the bar.
 

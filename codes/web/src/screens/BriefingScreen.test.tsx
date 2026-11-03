@@ -191,6 +191,23 @@ describe("the Briefing's Key ideas", () => {
       { type: "acceptBriefing" },
     ]);
   });
+
+  it("doesn't start while the edits can't be saved, and starts once they are", async () => {
+    const results = [false, false, true, true];
+    const { user, sent } = renderBriefing([evaporation], () => results.shift() ?? true);
+    const save = {
+      type: "updateBriefing",
+      ideas: [{ id: "i1", title: "Evaporation!", description: "The sun turns sea water into vapour." }],
+    };
+
+    await user.click(screen.getByText("Evaporation"));
+    await user.type(screen.getByLabelText("Idea title"), "!");
+    await user.click(screen.getByRole("button", { name: "Start Round 1 →" }));
+    expect(sent).toEqual([save, save]);
+
+    await user.click(screen.getByRole("button", { name: "Start Round 1 →" }));
+    expect(sent).toEqual([save, save, save, { type: "acceptBriefing" }]);
+  });
 });
 
 describe("the Briefing summary", () => {
