@@ -516,7 +516,8 @@ export function CopiedLinkRows({
 
 // A crawled link's or an added Page set's rows in the Documents list: the link and how its crawl ended (or the Page
 // set's folder) and "remove", then each item with its tick box, words, whether it was already fetched (or which Page
-// set it is from), its address and any problem.
+// set it is from), its address and any problem. A Page set's items start folded away behind its pages ticked, their
+// words and how many can't be used, with "Show pages" to tick or untick them.
 export function FoundItemRows({
   listed,
   web,
@@ -531,7 +532,10 @@ export function FoundItemRows({
   const { link, items, leftOut } = listed;
   // The name of the Page set the items come from, null for a crawled link's.
   const fromPageSet = link.kind === "pageSet" ? folderName(link.folder) : null;
+  const [shown, setShown] = useState(fromPageSet === null);
   if (link.kind === "link" && link.found === null) return null;
+  const ticked = items.filter((item) => item.ticked);
+  const unusable = items.filter((item) => item.id === null || !item.readable).length;
   return (
     <>
       <li className="web-link-group">
@@ -539,6 +543,16 @@ export function FoundItemRows({
           <>
             <strong>📂 {fromPageSet}</strong>
             <span className="muted">{link.folder}</span>
+            <span className="muted">
+              {[
+                strings.pageSet.pagesTicked(ticked.length, items.length),
+                text.words(ticked.reduce((sum, item) => sum + (item.words ?? 0), 0)),
+                ...(unusable === 0 ? [] : [strings.pageSet.unusable(unusable)]),
+              ].join(" · ")}
+            </span>
+            <button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(!shown)}>
+              {shown ? strings.pageSet.hidePages : strings.pageSet.showPages}
+            </button>
           </>
         ) : (
           <CrawlEnding link={link} web={web} disabled={disabled} />
@@ -548,7 +562,7 @@ export function FoundItemRows({
         </button>
         {leftOut > 0 && <span className="muted web-link-left-out">{text.alreadyListed(leftOut)}</span>}
       </li>
-      {items.map((item) => {
+      {(shown ? items : []).map((item) => {
         const problem = item.problem ?? (item.readable ? null : text.nothingReadable);
         return (
           <li key={`${link.key}-${item.index}`} className="found-item">

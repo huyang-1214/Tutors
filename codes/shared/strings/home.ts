@@ -183,6 +183,13 @@ const en = {
     addLabel: "Page set to add",
     addFolder: "Add",
     fromPageSet: (name: string): string => `from Page set ${name}`,
+    // An added Page set's row, its pages folded away: how many are ticked, and how many can't be used (missing or
+    // unreadable); the button showing or hiding them.
+    pagesTicked: (ticked: number, total: number): string =>
+      ticked === total ? `${total} ${total === 1 ? "page" : "pages"}` : `${ticked} of ${total} pages ticked`,
+    unusable: (count: number): string => `${count} can't be used`,
+    showPages: "▸ Show pages",
+    hidePages: "▾ Hide pages",
   },
 
   lists: {
@@ -384,6 +391,10 @@ const zh: HomeStrings = {
     addLabel: "要添加的网页集",
     addFolder: "添加",
     fromPageSet: (name) => `来自网页集 ${name}`,
+    pagesTicked: (ticked, total) => (ticked === total ? `${total} 个网页` : `已勾选 ${ticked} 个，共 ${total} 个网页`),
+    unusable: (count) => `${count} 个无法使用`,
+    showPages: "▸ 显示网页",
+    hidePages: "▾ 收起网页",
   },
 
   lists: {

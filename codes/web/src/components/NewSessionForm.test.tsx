@@ -377,6 +377,7 @@ describe("a Web link on the new-Session form", () => {
       await user.type(screen.getByLabelText("Folder for the Page set"), "D:\\Study\\Guide");
       await user.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await showPages(user);
     };
     const drop = (...files: File[]) => user.upload(screen.getByLabelText("Choose documents"), files);
     return { user, start, find, stream, drop, saveFromLink };
@@ -388,6 +389,10 @@ describe("a Web link on the new-Session form", () => {
       box.disabled,
     ]);
   const posted = (): FormData => requests.find(({ path }) => path === "/api/sessions")!.body as FormData;
+  // Unfolds every Page set's pages in the Documents list, folded away when it is added.
+  const showPages = async (user: ReturnType<typeof userEvent.setup>, name = "▸ Show pages") => {
+    for (const button of screen.queryAllByRole("button", { name })) await user.click(button);
+  };
 
   it("offers Save pages from a link beside Add a Page set, opening the link dialog, with no link row in the form", async () => {
     const { user } = renderLinkForm();
@@ -427,6 +432,7 @@ describe("a Web link on the new-Session form", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await showPages(user);
     expect(requests.filter(({ path }) => path === "/api/page-sets/save").map(({ body }) => body)).toEqual([
       {
         folder,
@@ -540,6 +546,7 @@ describe("a Web link on the new-Session form", () => {
     });
     openAnswer = (body) => Response.json({ folder: body.folder, webLinks: [linkedGuide], items: [page(4), page(5)] });
     expect(await screen.findByText("🌐 Page 4.html")).toBeTruthy();
+    // (Copy's kept web Documents are listed as they are; only a Page set added is folded.)
     expect(screen.getByText(`${guide}page-4.html`)).toBeTruthy();
     expect(screen.getByText(guide)).toBeTruthy();
     expect(screen.getByText("Linked from this page, 1 click")).toBeTruthy();
@@ -563,6 +570,7 @@ describe("a Web link on the new-Session form", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await showPages(user);
     expect(screen.getByText("1 page found is already in the list, so it was left out.")).toBeTruthy();
     expect(ticks()).toEqual([["🌐 Page 5.html", true, false]]);
     // The link found again is now the Page set's; the other is still the Copy's.
@@ -711,6 +719,7 @@ describe("a Web link on the new-Session form", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("📂 Guide")).toBeTruthy();
+    await showPages(user, "▸ 显示网页");
     expect(screen.getAllByText("来自网页集 Guide")).toHaveLength(2);
     expect(screen.getByText("这里没有可读的内容；可能需要登录或 JavaScript。")).toBeTruthy();
     expect(screen.getByText("合计 160,000 字")).toBeTruthy();
@@ -776,6 +785,12 @@ describe("a Web link on the new-Session form", () => {
       expect(pathOf("/api/page-sets/browse")).toHaveLength(1);
       expect(pathOf("/api/page-sets/open").map(({ body }) => body)).toEqual([{ folder }]);
       expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
+      // Folded away at first: how many pages are ticked, their words, and how many can't be used.
+      expect(ticks()).toEqual([]);
+      expect(screen.getByText("2 of 3 pages ticked · 2,000 words · 1 can't be used")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "▸ Show pages" }).getAttribute("aria-expanded")).toBe("false");
+      await showPages(user);
+      expect(screen.getByRole("button", { name: "▾ Hide pages" }).getAttribute("aria-expanded")).toBe("true");
       expect(ticks()).toEqual([
         ["🌐 Evaporation.html", true, false],
         ["🌐 The water cycle.html", true, false],
@@ -790,6 +805,9 @@ describe("a Web link on the new-Session form", () => {
       expect(pathOf("/api/crawls")).toEqual([]);
 
       await user.click(screen.getByRole("checkbox", { name: "🌐 Evaporation.html" }));
+      expect(screen.getByText("1 of 3 pages ticked · 1,500 words · 1 can't be used")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "▾ Hide pages" }));
+      expect(ticks()).toEqual([]);
       await user.click(start);
       const form = posted();
       expect(form.getAll("fetchedItems").map((item) => JSON.parse(item as string))).toEqual([
@@ -857,6 +875,9 @@ describe("a Web link on the new-Session form", () => {
       await user.click(screen.getByRole("button", { name: "📂 浏览…" }));
 
       expect(await screen.findByText("📂 Water cycle")).toBeTruthy();
+      expect(screen.getByText("已勾选 2 个，共 3 个网页 · 2,000 字 · 1 个无法使用")).toBeTruthy();
+      await showPages(user, "▸ 显示网页");
+      expect(screen.getByRole("button", { name: "▾ 收起网页" })).toBeTruthy();
       expect(screen.getAllByText("来自网页集 Water cycle")).toHaveLength(2);
     });
   });
