@@ -14,7 +14,7 @@ import { stringsFor } from "../../shared/strings";
 import { withAdditionIn } from "../../shared/translationAdditions";
 import { overlayLearn, overlaySession } from "../../shared/translations";
 import type { LearnTutor } from "../claude/learnTutor";
-import { LearnRuleError, RetryWithCommandError } from "../errors";
+import { FilesNotWrittenError, LearnRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
@@ -65,8 +65,10 @@ export function createLearnCommands(
     });
     const lesson = newLesson(learn, "idea", [idea.id], written, new Date().toISOString());
     const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-    await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
-    await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+    await store.writeRecords(sessionId, {
+      session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
+      learn: { ...progress, sdkSessionId: written.sdkSessionId },
+    });
   }
 
   return async (sessionId, command, context) => {
@@ -81,8 +83,11 @@ export function createLearnCommands(
           await store.writeLearn(sessionId, atBriefing);
           return;
         }
-        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context, language);
-        await store.writeLearn(sessionId, { ...atBriefing, sdkSessionId });
+        const briefed = await writeBriefing(store, tutor, sessionId, session, context, language);
+        await store.writeRecords(sessionId, {
+          session: briefed.session,
+          learn: { ...atBriefing, sdkSessionId: briefed.sdkSessionId },
+        });
         return;
       }
 
@@ -97,17 +102,29 @@ export function createLearnCommands(
         const progress = { ...learn, sdkSessionId: looked.sdkSessionId };
         // Learn stays at the Briefing so the learner can keep or remove what wasn't found.
         if (!looked.allFound) {
-          await store.writeLearn(sessionId, progress);
+          await store.writeRecords(sessionId, { session: looked.session, learn: progress });
           return;
         }
-        // Past its Briefing, Learn locks the Key ideas; that is saved first, so Retry writes only the Lesson.
+        // Past its Briefing, Learn locks the Key ideas; that is saved with what was looked up, before the Lesson is
+        // written, so Retry writes only the Lesson.
         const active = applyLearnEvent(progress, session.ideas, { type: "briefingAccepted" });
-        await store.writeLearn(sessionId, active);
         const idea = ideaToTeach(active, looked.session.ideas, await store.readGrill(sessionId), command.ideaId);
+        const retryLesson = (error: unknown) =>
+          new RetryWithCommandError({ type: "openLesson", ideaId: idea.id }, error);
+        let saved: Session;
         try {
-          await writeIdeaLesson(sessionId, looked.session, active, idea, context);
+          saved = await store.writeRecords(sessionId, { session: looked.session, learn: active });
         } catch (error) {
-          throw new RetryWithCommandError({ type: "openLesson", ideaId: idea.id }, error);
+          // Saved but not its files: Learn is past its Briefing, where opening the Lesson goes on, writing them too.
+          if (error instanceof FilesNotWrittenError) throw retryLesson(error);
+          throw error;
+        }
+        try {
+          await writeIdeaLesson(sessionId, saved, active, idea, context);
+        } catch (error) {
+          // A Lesson saved but not its files: Retry only writes them.
+          if (error instanceof FilesNotWrittenError) throw error;
+          throw retryLesson(error);
         }
         return;
       }
@@ -147,8 +164,10 @@ export function createLearnCommands(
         });
         const lesson = newLesson(learn, "review", group.ideaIds, written, new Date().toISOString());
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
-        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
+          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+        });
         return;
       }
 
@@ -182,8 +201,10 @@ export function createLearnCommands(
           writtenIn: written.writtenIn,
           visualsDropped: written.visualsDropped,
         });
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
-        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
+          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+        });
         return;
       }
 
@@ -228,8 +249,10 @@ export function createLearnCommands(
           writtenIn: written.writtenIn,
           visualsDropped: written.visualsDropped,
         });
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) });
-        await store.writeLearn(sessionId, { ...progress, sdkSessionId: written.sdkSessionId });
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
+          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+        });
         if (learn.sdkSessionId !== undefined && learn.sdkSessionId !== written.sdkSessionId) {
           await store.deleteTranscript(sessionId, learn.sdkSessionId);
         }
@@ -268,11 +291,13 @@ export function createLearnCommands(
           question,
           lesson: seen.learn.lessons.find(({ number }) => number === command.lessonNumber),
         });
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) });
-        await store.writeLearn(sessionId, {
-          ...learn,
-          sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
-          sdkSessionId: answered.sdkSessionId,
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) },
+          learn: {
+            ...learn,
+            sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
+            sdkSessionId: answered.sdkSessionId,
+          },
         });
         return;
       }
@@ -336,13 +361,14 @@ export function createLearnCommands(
         let progress = learn;
         if (learn.sdkSessionId === undefined) await store.deleteTranscript(sessionId, simplified.sdkSessionId);
         else progress = { ...learn, sdkSessionId: simplified.sdkSessionId };
+        let simplerSession: Session | undefined;
         switch (target.kind) {
           // The Briefing is shared with Grill.
           case "briefing":
-            await store.write({
+            simplerSession = {
               ...session,
               briefing: withSimplerSummary(session, simplified.simpler, simplified.writtenIn),
-            });
+            };
             break;
           case "sideAnswer":
             progress = {
@@ -360,7 +386,10 @@ export function createLearnCommands(
             };
             break;
         }
-        await store.writeLearn(sessionId, progress);
+        await store.writeRecords(
+          sessionId,
+          simplerSession === undefined ? { learn: progress } : { session: simplerSession, learn: progress },
+        );
         return;
       }
     }

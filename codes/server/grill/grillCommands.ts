@@ -6,7 +6,7 @@ import { stringsFor } from "../../shared/strings";
 import { grillWithAdditionsIn, withExplanationAsFeedback } from "../../shared/translationAdditions";
 import { overlayGrill, overlaySession } from "../../shared/translations";
 import type { GrillTutor } from "../claude/tutor";
-import { GrillRuleError, RetryWithCommandError } from "../errors";
+import { FilesNotWrittenError, GrillRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
@@ -62,8 +62,10 @@ export function createGrillCommands(
     const rounds = progress.rounds.map((round) =>
       round.number === plan.number ? withChoicesShuffled(round, sessionId) : round,
     );
-    await store.write({ ...session, glossary: glossaryWith(session.glossary, built.newGlossaryTerms) });
-    await store.writeGrill(sessionId, { ...progress, rounds, sdkSessionId: built.sdkSessionId });
+    await store.writeRecords(sessionId, {
+      session: { ...session, glossary: glossaryWith(session.glossary, built.newGlossaryTerms) },
+      grill: { ...progress, rounds, sdkSessionId: built.sdkSessionId },
+    });
   }
 
   // Claude writes the Summary of the progress saved now, replacing any older one.
@@ -117,9 +119,11 @@ export function createGrillCommands(
       }),
       graded.writtenIn,
     );
-    const saved = await store.write({ ...session, glossary: glossaryWith(session.glossary, graded.newGlossaryTerms) });
     const answered = { ...progress, sdkSessionId: graded.sdkSessionId };
-    await store.writeGrill(sessionId, answered);
+    const saved = await store.writeRecords(sessionId, {
+      session: { ...session, glossary: glossaryWith(session.glossary, graded.newGlossaryTerms) },
+      grill: answered,
+    });
     return { session: saved, grill: answered };
   }
 
@@ -152,8 +156,11 @@ export function createGrillCommands(
           await store.writeGrill(sessionId, atBriefing);
           return;
         }
-        const sdkSessionId = await writeBriefing(store, tutor, sessionId, session, context, language);
-        await store.writeGrill(sessionId, { ...atBriefing, sdkSessionId });
+        const briefed = await writeBriefing(store, tutor, sessionId, session, context, language);
+        await store.writeRecords(sessionId, {
+          session: briefed.session,
+          grill: { ...atBriefing, sdkSessionId: briefed.sdkSessionId },
+        });
         return;
       }
 
@@ -166,7 +173,18 @@ export function createGrillCommands(
         const plan = planNextRound(grill, session.ideas);
         const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, grill.sdkSessionId, context, language);
         const progress = { ...grill, sdkSessionId: looked.sdkSessionId };
-        if (looked.sdkSessionId !== grill.sdkSessionId) await store.writeGrill(sessionId, progress);
+        // Saved before the Round is built, so a Retry never looks the ideas up again.
+        if (looked.session !== session) {
+          try {
+            await store.writeRecords(sessionId, { session: looked.session, grill: progress });
+          } catch (error) {
+            // Saved but not its files: accepting again goes on to Round 1, writing them too.
+            if (error instanceof FilesNotWrittenError && looked.allFound) {
+              throw new RetryWithCommandError({ type: "acceptBriefing" }, error);
+            }
+            throw error;
+          }
+        }
         // Grill stays at the Briefing so the learner can keep or remove what wasn't found.
         if (!looked.allFound) return;
 
@@ -202,15 +220,27 @@ export function createGrillCommands(
         if (grill === null) throw new GrillRuleError("Grill hasn't started yet.");
         // A written Answer goes to Claude, picks to the app's check: the rules refuse either on a Question of the
         // other format, or one already closed.
-        const answered =
-          command.answer === undefined
-            ? await checkPicks(sessionId, grill, command.questionId, command.picked ?? [])
-            : await gradeAnswer(sessionId, grill, command.questionId, command.answer, context);
+        let answered: Answered;
+        try {
+          answered =
+            command.answer === undefined
+              ? await checkPicks(sessionId, grill, command.questionId, command.picked ?? [])
+              : await gradeAnswer(sessionId, grill, command.questionId, command.answer, context);
+        } catch (error) {
+          // The Verdicts are saved but not their files: an Answer that finished Grill goes on to the Summary, which
+          // writes them too.
+          if (error instanceof FilesNotWrittenError && (await store.readGrill(sessionId))?.stage === "finished") {
+            throw new RetryWithCommandError({ type: "writeSummary" }, error);
+          }
+          throw error;
+        }
         // The Verdicts are saved first, so a Summary that fails never loses them, and Retry writes only the Summary.
         if (answered.grill.stage === "finished") {
           try {
             await writeSummary(sessionId, answered.session, answered.grill, context);
           } catch (error) {
+            // A Summary saved but not its files: Retry only writes them.
+            if (error instanceof FilesNotWrittenError) throw error;
             throw new RetryWithCommandError({ type: "writeSummary" }, error);
           }
         }
@@ -236,8 +266,10 @@ export function createGrillCommands(
           applyGrillEvent(grill, session.ideas, { type: "hintGiven", questionId: question.id, hint: hinted.hint }),
           hinted.writtenIn,
         );
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, hinted.newGlossaryTerms) });
-        await store.writeGrill(sessionId, { ...progress, sdkSessionId: hinted.sdkSessionId });
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, hinted.newGlossaryTerms) },
+          grill: { ...progress, sdkSessionId: hinted.sdkSessionId },
+        });
         return;
       }
 
@@ -276,8 +308,10 @@ export function createGrillCommands(
           }),
           explained.writtenIn,
         );
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, explained.newGlossaryTerms) });
-        await store.writeGrill(sessionId, { ...progress, sdkSessionId: explained.sdkSessionId });
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, explained.newGlossaryTerms) },
+          grill: { ...progress, sdkSessionId: explained.sdkSessionId },
+        });
         return;
       }
 
@@ -300,11 +334,13 @@ export function createGrillCommands(
             .flatMap((round) => round.questions)
             .filter((open) => !isQuestionClosed(open)),
         });
-        await store.write({ ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) });
-        await store.writeGrill(sessionId, {
-          ...grill,
-          sideQuestions: [...grill.sideQuestions, { question, ...answered.sideAnswer }],
-          sdkSessionId: answered.sdkSessionId,
+        await store.writeRecords(sessionId, {
+          session: { ...session, glossary: glossaryWith(session.glossary, answered.newGlossaryTerms) },
+          grill: {
+            ...grill,
+            sideQuestions: [...grill.sideQuestions, { question, ...answered.sideAnswer }],
+            sdkSessionId: answered.sdkSessionId,
+          },
         });
         return;
       }
@@ -327,12 +363,13 @@ export function createGrillCommands(
           text,
         });
         let progress: GrillProgress = { ...grill, sdkSessionId: simplified.sdkSessionId };
+        let simplerSession: Session | undefined;
         switch (target.kind) {
           case "briefing":
-            await store.write({
+            simplerSession = {
               ...session,
               briefing: withSimplerSummary(session, simplified.simpler, simplified.writtenIn),
-            });
+            };
             break;
           case "feedback":
             progress = applyGrillEvent(progress, session.ideas, {
@@ -350,7 +387,11 @@ export function createGrillCommands(
             };
             break;
         }
-        await store.writeGrill(sessionId, grillWithAdditionsIn(grill, progress, simplified.writtenIn));
+        const simpler = grillWithAdditionsIn(grill, progress, simplified.writtenIn);
+        await store.writeRecords(
+          sessionId,
+          simplerSession === undefined ? { grill: simpler } : { session: simplerSession, grill: simpler },
+        );
         return;
       }
 

@@ -9,7 +9,14 @@ import { mergeGlossary } from "../claude/stepCaller";
 import type { CommandContext } from "./service";
 import type { SessionStore } from "./store";
 
-// Writes the Briefing in the Mode's conversation and saves it on the Session. Returns the conversation it started.
+export type Briefed = {
+  // The Session with the Briefing, its Key ideas and glossary on it, not yet saved.
+  session: Session;
+  // The Mode's conversation the Briefing started.
+  sdkSessionId: string;
+};
+
+// Writes the Briefing in the Mode's conversation. The caller saves the Session with the Mode's progress, together.
 export async function writeBriefing(
   store: SessionStore,
   tutor: Pick<ModeSteps, "brief">,
@@ -18,16 +25,18 @@ export async function writeBriefing(
   context: CommandContext,
   // The Language Setting, read when the busy message is shown.
   language: () => Language,
-): Promise<string> {
+): Promise<Briefed> {
   context.setBusy(stringsFor(language()).server.busy.readingDocuments);
   const briefed = await tutor.brief({ session, sessionFolder: store.sessionFolder(sessionId), signal: context.signal });
-  await store.write({
-    ...session,
-    briefing: { summary: briefed.summary, writtenIn: briefed.writtenIn },
-    ideas: briefed.ideas,
-    glossary: glossaryWith(session.glossary, briefed.glossary),
-  });
-  return briefed.sdkSessionId;
+  return {
+    session: {
+      ...session,
+      briefing: { summary: briefed.summary, writtenIn: briefed.writtenIn },
+      ideas: briefed.ideas,
+      glossary: glossaryWith(session.glossary, briefed.glossary),
+    },
+    sdkSessionId: briefed.sdkSessionId,
+  };
 }
 
 // New terms join the glossary unless it has the term already in any version (as written, or as shown in either
@@ -52,6 +61,7 @@ export function withSimplerSummary(
 }
 
 export type LookedUp = {
+  // The Session with what was found, not yet saved: the very Session given when there was nothing to look up.
   session: Session;
   // The Mode's conversation after the lookup (unchanged when there was nothing to look up).
   sdkSessionId: string | undefined;
@@ -60,8 +70,8 @@ export type LookedUp = {
   allFound: boolean;
 };
 
-// An added idea is looked up once; one the Documents don't cover stays flagged, and Start again keeps it. The Session
-// is saved with what was found; the caller saves the Mode's conversation id.
+// An added idea is looked up once; one the Documents don't cover stays flagged, and Start again keeps it. The caller
+// saves the Session with the Mode's conversation id, together, before any other Claude call.
 export async function lookUpAddedIdeas(
   store: SessionStore,
   tutor: Pick<ModeSteps, "findSources">,
@@ -83,16 +93,15 @@ export async function lookUpAddedIdeas(
     signal: context.signal,
   });
   const sourcesOf = new Map(found.sources.map(({ ideaId, sources }) => [ideaId, sources]));
-  const saved = await store.write({
-    ...session,
-    ideas: session.ideas.map((idea) => {
-      const sources = sourcesOf.get(idea.id);
-      if (sources === undefined) return idea;
-      return sources.length > 0 ? { ...idea, sources } : { ...idea, notInDocuments: true };
-    }),
-  });
   return {
-    session: saved,
+    session: {
+      ...session,
+      ideas: session.ideas.map((idea) => {
+        const sources = sourcesOf.get(idea.id);
+        if (sources === undefined) return idea;
+        return sources.length > 0 ? { ...idea, sources } : { ...idea, notInDocuments: true };
+      }),
+    },
     sdkSessionId: found.sdkSessionId,
     allFound: found.sources.every(({ sources }) => sources.length > 0),
   };

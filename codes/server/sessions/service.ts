@@ -4,9 +4,10 @@
 import { grillAsShown } from "../../shared/grillLimits";
 import { modeOfCommand, modesWorkedFor, modeStartedOverBy } from "../../shared/modes";
 import type { Language, Mode, SessionCommand, SessionEvent, SessionView } from "../../shared/schemas";
+import { stringsFor } from "../../shared/strings";
 import { translationOffer } from "../../shared/translationPieces";
 import { overlayRecords } from "../../shared/translations";
-import { RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
+import { FilesNotWrittenError, RetryWithCommandError, RuleError, SessionNotFoundError } from "../errors";
 import type { SessionStore } from "./store";
 
 type BusyProgress = NonNullable<NonNullable<SessionView["busy"]>["progress"]>;
@@ -64,9 +65,10 @@ type SessionState = {
 // A shared command (Briefing edits, model, title, glossary) calls no Claude, so the error shown stays with its Retry:
 // switching the model, say, before retrying. Its own failure is answered to the request instead, never shown in its
 // place. A Mode's command replaces the shown error, as does its own failure; so does translateSession, the shared
-// command that calls Claude, whose failure both Modes' pages show.
+// command that calls Claude, whose failure both Modes' pages show, and writeFiles, the Retry of a save whose files
+// weren't written.
 const keepsShownError = (command: SessionCommand): boolean =>
-  modeOfCommand(command) === "shared" && command.type !== "translateSession";
+  modeOfCommand(command) === "shared" && command.type !== "translateSession" && command.type !== "writeFiles";
 
 // `language` is read whenever a view is built, and whenever a Session is opened, to bring its saved files into it.
 export function createSessionService(
@@ -185,10 +187,14 @@ export function createSessionService(
         const answered = error instanceof SessionNotFoundError || error instanceof RuleError;
         if (answered || keepsShownError(command)) throw error;
         console.error(error);
-        state.error = {
-          command: error instanceof RetryWithCommandError ? error.command : command,
-          message: error instanceof Error ? error.message : String(error),
-        };
+        state.error =
+          // The work is saved: Retry only writes the files.
+          error instanceof FilesNotWrittenError
+            ? { command: { type: "writeFiles" }, message: stringsFor(language()).server.filesNotWritten(error.message) }
+            : {
+                command: error instanceof RetryWithCommandError ? error.command : command,
+                message: error instanceof Error ? error.message : String(error),
+              };
       }
     } finally {
       state.busy = null;

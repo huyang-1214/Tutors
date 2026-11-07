@@ -36,6 +36,7 @@ import { countWords } from "../../shared/words";
 import {
   DocumentError,
   DocumentNotFoundError,
+  FilesNotWrittenError,
   InvalidFolderError,
   SessionNameError,
   SessionNotFoundError,
@@ -105,9 +106,13 @@ export type SessionStore = {
   writeLearn(sessionId: string, learn: LearnProgress): Promise<void>;
   // A Session's records together: the Session and each Mode's progress (null before that Mode starts).
   readRecords(sessionId: string): Promise<SessionRecords>;
-  // Saves the records given, as `write`, `writeGrill` and `writeLearn` do, rendering their files once. A Mode's
-  // progress given as null (not started) is left as it is.
-  writeRecords(sessionId: string, records: Partial<SessionRecords>): Promise<void>;
+  // Saves the records given, as `write`, `writeGrill` and `writeLearn` do, but every record before any file is
+  // rendered, and the files once. A Mode's progress given as null (not started) is left as it is. Returns the Session
+  // as saved, or as it is when not given.
+  writeRecords(sessionId: string, records: Partial<SessionRecords>): Promise<Session>;
+  // Writes the Session's files again from its saved records: the glossary file, the Summary file and Learn's saved
+  // pages.
+  writeFiles(sessionId: string): Promise<void>;
   // Renders the Summary file and Learn's saved pages again when they were last rendered in another Language than the
   // current one: how they follow a switch once the Session is opened.
   renderFilesInLanguage(sessionId: string): Promise<void>;
@@ -207,10 +212,13 @@ export function createSessionStore(
     return text === null ? null : parseRecord(learnProgressSchema, text, `The Learn progress of “${sessionId}”`);
   };
 
+  const writeGlossaryFile = (folder: string, session: Session): Promise<void> =>
+    writeTextAtomically(join(folder, glossaryFile), renderGlossaryFile(session.glossary));
+
   // The record and the glossary file rendered from it, written together on every save.
   const writeRecord = async (folder: string, session: Session): Promise<void> => {
     await writeJsonAtomically(join(folder, recordFile), sessionSchema.parse(session));
-    await writeTextAtomically(join(folder, glossaryFile), renderGlossaryFile(session.glossary));
+    await writeGlossaryFile(folder, session);
   };
 
   // Rendered while Grill has a Summary, removed otherwise.
@@ -282,14 +290,16 @@ export function createSessionStore(
   };
 
   // Saves the records given (a Mode's progress given as null is left as it is), stamping the Session's updatedAt,
-  // and renders the files they show once. Returns the Session as saved, or as it is when not given.
+  // and then renders the files they show, once. Every record is written before any file is rendered, so a file that
+  // can't be written never loses a record: that fails as a FilesNotWrittenError. Returns the Session as saved, or as it
+  // is when not given.
   const saveRecords = async (sessionId: string, records: Partial<SessionRecords>): Promise<Session> => {
     // Only a Session that exists can be saved: a write never creates a folder.
     let session = await read(sessionId);
     const folder = sessionFolder(sessionId);
     if (records.session !== undefined) {
       session = { ...records.session, updatedAt: new Date().toISOString() };
-      await writeRecord(folder, session);
+      await writeJsonAtomically(join(folder, recordFile), sessionSchema.parse(session));
     }
     const changed: { grill?: GrillProgress | null; learn?: LearnProgress | null } = {};
     if (records.grill !== undefined && records.grill !== null) {
@@ -309,7 +319,12 @@ export function createSessionStore(
       if (changed.grill === undefined) changed.grill = await readGrill(sessionId);
       if (changed.learn === undefined) changed.learn = await readLearn(sessionId);
     }
-    await renderFiles(sessionId, session, changed);
+    try {
+      if (records.session !== undefined) await writeGlossaryFile(folder, session);
+      await renderFiles(sessionId, session, changed);
+    } catch (error) {
+      throw new FilesNotWrittenError(error);
+    }
     return session;
   };
 
@@ -544,8 +559,13 @@ export function createSessionStore(
       return { session: await read(sessionId), grill: await readGrill(sessionId), learn: await readLearn(sessionId) };
     },
 
-    async writeRecords(sessionId, records) {
-      await saveRecords(sessionId, records);
+    writeRecords: saveRecords,
+
+    async writeFiles(sessionId) {
+      const session = await readLive(sessionId);
+      const folder = sessionFolder(sessionId);
+      await writeGlossaryFile(folder, session);
+      await renderFiles(sessionId, session, { grill: await readGrill(sessionId), learn: await readLearn(sessionId) });
     },
 
     async renderFilesInLanguage(sessionId) {

@@ -1,6 +1,6 @@
-// The text the server writes for the learner: busy messages, Translate's messages, the Summary file, the saved
-// Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch problems, why a Page set wasn't
-// saved, and the folder picker's descriptions.
+// The text the server writes for the learner: busy messages, Translate's messages, a save whose files weren't written,
+// the Summary file, the saved Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch
+// problems, why a Page set wasn't saved, and the folder picker's descriptions.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation, WebProblem } from "../schemas";
 import { labelStrings } from "./labels";
@@ -129,6 +129,9 @@ const en = {
       `Couldn't translate ${listed(pieces, ", ", " and ")}, and then translating stopped: ${sentence(reason, ".")} Retry translates what is still missing.`,
     nothingMissing: "Nothing in this Session is left to translate.",
   },
+  // A save kept the records but couldn't write the Session's files, as `reason` says; Retry writes them again.
+  filesNotWritten: (reason: string): string =>
+    `Your work is saved, but the Session's files couldn't be updated: ${sentence(reason, ".")} Retry updates them.`,
   // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
   // "Round 1, Q2", "— I don't know —"…) are the Summary screen's own, and the Status, Level and Verdict names are
   // shared labels.
@@ -235,6 +238,7 @@ const zh: ServerStrings = {
       `没能翻译${listed(pieces, "、", "和")}，之后翻译中断了：${sentence(reason, "。")}点重试会翻译还没翻译的部分。`,
     nothingMissing: "这个会话没有要翻译的内容了。",
   },
+  filesNotWritten: (reason) => `你的进度已保存，但没能更新会话的文件：${sentence(reason, "。")}点重试会更新它们。`,
   summary: {
     ideaStanding: (title, status, level) => `**${title}**（${status} · ${level}）`,
     withTakeaway: (standing, takeaway) => `${standing}：${takeaway}`,

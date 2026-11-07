@@ -49,6 +49,14 @@ export class RetryWithCommandError extends Error {
   }
 }
 
+// A save kept every record but couldn't write the files rendered from them (the glossary file, the Summary file,
+// Learn's saved pages): the work is saved, so Retry writes the files again (`writeFiles`) instead of repeating it.
+export class FilesNotWrittenError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 // A command the Session's state doesn't allow. It changes nothing and is answered at once, not stored as the error.
 export class RuleError extends Error {}
 

@@ -549,6 +549,9 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteNote"), noteId: z.string() }),
   // Translates every piece of the Session missing in the current Language, the Briefing first.
   z.object({ type: z.literal("translateSession") }),
+  // Writes the Session's files again from its saved records, with no Claude call: Retry after a save that kept the
+  // records but couldn't write the files.
+  z.object({ type: z.literal("writeFiles") }),
 ]);
 export type SharedCommand = z.infer<typeof sharedCommandSchema>;
 

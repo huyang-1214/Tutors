@@ -118,6 +118,11 @@ export function createSharedCommands(
       }
 
       // The title is only shown, so any text will do; the folder name keeps the stricter rules.
+      case "writeFiles": {
+        await store.writeFiles(sessionId);
+        return;
+      }
+
       case "renameSession": {
         const session = await store.read(sessionId);
         const title = command.title.trim();
