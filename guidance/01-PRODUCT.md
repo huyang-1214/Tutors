@@ -10,7 +10,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Mode** | How a Session is studied: **Learn** or **Grill**. Each Mode has its own progress and its own Claude conversation. There is **no End**: leaving the page pauses a Mode. |
 | **Sessions folder** | A parent folder that holds many Session folders. You can list several and switch between them; one is open at a time. |
 | **Document** | A file you give the Session (PDF, DOCX, PPTX, XLSX, CSV, HTML, TXT, MD). |
-| **Directions** | What to focus on, why, and how deep (free text). |
+| **Directions** | What to focus on, why, and how deep (free text, ≤2000 characters). Editable at any Stage from the Session top bar ("✏ Directions", no confirmation): everything Claude writes from then on, in either Mode, follows the new text (the next Lesson, a Lesson written again, Review lessons, Rounds, Hints, Side questions), and each Mode's Claude conversation is told once that they changed. Nothing already written is rewritten: the Briefing, Key ideas, Lessons, Quizzes, Rounds and Summary history stay; the Grill Summary and a Copy show the current text. |
 | **Briefing** | Claude's plain-language summary plus 5–12 Key ideas and a starting glossary. You edit the ideas, then Start. Written **once**, by whichever Mode starts first. |
 | **Key idea** | One thing from the Documents you must understand. The unit progress is tracked by. Ids `i1`, `i2`, … |
 | **Round** | Grill: a batch of up to 5 Questions. |

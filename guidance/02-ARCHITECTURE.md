@@ -191,7 +191,8 @@ Session id = folder name = name typed on the form. Never moved or renamed (the S
 SourceLocation { file, page?, slide?, sheet?, heading? }          // file = the Document's bare name
 Session {
   id, title, createdAt, updatedAt, model: "claude-opus-5-5"|"claude-sonnet-5-5",
-  directions, copiedFrom?, startedWith?: Mode, removedAt?,
+  directions, directionsChangedAt?,                                // stamped by setDirections
+  copiedFrom?, startedWith?: Mode, removedAt?,
   files: { name, type, path, sha256, extractedPath?, pdfExportPath?, address? }[]   // ≥1; address: a web Document's
   webLinks?: { address, reach: "under"|"linked", clicks? }[]            // the Web links given (http/https), each with its
                                                                         // Reach (clicks 1–3 for "linked"); a plain string
@@ -211,7 +212,8 @@ Session {
 // picked / chosenIndexes and the quote stay on the original. A choice Question closing takes each Translation's own
 // explanation as that Translation's feedback, so the Round stays translated.
 GrillProgress {
-  status: "briefing"|"active"|"final"|"finished", sdkSessionId?,
+  status: "briefing"|"active"|"final"|"finished", sdkSessionId?, directionsToldAt?,   // the Directions edit its
+                                                                                       // conversation knows of
   ideaProgress: { ideaId, status: "unseen"|"missed"|"partial"|"understood", level: 1|2|3|4 }[]
   rounds: { number, kind: "normal"|"final", questions: Question[1..5], ⟨T⟩ }[]
   sideQuestions: { question, answer, location?, isHint?, simpler?, ⟨T⟩ }[]
@@ -228,7 +230,7 @@ Question { id: "r2q3", text, ideaIds[≥1], level, format?: "open"|"single"|"mul
            // single / multiple = a choice Question: choices (in the app's shuffled order), correctIndexes, explanation
            //   and quote are written with it; its Answer is `picked` (sorted indexes into choices); once closed,
            //   feedback = explanation
-LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, lessons: Lesson[], sideQuestions: SideQuestion[] }
+LearnProgress { status: "briefing"|"active"|"finished", sdkSessionId?, directionsToldAt?, lessons: Lesson[], sideQuestions: SideQuestion[] }
 Lesson { number, kind: "idea"|"review", ideaIds, createdAt, fileName,
          content: { title, whyItMatters,
                     sections: { heading, text, sources[≥1], ideaIds?, addedFromQuestion?, visual?: Visual }[],
@@ -345,7 +347,7 @@ Errors: `{ error: string }`. `SessionNotFoundError`, `CrawlNotFoundError` → 40
 Served files use `x-content-type-options: nosniff`; only PDF/TXT/MD/extracted text get viewer content types, anything else downloads (no Document ever runs as a web page).
 
 ### Commands (`SessionCommand.type`)
-- **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`, `translateSession` (no arguments: translates every piece missing in the current Language, the Briefing first; refused with 409 when none is).
+- **Shared:** `updateBriefing {ideas:[{id?, title, description}]}`, `setModel {model}`, `renameSession {title}`, `setDirections {directions}` (trimmed, ≤2000, any Stage; queued behind a running call), `editGlossaryTerm {term, newTerm, definition}`, `deleteGlossaryTerm {term}`, `addNote {text, ideaId?}`, `editNote {noteId, text, ideaId?}`, `deleteNote {noteId}`, `translateSession` (no arguments: translates every piece missing in the current Language, the Briefing first; refused with 409 when none is).
 - **Grill:** `start`, `acceptBriefing`, `answer {questionId, answer?, picked?}` (`answer`, the text, for an Open answer, graded by Claude; `picked`, option indexes, for a choice Question, checked by the app with no Claude call and no busy message: Single exactly one, Multiple at least one, each a valid option picked once; the wrong one for the Question's format, or a closed Question, is a 409 rule error), `hint {questionId}`, `giveUp {questionId}` (on a choice Question no Claude call: its explanation is the feedback), `nextRound`, `sideQuestion {question}`, `simplify {target: {kind:"briefing"} | {kind:"feedback", questionId} | {kind:"sideAnswer", sideQuestionIndex}}`, `writeSummary`, `startOver`, `compact`, `clearSideQuestions`.
 - **Learn:** `learnStart`, `learnAcceptBriefing {ideaId?}`, `openLesson {ideaId?}`, `answerQuiz {lessonNumber, questionIndex, chosenIndexes}`, `openReviewLesson`, `learnSideQuestion {question}`, `learnSimplify {sideQuestionIndex}`, `regenerateLesson {lessonNumber}`, `addAnswerToLesson {lessonNumber, sideQuestionIndex}`, `learnStartOver`, `learnCompact`, `learnClearSideQuestions`.
 

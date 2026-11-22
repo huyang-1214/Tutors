@@ -124,7 +124,7 @@ describe("the top bar", () => {
     render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
 
     expect(screen.getByRole("button", { name: "← Grill" }).title).toBe("Back to Grill");
-    expect(screen.getByText("Water cycle").title).toBe("🔒 Directions: Focus on rain.");
+    expect(screen.getByText("Water cycle").title).toBe("Directions: Focus on rain.");
     expect(screen.queryByRole("button", { name: /End/ })).toBeNull();
   });
 
@@ -263,6 +263,69 @@ describe("✏ Rename", () => {
   });
 });
 
+describe("✏ Directions", () => {
+  it("sits by ✏ Rename and opens an editor holding the current Directions", async () => {
+    const { user } = renderBar();
+    const rename = button("✏ Rename");
+    const directions = button("✏ Directions");
+
+    expect(rename.nextElementSibling).toBe(directions);
+    expect(directions.title).toBe("Change what Claude focuses on from now on; what's already written stays as it is");
+    await user.click(directions);
+
+    const dialog = screen.getByRole("dialog", { name: "Directions" });
+    expect(dialog.textContent).toContain(
+      "What to focus on, why, and how deep. Claude follows them in everything it writes from now on, in Learn and Grill; what's already written stays as it is.",
+    );
+    const editor = screen.getByRole("textbox", { name: "Directions" }) as HTMLTextAreaElement;
+    expect(editor.value).toBe("Focus on rain.");
+    expect(editor.maxLength).toBe(2000);
+  });
+
+  it("saves on Save, with no confirmation, and closes once the server takes it", async () => {
+    const { user, sent } = renderBar();
+
+    await user.click(button("✏ Directions"));
+    const editor = screen.getByRole("textbox", { name: "Directions" });
+    await user.clear(editor);
+    await user.type(editor, "Focus on rivers.");
+    await user.click(button("Save"));
+
+    expect(sent).toEqual([{ type: "setDirections", directions: "Focus on rivers." }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("sends nothing when the Directions are unchanged, or on Cancel", async () => {
+    const { user, sent } = renderBar();
+
+    await user.click(button("✏ Directions"));
+    await user.type(screen.getByRole("textbox", { name: "Directions" }), "  ");
+    await user.click(button("Save"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(button("✏ Directions"));
+    await user.type(screen.getByRole("textbox", { name: "Directions" }), " Rivers too.");
+    await user.click(button("Cancel"));
+
+    expect(sent).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays open with the text when the server refuses it, and can't save while Claude is busy", async () => {
+    const refused = renderBar(null, () => null);
+    await refused.user.click(button("✏ Directions"));
+    await refused.user.type(screen.getByRole("textbox", { name: "Directions" }), " Rivers too.");
+    await refused.user.click(button("Save"));
+    expect((screen.getByRole("textbox", { name: "Directions" }) as HTMLTextAreaElement).value).toBe(
+      "Focus on rain. Rivers too.",
+    );
+    cleanup();
+
+    const busy = renderBar({ command: { type: "nextRound" }, message: "Building the next round…" });
+    await busy.user.click(button("✏ Directions"));
+    expect(button("Save").disabled).toBe(true);
+  });
+});
+
 describe("the top bar in Chinese", () => {
   it("shows its buttons, titles, model select and rename form in Chinese", async () => {
     renderInChinese(
@@ -277,7 +340,7 @@ describe("the top bar in Chinese", () => {
     const user = userEvent.setup();
 
     expect(screen.getByRole("button", { name: "← 学习" }).title).toBe("返回学习");
-    expect(screen.getByText("Water cycle").title).toBe("🔒 学习方向：（无）");
+    expect(screen.getByText("Water cycle").title).toBe("学习方向：（无）");
     expect(screen.getByRole("button", { name: "🔥 考问" }).title).toBe("考问：不断提问，直到你真正理解");
     expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "模型" })).toBeTruthy();
@@ -288,6 +351,25 @@ describe("the top bar in Chinese", () => {
 
     await user.click(screen.getByRole("button", { name: "✏ 重命名" }));
     expect(screen.getByRole("textbox", { name: "会话标题" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
+  });
+
+  it("edits the Directions in Chinese", async () => {
+    renderInChinese(
+      <SessionTopBar mode="learn" session={session} busy={null} subtitle="导读" send={heldSend().send} />,
+    );
+    const user = userEvent.setup();
+
+    const directions = screen.getByRole("button", { name: "✏ 学习方向" });
+    expect(directions.title).toBe("修改 Claude 此后侧重的内容；已写好的内容保持不变");
+    await user.click(directions);
+
+    const dialog = screen.getByRole("dialog", { name: "学习方向" });
+    expect(dialog.textContent).toContain(
+      "侧重什么、为什么、学到多深。此后 Claude 在学习和考问中写的所有内容都会遵循它；已写好的内容保持不变。",
+    );
+    expect((screen.getByRole("textbox", { name: "学习方向" }) as HTMLTextAreaElement).value).toBe("Focus on rain.");
     expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "取消" })).toBeTruthy();
   });

@@ -16,6 +16,7 @@ import { overlayLearn, overlaySession } from "../../shared/translations";
 import type { LearnTutor } from "../claude/learnTutor";
 import { FilesNotWrittenError, LearnRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
+import { conversationAfter, conversationOf } from "../sessions/conversation";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 import {
@@ -56,7 +57,7 @@ export function createLearnCommands(
       session: seen.session,
       sessionFolder: store.sessionFolder(sessionId),
       signal: context.signal,
-      sdkSessionId: learn.sdkSessionId,
+      ...conversationOf(learn),
       idea: ideaOf(seen.session, idea.id),
       lessonNumber: nextLessonNumber(learn),
       lessonsDone: seen.learn.lessons,
@@ -67,7 +68,7 @@ export function createLearnCommands(
     const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
     await store.writeRecords(sessionId, {
       session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
-      learn: { ...progress, sdkSessionId: written.sdkSessionId },
+      learn: { ...progress, ...conversationAfter(session, written.sdkSessionId) },
     });
   }
 
@@ -86,7 +87,7 @@ export function createLearnCommands(
         const briefed = await writeBriefing(store, tutor, sessionId, session, context, language);
         await store.writeRecords(sessionId, {
           session: briefed.session,
-          learn: { ...atBriefing, sdkSessionId: briefed.sdkSessionId },
+          learn: { ...atBriefing, ...conversationAfter(session, briefed.sdkSessionId) },
         });
         return;
       }
@@ -98,8 +99,8 @@ export function createLearnCommands(
         const session = await store.read(sessionId);
         // Checked before any call, so an idea the rules refuse never costs one.
         ideaToTeach(learn, session.ideas, null, command.ideaId);
-        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn.sdkSessionId, context, language);
-        const progress = { ...learn, sdkSessionId: looked.sdkSessionId };
+        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, learn, context, language);
+        const progress = { ...learn, ...looked.conversation };
         // Learn stays at the Briefing so the learner can keep or remove what wasn't found.
         if (!looked.allFound) {
           await store.writeRecords(sessionId, { session: looked.session, learn: progress });
@@ -155,7 +156,7 @@ export function createLearnCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: learn.sdkSessionId,
+          ...conversationOf(learn),
           ideas: group.ideaIds.map((ideaId) => ideaOf(seen.session, ideaId)),
           lessonNumber,
           number: group.number,
@@ -166,7 +167,7 @@ export function createLearnCommands(
         const progress = applyLearnEvent(learn, session.ideas, { type: "lessonWritten", lesson });
         await store.writeRecords(sessionId, {
           session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
-          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+          learn: { ...progress, ...conversationAfter(session, written.sdkSessionId) },
         });
         return;
       }
@@ -186,7 +187,7 @@ export function createLearnCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: learn.sdkSessionId,
+          ...conversationOf(learn),
           // The Lesson and the answer as the learner sees them.
           lesson: lessonToRewrite(seen.learn, lesson.number),
           asked: seen.learn.sideQuestions[command.sideQuestionIndex] ?? asked,
@@ -203,7 +204,7 @@ export function createLearnCommands(
         });
         await store.writeRecords(sessionId, {
           session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
-          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+          learn: { ...progress, ...conversationAfter(session, written.sdkSessionId) },
         });
         return;
       }
@@ -251,7 +252,7 @@ export function createLearnCommands(
         });
         await store.writeRecords(sessionId, {
           session: { ...session, glossary: glossaryWith(session.glossary, written.newGlossaryTerms) },
-          learn: { ...progress, sdkSessionId: written.sdkSessionId },
+          learn: { ...progress, ...conversationAfter(session, written.sdkSessionId) },
         });
         if (learn.sdkSessionId !== undefined && learn.sdkSessionId !== written.sdkSessionId) {
           await store.deleteTranscript(sessionId, learn.sdkSessionId);
@@ -287,7 +288,7 @@ export function createLearnCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: learn.sdkSessionId,
+          ...conversationOf(learn),
           question,
           lesson: seen.learn.lessons.find(({ number }) => number === command.lessonNumber),
         });
@@ -296,7 +297,7 @@ export function createLearnCommands(
           learn: {
             ...learn,
             sideQuestions: [...learn.sideQuestions, { question, ...answered.sideAnswer }],
-            sdkSessionId: answered.sdkSessionId,
+            ...conversationAfter(session, answered.sdkSessionId),
           },
         });
         return;
@@ -353,14 +354,14 @@ export function createLearnCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: learn.sdkSessionId,
+          ...conversationOf(learn),
           text,
         });
         // Learn's first kept conversation must start with /teach, which can't share a prompt with /wait-what: with
         // no conversation of Learn's yet (Grill wrote the Briefing), this one is a one-off, forgotten at once.
         let progress = learn;
         if (learn.sdkSessionId === undefined) await store.deleteTranscript(sessionId, simplified.sdkSessionId);
-        else progress = { ...learn, sdkSessionId: simplified.sdkSessionId };
+        else progress = { ...learn, ...conversationAfter(session, simplified.sdkSessionId) };
         let simplerSession: Session | undefined;
         switch (target.kind) {
           // The Briefing is shared with Grill.

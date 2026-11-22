@@ -104,7 +104,7 @@ describe("while Claude is busy", () => {
         return <BriefingScreen mode="grill" view={view} send={send} />;
       },
       {
-        enabled: ["← Grill", "✏ Rename", "📘 Learn", "⧉ Copy as new session", "🌙", "Not now"],
+        enabled: ["← Grill", "✏ Rename", "✏ Directions", "📘 Learn", "⧉ Copy as new session", "🌙", "Not now"],
         disabled: [
           "Translate",
           "Retry",
@@ -130,6 +130,7 @@ describe("while Claude is busy", () => {
         enabled: [
           "← Grill",
           "✏ Rename",
+          "✏ Directions",
           "💡 Key ideas 0/2 ▾",
           "📘 Learn",
           "↺ Start over",
@@ -167,6 +168,7 @@ describe("while Claude is busy", () => {
         enabled: [
           "← Grill",
           "✏ Rename",
+          "✏ Directions",
           "💡 Key ideas 0/2 ▾",
           "📘 Learn",
           "↺ Start over",
@@ -205,6 +207,7 @@ describe("while Claude is busy", () => {
         enabled: [
           "← Grill",
           "✏ Rename",
+          "✏ Directions",
           "📘 Learn",
           "↺ Start over",
           "⧉ Copy as new session",
@@ -282,6 +285,7 @@ describe("while Claude is busy", () => {
       enabled: [
         "← Learn",
         "✏ Rename",
+        "✏ Directions",
         "🔥 Grill",
         "↺ Start over",
         "⧉ Copy as new session",

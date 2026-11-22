@@ -28,6 +28,7 @@ import { learnInstructions } from "./instructions";
 import {
   conversationRequest,
   createModeSteps,
+  directionsNews,
   type ConversationCall,
   type ModeSetup,
   type ModeSteps,
@@ -112,6 +113,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
     ...conversationRequest(learnSetup, language(), call),
     fileNames: call.session.files.map(({ name }) => name),
     freshContext: freshContext(call.session),
+    directionsChanged: directionsNews(call),
     newConversationCommand: learnSetup.newConversationCommand,
   });
   // Every Lesson step: the Visual checks join its soft check, and each Visual still breaking them after the one retry

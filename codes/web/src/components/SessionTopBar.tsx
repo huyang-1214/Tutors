@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { Mode, Model, Session, SessionView } from "../../../shared/schemas";
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { maxDirectionsLength, type Mode, type Model, type Session, type SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
 import { useStrings } from "../language";
 import { copyPagePath, modePagePath, navigate, sessionPagePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import type { LiveSession } from "../useSession";
+import { Dialog } from "./Dialog";
 import { ModelSelect } from "./ModelSelect";
 
 // What the top bar sends a command with: it resolves with the new view, or null when the server refused the command
@@ -65,6 +66,7 @@ export function SessionTopBar({
           {session.title} <span className="muted">· {subtitle}</span>
         </span>
       </RenameTitle>
+      <EditDirections session={session} busy={busy} send={send} />
       <div className="top-bar-actions">
         {children}
         <button
@@ -90,6 +92,78 @@ export function SessionTopBar({
         </button>
       </div>
     </header>
+  );
+}
+
+// "✏ Directions" by "✏ Rename", and the editor it opens on the current Directions. Like the title's input, it stays
+// open until the server takes the new text, which waits behind any running Claude call; unchanged text sends nothing.
+function EditDirections({
+  session,
+  busy,
+  send,
+}: {
+  session: Session;
+  busy: SessionView["busy"];
+  send: Send;
+}): ReactElement {
+  const strings = useStrings().shell;
+  const [directions, setDirections] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const close = useCallback(() => setDirections(null), []);
+
+  const canSave = busy === null && !saving;
+  async function save() {
+    if (!canSave || directions === null) return;
+    if (directions.trim() === session.directions.trim()) {
+      close();
+      return;
+    }
+    setSaving(true);
+    const next = await send({ type: "setDirections", directions });
+    setSaving(false);
+    if (next !== null) close();
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="link-button"
+        title={strings.editDirectionsTitle}
+        onClick={() => setDirections(session.directions)}
+      >
+        {strings.editDirections}
+      </button>
+      {directions !== null && (
+        <Dialog title={strings.directionsHeading} onCancel={close}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <p className="muted">{strings.directionsHelp}</p>
+            <textarea
+              className="text-input"
+              aria-label={strings.directionsHeading}
+              autoFocus
+              rows={6}
+              maxLength={maxDirectionsLength}
+              value={directions}
+              onChange={(event) => setDirections(event.target.value)}
+            />
+            <div className="dialog-actions">
+              <button type="button" className="link-button" onClick={close}>
+                {strings.cancel}
+              </button>
+              <button type="submit" className="primary-button" disabled={!canSave}>
+                {strings.save}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </>
   );
 }
 

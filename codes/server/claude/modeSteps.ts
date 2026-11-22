@@ -3,7 +3,7 @@
 // simpler" and Compact.
 import type { GlossaryTerm, KeyIdea, Language, Mode, Session, SourceLocation } from "../../shared/schemas";
 import { instructionsIn } from "./instructions";
-import { directionsLine, documentLine, freshContext, ideaLine } from "./promptLines";
+import { directionsChangedLine, directionsLine, documentLine, freshContext, ideaLine } from "./promptLines";
 import {
   briefReplySchema,
   findSourcesReplySchema,
@@ -24,7 +24,16 @@ export type TutorCall = {
 // Every step after the Briefing continues the Mode's Claude conversation; with none (after Start over, or for the
 // Mode that didn't write the Briefing), it starts a fresh one, told the Session's Directions, Documents and Key ideas
 // first.
-export type ConversationCall = TutorCall & { sdkSessionId?: string };
+// `directionsToldAt` is the Mode progress's: the Directions edit its conversation knows of.
+export type ConversationCall = TutorCall & { sdkSessionId?: string; directionsToldAt?: string };
+
+// The Directions-changed line for a call continuing the Mode's conversation when that conversation hasn't been told
+// of the learner's last edit; none otherwise. A new conversation starts with the Directions as they stand.
+export function directionsNews({ session, sdkSessionId, directionsToldAt }: ConversationCall): string | undefined {
+  const changedAt = session.directionsChangedAt;
+  if (sdkSessionId === undefined || changedAt === undefined || directionsToldAt === changedAt) return undefined;
+  return directionsChangedLine(session);
+}
 
 export type Briefed = {
   summary: string;
@@ -145,6 +154,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
         checkReply: (reply) => askedIdeasProblem(reply, ideaIds),
         ...request(call),
         freshContext: freshContext(session),
+        directionsChanged: directionsNews(call),
         newConversationCommand,
       });
       return { sources: reply.ideas, sdkSessionId: conversation };
@@ -166,6 +176,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
         fileNames: session.files.map(({ name }) => name),
         ...request(call),
         freshContext: freshContext(session),
+        directionsChanged: directionsNews(call),
       });
       return { simpler: reply.simpler, writtenIn, sdkSessionId: conversation };
     },

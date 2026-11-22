@@ -20,6 +20,7 @@ import { grillInstructions } from "./instructions";
 import {
   conversationRequest,
   createModeSteps,
+  directionsNews,
   type ConversationCall,
   type ModeSetup,
   type ModeSteps,
@@ -127,6 +128,7 @@ export function createGrillTutor(
     ...conversationRequest(grillSetup, language(), call),
     fileNames: call.session.files.map(({ name }) => name),
     freshContext: freshContext(call.session),
+    directionsChanged: directionsNews(call),
   });
   return {
     ...createModeSteps(runner, grillSetup, language),

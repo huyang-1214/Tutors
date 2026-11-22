@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
-import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
+import {
+  maxDirectionsLength,
+  type CopyPrefill,
+  type DocumentCheck,
+  type DocumentRef,
+  type HomeData,
+  type Mode,
+  type Model,
+} from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import type { HomeStrings } from "../../../shared/strings/home";
 import { checkDocuments, createSession, openPageSet } from "../api";
@@ -231,6 +239,7 @@ export function NewSessionForm({
           id="session-directions"
           className="text-input"
           rows={4}
+          maxLength={maxDirectionsLength}
           value={directions}
           placeholder={strings.directionsPlaceholder}
           disabled={creating}
