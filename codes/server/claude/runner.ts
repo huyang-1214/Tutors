@@ -1,4 +1,5 @@
-// The ClaudeRunner seam: one step request in, the structured output and the Claude conversation id out.
+// The ClaudeRunner seam: one step request in, the structured output and the Claude conversation id out; and the Model
+// list the Claude login offers.
 // sdkRunner is the real adapter; scriptedRunner serves tests and fake-Claude mode.
 import { z } from "zod";
 import { maxHints } from "../../shared/grillLimits";
@@ -13,6 +14,7 @@ import {
   type Effort,
   type Language,
   type Mode,
+  type ModelInfo,
 } from "../../shared/schemas";
 
 // Each step's typed context, so scripted replies never parse prompts. Later steps add their entry here.
@@ -150,4 +152,6 @@ export interface ClaudeRunner {
   run(request: ClaudeRequest): Promise<ClaudeReply>;
   // Runs /compact on the Mode's conversation and returns the conversation id to store.
   compact(request: CompactRequest): Promise<{ sdkSessionId: string }>;
+  // The models the Claude login offers, each with the Efforts it supports, for "Update models". No message is sent.
+  listModels(): Promise<ModelInfo[]>;
 }

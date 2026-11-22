@@ -43,8 +43,14 @@ const en = {
   modelRow: "Model",
   // A Model list row whose `value` is an alias, with the model it points to now.
   modelAlias: (displayName: string, resolvedModel: string): string => `${displayName} · ${resolvedModel}`,
-  // Shown under the Model row while the Model list is the built-in one.
+  // Beside the Update models button while the Model list is the built-in one.
   modelListBuiltIn: "Press Update models to see every model your login offers",
+  updateModels: "Update models",
+  // Beside the Update models button once the Model list has been updated, with the day (YYYY-MM-DD).
+  modelListUpdated: (date: string): string => `Last updated ${date}`,
+  // After an update that no longer offers the saved Model, which the app switched.
+  modelSwitched: (from: string, to: string): string => `${from} is no longer offered, so the Model is now ${to}.`,
+  modelUpdateFailed: (problem: string): string => `Couldn't update models: ${problem}`,
   effortRow: "Effort",
   effortNames,
   // The Effort row's choice when the Model offers neither the chosen Effort nor High, so none is sent.
@@ -173,6 +179,10 @@ const zh: ShellStrings = {
   modelRow: "模型",
   modelAlias: (displayName, resolvedModel) => `${displayName} · ${resolvedModel}`,
   modelListBuiltIn: "按“更新模型”即可看到你的 Claude 登录提供的所有模型",
+  updateModels: "更新模型",
+  modelListUpdated: (date) => `上次更新：${date}`,
+  modelSwitched: (from, to) => `你的登录不再提供 ${from}，模型已换成 ${to}。`,
+  modelUpdateFailed: (problem) => `无法更新模型：${problem}`,
   effortRow: "努力程度",
   effortNames: { low: "低", medium: "中", high: "高", xhigh: "超高", max: "最高" },
   effortModelDefault: "模型默认",

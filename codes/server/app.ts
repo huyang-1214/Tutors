@@ -111,7 +111,7 @@ export function createApp(deps: AppDeps): App {
   };
 
   const hono = new Hono();
-  hono.route("/", createSettingsRoutes(settings));
+  hono.route("/", createSettingsRoutes(settings, deps.runner));
   hono.route("/", createSessionsFolderRoutes(control, deps.folderPicker, settings.language));
   hono.route("/", createCrawlRoutes(crawls));
   hono.route("/", createPageSetRoutes(pageSets, deps.folderPicker, deps.folderOpener, settings.language));

@@ -20,7 +20,8 @@ import { SettingsPage } from "./SettingsPage";
 // The Settings API as the Text size, Quiz length, Grill question formats, Model and Effort rows use it: GET answers the
 // Settings, with `textSize`, `quizLength`, `grillFormats`, `model`, `effort` and `modelList` saved; PUT answers
 // `putReply` for the change, by default the change saved, the Model and Effort resolved against the list as the server
-// does. `puts` lists each PUT's body.
+// does. `puts` lists each PUT's body. POST /api/settings/models ("Update models") answers `postReply`, by default
+// `offeredList` saved as the Model list; `posts` counts them.
 let textSize: TextSize = "normal";
 let quizLength = 4;
 let grillFormats: QuestionFormat[] = ["open"];
@@ -29,6 +30,30 @@ let effort: Effort | undefined;
 let modelList: ModelList = builtInModelList;
 let putReply: (change: SettingsChange) => Promise<Response>;
 let puts: unknown[] = [];
+let postReply: () => Promise<Response>;
+let posts = 0;
+// What "Update models" finds the login offers, updated at noon UTC on 21 November 2026: the default alias, Opus 5.5
+// with every Effort, and Fable 5.2 (low and max).
+const offeredList: ModelList = {
+  updatedAt: "2026-11-21T12:00:00.000Z",
+  models: [
+    {
+      value: "default",
+      displayName: "Default (recommended)",
+      description: "Opus 5.5 for most work",
+      resolvedModel: "claude-opus-5-5",
+      supportsEffort: true,
+      supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+    },
+    {
+      value: "claude-fable-5-2",
+      displayName: "Fable 5.2",
+      description: "Stories",
+      supportsEffort: true,
+      supportedEffortLevels: ["low", "max"],
+    },
+  ],
+};
 const savedSettings = (): Settings => ({
   language: "en",
   quizLength,
@@ -45,6 +70,11 @@ beforeEach(() => {
   effort = undefined;
   modelList = builtInModelList;
   puts = [];
+  posts = 0;
+  postReply = async () => {
+    modelList = offeredList;
+    return Response.json(savedSettings());
+  };
   putReply = async (change) => {
     textSize = change.textSize ?? textSize;
     quizLength = change.quizLength ?? quizLength;
@@ -56,6 +86,10 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/settings/models" && init?.method === "POST") {
+        posts += 1;
+        return postReply();
+      }
       if (path !== "/api/settings") return Response.json({ error: "Not found." }, { status: 404 });
       if (init?.method !== "PUT") return Response.json(savedSettings());
       const change = JSON.parse(String(init.body)) as SettingsChange;
@@ -544,5 +578,130 @@ describe("the Model and Effort rows", () => {
     await screen.findByRole("option", { name: "Fable 5.2", selected: true });
     expect(optionsOf(select("努力程度"))).toEqual(["模型默认", "低", "最高"]);
     expect(screen.queryByText(chineseHint)).toBeNull();
+  });
+});
+
+describe("the Update models button", () => {
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Update models" });
+  const optionsOf = (element: HTMLSelectElement) => [...element.options].map(({ textContent }) => textContent);
+  const hint = "Press Update models to see every model your login offers";
+
+  it("sits under the Model rows with the hint to press it while the list is the built-in one", async () => {
+    renderPage("en");
+
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    expect(select("Model").compareDocumentPosition(button())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(button().disabled).toBe(false);
+    screen.getByText(hint);
+    expect(screen.queryByText(/Last updated/)).toBeNull();
+  });
+
+  it("fetches the Model list, disabled while it runs, then offers its models with when it was updated", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    postReply = async () => {
+      await answered;
+      modelList = offeredList;
+      return Response.json(savedSettings());
+    };
+
+    const pressing = user.click(button());
+    await vi.waitFor(() => expect(button().disabled).toBe(true));
+    expect(select("Model").disabled).toBe(true);
+    answer();
+    await pressing;
+
+    expect(posts).toBe(1);
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
+    expect(optionsOf(select("Model"))).toEqual(["Default (recommended) · claude-opus-5-5", "Fable 5.2"]);
+    expect(select("Model").selectedOptions[0]?.textContent).toBe("Default (recommended) · claude-opus-5-5");
+    expect(optionsOf(select("Effort"))).toEqual(["Low", "Medium", "High", "Extra high", "Max"]);
+    screen.getByText("Last updated 2026-11-21");
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("shows the notice when the saved Model is no longer offered", async () => {
+    model = "claude-opus-5-5";
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    postReply = async () => {
+      modelList = offeredList;
+      model = "default";
+      return Response.json({ ...savedSettings(), notice: { from: "Opus 5.5", to: "Default (recommended)" } });
+    };
+
+    await user.click(button());
+
+    await screen.findByText("Opus 5.5 is no longer offered, so the Model is now Default (recommended).");
+    expect(select("Model").selectedOptions[0]?.textContent).toBe("Default (recommended) · claude-opus-5-5");
+  });
+
+  it("shows why a failed update failed and keeps the list it had", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    postReply = async () => Response.json({ error: "Claude Code process exited with code 1" }, { status: 502 });
+
+    await user.click(button());
+
+    expect((await screen.findByText("Couldn't update models: Claude Code process exited with code 1")).className).toBe(
+      "problem",
+    );
+    expect(optionsOf(select("Model"))).toEqual(["Opus 5.5"]);
+    screen.getByText(hint);
+    expect(button().disabled).toBe(false);
+  });
+
+  it("clears the error once an update succeeds", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    postReply = async () => Response.json({ error: "No network." }, { status: 502 });
+    await user.click(button());
+    await screen.findByText("Couldn't update models: No network.");
+    postReply = async () => {
+      modelList = offeredList;
+      return Response.json(savedSettings());
+    };
+
+    await user.click(button());
+
+    await screen.findByText("Last updated 2026-11-21");
+    expect(screen.queryByText(/Couldn't update models/)).toBeNull();
+  });
+
+  it("says the server didn't answer when no answer came", async () => {
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    postReply = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+
+    await user.click(button());
+
+    await screen.findByText("Couldn't update models: The server didn't respond.");
+  });
+
+  it("is in Chinese with 中文 chosen: the button, the last-updated line, the notice and the error", async () => {
+    model = "claude-opus-5-5";
+    const user = userEvent.setup();
+    renderInChinese(<SettingsPage />);
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    postReply = async () => Response.json({ error: "No network." }, { status: 502 });
+
+    await user.click(screen.getByRole("button", { name: "更新模型" }));
+
+    await screen.findByText("无法更新模型：No network.");
+    postReply = async () => {
+      modelList = offeredList;
+      model = "default";
+      return Response.json({ ...savedSettings(), notice: { from: "Opus 5.5", to: "Default (recommended)" } });
+    };
+
+    await user.click(screen.getByRole("button", { name: "更新模型" }));
+
+    await screen.findByText("上次更新：2026-11-21");
+    screen.getByText("你的登录不再提供 Opus 5.5，模型已换成 Default (recommended)。");
+    expect(screen.queryByText(/无法更新模型/)).toBeNull();
   });
 });

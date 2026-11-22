@@ -33,6 +33,7 @@ This is where the app's behaviour really lives. Copy the instructions and prompt
 - `toClaudeJsonSchema` = `z.toJSONSchema(schema)` **minus the `$schema` key** (the SDK rejects draft 2020-12).
 - **Compact:** same options without `outputFormat`, prompt `"/compact"`, resume the Mode's conversation; store the returned `session_id`.
 - Always store the returned `sdkSessionId` on the Mode's progress after every call.
+- **Listing models** (`listModels()`, for "Update models", ADR 0010): `query()` with a streaming prompt (an `AsyncIterable` that never yields a message and ends once the list is read), `cwd` the OS temp folder, `settingSources: ["user"]`, no tools, `strictMcpConfig`; await `supportedModels()` (failing after 60 s: "Claude didn't list the models within 60 seconds."), then end the prompt and `close()` the query. No message is sent, so no turn is spent. Each SDK row is kept as `{ value, displayName, description, resolvedModel?, supportsEffort, supportedEffortLevels }`: a missing `supportsEffort` is `false`, a missing `supportedEffortLevels` `[]`, a level the app doesn't know is dropped, and an empty `displayName` becomes the `value`. It doesn't go through `runQuery`.
 
 Spike numbers (for progress messages): briefing 18–29 s, round 8–12 s, grading 8–10 s, lesson 33–68 s.
 
@@ -251,4 +252,4 @@ Visuals-shown line (Ask Claude in Learn, on an open Lesson with `visualsDropped`
 
 ## 3.8 Scripted Claude (tests and `npm run dev:fake`)
 
-`createScriptedRunner(script)` returns `{output: script(request)}` and a conversation id `scripted-conversation-N` (or the resumed one), and records every request. Each request carries `step` and a typed `context` (validated per step with zod) so scripts can answer without parsing prompts. `fakeClaudeScript` returns plausible placeholder content for every step (grading: longer answers score better) so the whole UI can be clicked through for free.
+`createScriptedRunner(script)` returns `{output: script(request)}` and a conversation id `scripted-conversation-N` (or the resumed one), and records every request. Each request carries `step` and a typed `context` (validated per step with zod) so scripts can answer without parsing prompts. `fakeClaudeScript` returns plausible placeholder content for every step (grading: longer answers score better) so the whole UI can be clicked through for free. Its `listModels()` gives `fakeModelList` (`scriptedRunner.ts`) unless a third argument scripts it (tests: `setModels`): "Default (recommended)" (`default`, an alias resolving to `claude-opus-5-5`, every Effort), Sonnet 5.5 (low to high), Fable 5.2 (low and max) and Haiku 5 (no effort).

@@ -82,4 +82,18 @@ describe("scripted ClaudeRunner", () => {
     expect(reply).toEqual({ sdkSessionId: "scripted-conversation-4" });
     expect(runner.compactRequests).toMatchObject([{ mode: "grill", sdkSessionId: "scripted-conversation-4" }]);
   });
+
+  it("lists a fixed Model list with an alias row and a model without effort, unless told otherwise", async () => {
+    const models = await createScriptedRunner(() => null).listModels();
+
+    expect(models.find(({ value }) => value === "default")).toMatchObject({ resolvedModel: "claude-opus-5-5" });
+    expect(models.some(({ supportsEffort }) => !supportsEffort)).toBe(true);
+    expect(models.map(({ displayName }) => displayName)).toContain("Fable 5.2");
+    const failing = createScriptedRunner(
+      () => null,
+      () => {},
+      () => Promise.reject(new Error("No login.")),
+    );
+    await expect(failing.listModels()).rejects.toThrow("No login.");
+  });
 });

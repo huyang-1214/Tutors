@@ -202,6 +202,8 @@ const en = {
     sessionsFolder: "Choose a folder to keep Sessions in",
     pageSet: "Choose a folder for the Page set",
   },
+  // Why "Update models" failed when the Claude login listed no models at all.
+  noModelsOffered: "Your Claude login offered no models.",
 };
 
 const zh: ServerStrings = {
@@ -285,6 +287,7 @@ const zh: ServerStrings = {
     sessionsFolder: "选择存放会话的文件夹",
     pageSet: "选择网页集的文件夹",
   },
+  noModelsOffered: "你的 Claude 登录没有提供任何模型。",
 };
 
 export type ServerStrings = typeof en;

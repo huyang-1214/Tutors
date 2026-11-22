@@ -1,6 +1,14 @@
 // The real ClaudeRunner adapter: the Agent SDK on the learner's Claude Code login, with the options the spike verified.
-import { query, type Options, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { Mode } from "../../shared/schemas";
+// Listing the models opens a query whose streaming prompt never sends a message and reads `supportedModels()`.
+import { tmpdir } from "node:os";
+import {
+  query,
+  type ModelInfo as SdkModelInfo,
+  type Options,
+  type SDKResultMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import { effortSchema, type Effort, type Mode, type ModelInfo } from "../../shared/schemas";
 import { toClaudeJsonSchema } from "../../shared/toClaudeJsonSchema";
 import type { ClaudeReply, ClaudeRequest, ClaudeRunner, CompactRequest, RequestBase } from "./runner";
 
@@ -27,6 +35,62 @@ export function createSdkRunner(): ClaudeRunner {
       if (result.subtype !== "success") throw new Error(`Claude couldn't compact the conversation (${result.subtype})`);
       return { sdkSessionId: result.session_id };
     },
+    async listModels(): Promise<ModelInfo[]> {
+      // A streaming prompt that ends, never having sent a message, once the models are read: no turn is spent.
+      let finish = (): void => {};
+      const finished = new Promise<void>((resolve) => (finish = resolve));
+      const noMessages: AsyncIterable<SDKUserMessage> = {
+        [Symbol.asyncIterator]: () => ({
+          next: async () => {
+            await finished;
+            return { done: true, value: undefined };
+          },
+        }),
+      };
+      const listing = query({
+        prompt: noMessages,
+        options: {
+          cwd: tmpdir(),
+          settingSources: ["user"],
+          tools: [],
+          allowedTools: [],
+          permissionMode: "dontAsk",
+          strictMcpConfig: true,
+        },
+      });
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Claude didn't list the models within ${listModelsTimeoutMs / 1000} seconds.`)),
+          listModelsTimeoutMs,
+        );
+      });
+      try {
+        return (await Promise.race([listing.supportedModels(), timedOut])).map(modelInfoOf);
+      } finally {
+        clearTimeout(timer);
+        finish();
+        listing.close();
+      }
+    },
+  };
+}
+
+const listModelsTimeoutMs = 60_000;
+
+// The SDK's row as the Model list keeps it: a missing `supportsEffort` or `supportedEffortLevels` is none, and a level
+// this app doesn't know is left out.
+function modelInfoOf({ value, displayName, description, resolvedModel, ...row }: SdkModelInfo): ModelInfo {
+  const levels = (row.supportedEffortLevels ?? []).filter(
+    (level): level is Effort => effortSchema.safeParse(level).success,
+  );
+  return {
+    value,
+    displayName: displayName === "" ? value : displayName,
+    description,
+    ...(resolvedModel === undefined ? {} : { resolvedModel }),
+    supportsEffort: row.supportsEffort ?? false,
+    supportedEffortLevels: levels,
   };
 }
 

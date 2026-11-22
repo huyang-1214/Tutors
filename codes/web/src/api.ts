@@ -6,6 +6,7 @@ import {
   crawlViewSchema,
   documentChecksSchema,
   homeDataSchema,
+  modelsUpdatedSchema,
   pageSetOpenedSchema,
   pageSetSavedSchema,
   pickedFolderSchema,
@@ -20,6 +21,7 @@ import {
   type DocumentCheckRequest,
   type DocumentView,
   type HomeData,
+  type ModelsUpdated,
   type PageSetOpened,
   type PageSetSave,
   type PageSetSaved,
@@ -78,6 +80,12 @@ export function saveSettings(change: SettingsChange): Promise<Settings> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(change),
   });
+}
+
+// "Update models": the server fetches the Model list from the Claude login and answers the Settings on it, with a
+// notice when the saved Model was switched; a failure throws ApiError with why.
+export function updateModels(): Promise<ModelsUpdated> {
+  return request("/api/settings/models", modelsUpdatedSchema, { method: "POST" });
 }
 
 // Opens the Windows folder picker on the server's desktop: the chosen folder, or null when cancelled.

@@ -781,6 +781,14 @@ export const settingsChangeSchema = settingsSchema
   .refine((change) => Object.keys(change).length > 0);
 export type SettingsChange = z.infer<typeof settingsChangeSchema>;
 
+// What POST /api/settings/models ("Update models") answers: the Settings on the new Model list, plus a `notice` when the
+// saved Model is no longer offered, naming it (`from`, its display name in the list before, else its value) and the
+// Model it switched to (`to`, its display name).
+export const modelsUpdatedSchema = settingsSchema.extend({
+  notice: z.object({ from: z.string().min(1), to: z.string().min(1) }).optional(),
+});
+export type ModelsUpdated = z.infer<typeof modelsUpdatedSchema>;
+
 // settings.json, as the Settings store reads and writes it: other keys are kept as they are, so a newer app's settings
 // survive this one saving. The Language isn't saved: each launch starts in English (an older app's `language` key is
 // kept as it is and never read).

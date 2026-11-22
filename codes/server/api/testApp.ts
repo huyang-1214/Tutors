@@ -22,7 +22,9 @@ import type { ClaudeStep, StepRequest } from "../claude/runner";
 import {
   createScriptedRunner,
   type ClaudeScript,
+  fakeModelList,
   type CompactScript,
+  type ModelsScript,
   type ScriptedRunner,
 } from "../claude/scriptedRunner";
 import { createFakeFolderOpener, type FakeFolderOpener } from "../folderOpener";
@@ -56,6 +58,8 @@ export type TestApp = {
   setReply<S extends ClaudeStep>(step: S, reply: StepReply<S>): void;
   // Replaces what /compact does (by default it keeps the conversation id) for the rest of the test.
   setCompact(compact: CompactScript): void;
+  // Replaces what listing the models gives (by default `fakeModelList`, scriptedRunner.ts) for the rest of the test.
+  setModels(models: ModelsScript): void;
   // Resolves once every command queued for the Session has finished.
   whenIdle(sessionId: string): Promise<void>;
   // Changes a Session's records through the store, which saves them and renders their files as after a command: how
@@ -81,9 +85,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 
   const replies = new Map<ClaudeStep, ClaudeScript>();
   let compact: CompactScript = () => {};
+  let models: ModelsScript = () => fakeModelList;
   const runner = createScriptedRunner(
     (request) => (replies.get(request.step) ?? fakeClaudeScript)(request),
     (request) => compact(request),
+    () => models(),
   );
   const exporter = createFakeOfficePdfExporter();
   const web = createFakeSiteFetcher();
@@ -122,6 +128,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     },
     setCompact(script) {
       compact = script;
+    },
+    setModels(script) {
+      models = script;
     },
     whenIdle: (sessionId) => app.service.whenIdle(sessionId),
     async changeRecords(sessionId, change) {
@@ -283,6 +292,11 @@ export function setModel(app: TestApp, change: { model?: string; effort?: Effort
     headers: { "content-type": "application/json" },
     body: JSON.stringify(change),
   });
+}
+
+// Presses "Update models" as the Settings page does.
+export function updateModels(app: TestApp): Promise<Response> {
+  return app.request("/api/settings/models", { method: "POST" });
 }
 
 // A Model list with an alias default row, Sonnet 5.5 (low to high), Fable 5.2 (low and max) and a Haiku without effort.

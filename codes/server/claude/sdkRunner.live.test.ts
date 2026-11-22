@@ -1,9 +1,17 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getSessionMessages, listSessions } from "@anthropic-ai/claude-agent-sdk";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defaultGrillFormats, defaultQuizLength, type Language, type Lesson, type Session } from "../../shared/schemas";
+import {
+  defaultGrillFormats,
+  defaultQuizLength,
+  modelInfoSchema,
+  type Language,
+  type Lesson,
+  type Session,
+} from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
@@ -201,6 +209,7 @@ describe("SDK ClaudeRunner (live)", () => {
         return reply;
       },
       compact: (request) => sdk.compact(request),
+      listModels: () => sdk.listModels(),
     };
     const now = new Date().toISOString();
 
@@ -251,6 +260,7 @@ describe("SDK ClaudeRunner (live)", () => {
         return reply;
       },
       compact: (request) => sdk.compact(request),
+      listModels: () => sdk.listModels(),
     };
 
     const built = await createGrillTutor(runner, liveSettings("en"), () => ["open", "single", "multiple"]).buildRound({
@@ -363,6 +373,20 @@ describe("SDK ClaudeRunner (live)", () => {
     );
     expect(text?.content.sections[1]?.text).toContain("$$A = P(1 + r)^n$$");
     expect(text?.quiz.map(({ choices }) => choices.length)).toEqual([3, 3]);
+  });
+
+  // Ticket model-and-directions-02: "Update models" on the real login. The listing runs in the temp folder; any
+  // conversation it left there must hold no message, so no turn was spent.
+  it("lists the login's models with display names and Effort levels, sending no message", async () => {
+    const conversationsBefore = new Set((await listSessions({ dir: tmpdir() })).map(({ sessionId }) => sessionId));
+
+    const models = await createSdkRunner().listModels();
+
+    expect(models.length).toBeGreaterThan(0);
+    for (const row of models) expect(modelInfoSchema.parse(row).displayName).not.toBe("");
+    expect(models.some(({ supportedEffortLevels }) => supportedEffortLevels.length > 0)).toBe(true);
+    const left = (await listSessions({ dir: tmpdir() })).filter(({ sessionId }) => !conversationsBefore.has(sessionId));
+    for (const { sessionId } of left) expect(await getSessionMessages(sessionId, { dir: tmpdir() })).toEqual([]);
   });
 });
 
