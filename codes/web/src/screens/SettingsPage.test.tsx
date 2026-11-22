@@ -2,7 +2,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { builtInModelList, resolveModelChoice } from "../../../shared/modelChoice";
 import type {
   Effort,
   Language,
@@ -18,16 +17,30 @@ import { renderInChinese } from "../renderInChinese";
 import { SettingsPage } from "./SettingsPage";
 
 // The Settings API as the Text size, Quiz length, Grill question formats, Model and Effort rows use it: GET answers the
-// Settings, with `textSize`, `quizLength`, `grillFormats`, `model`, `effort` and `modelList` saved; PUT answers
-// `putReply` for the change, by default the change saved, the Model and Effort resolved against the list as the server
-// does. `puts` lists each PUT's body. POST /api/settings/models ("Update models") answers `postReply`, by default
-// `offeredList` saved as the Model list; `posts` counts them.
+// Settings, with `textSize`, `quizLength`, `grillFormats`, `model`, `effort` and `modelList` saved. `model` and
+// `effort` are what the server answers as resolved, so each test sets them as the server would give them. PUT answers
+// `putReply` for the change, by default the change saved as it was sent. `puts` lists each PUT's body. POST
+// /api/settings/models ("Update models") answers `postReply`, by default `offeredList` saved as the Model list with
+// its default row at High; `posts` counts them.
+// The built-in Model list: Opus 5.5 at High only.
+const builtInList: ModelList = {
+  updatedAt: null,
+  models: [
+    {
+      value: "claude-opus-5-5",
+      displayName: "Opus 5.5",
+      description: "Claude Opus 5.5",
+      supportsEffort: true,
+      supportedEffortLevels: ["high"],
+    },
+  ],
+};
 let textSize: TextSize = "normal";
 let quizLength = 4;
 let grillFormats: QuestionFormat[] = ["open"];
-let model: string | undefined;
-let effort: Effort | undefined;
-let modelList: ModelList = builtInModelList;
+let model = "claude-opus-5-5";
+let effort: Effort | undefined = "high";
+let modelList: ModelList = builtInList;
 let putReply: (change: SettingsChange) => Promise<Response>;
 let puts: unknown[] = [];
 let postReply: () => Promise<Response>;
@@ -59,20 +72,23 @@ const savedSettings = (): Settings => ({
   quizLength,
   grillFormats,
   textSize,
-  ...resolveModelChoice({ model, effort }, modelList.models),
+  model,
+  ...(effort === undefined ? {} : { effort }),
   modelList,
 });
 beforeEach(() => {
   textSize = "normal";
   quizLength = 4;
   grillFormats = ["open"];
-  model = undefined;
-  effort = undefined;
-  modelList = builtInModelList;
+  model = "claude-opus-5-5";
+  effort = "high";
+  modelList = builtInList;
   puts = [];
   posts = 0;
   postReply = async () => {
     modelList = offeredList;
+    model = "default";
+    effort = "high";
     return Response.json(savedSettings());
   };
   putReply = async (change) => {
@@ -485,15 +501,16 @@ describe("the Model and Effort rows", () => {
 
   it("saves a Model at once, disabled while it saves, and shows the Effort the server gives it", async () => {
     modelList = savedList;
+    model = "default";
     effort = "xhigh";
     const { user } = renderPage("en");
     await screen.findByRole("option", { name: "Default (recommended) · claude-opus-5-5", selected: true });
     expect(shownOption(effortSelect())).toBe("Extra high");
     let answer = (): void => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
-    putReply = async (change) => {
+    putReply = async () => {
       await answered;
-      model = change.model;
+      model = "claude-sonnet-5-5";
       // The server saves the Effort the fallback gives: Sonnet lacks Extra high, so High.
       effort = "high";
       return Response.json(savedSettings());
@@ -514,6 +531,7 @@ describe("the Model and Effort rows", () => {
 
   it("saves an Effort at once", async () => {
     modelList = savedList;
+    model = "default";
     const { user } = renderPage("en");
     await screen.findByRole("option", { name: "High", selected: true });
 
@@ -526,6 +544,7 @@ describe("the Model and Effort rows", () => {
   it("hides the Effort row for a Model without effort", async () => {
     modelList = savedList;
     model = "claude-haiku-5";
+    effort = undefined;
     renderPage("en");
 
     await screen.findByRole("option", { name: "Haiku 5", selected: true });
@@ -535,7 +554,8 @@ describe("the Model and Effort rows", () => {
   it("shows the Model's own default when it offers neither the saved Effort nor High", async () => {
     modelList = savedList;
     model = "claude-fable-5-2";
-    effort = "medium";
+    // Fable 5.2 offers neither Medium nor High, so the server answers no Effort.
+    effort = undefined;
     const { user } = renderPage("en");
 
     await screen.findByRole("option", { name: "Fable 5.2", selected: true });
@@ -550,6 +570,7 @@ describe("the Model and Effort rows", () => {
 
   it("shows a failed save's problem and keeps the old Model", async () => {
     modelList = savedList;
+    model = "default";
     const { user } = renderPage("en");
     await screen.findByRole("option", { name: "Default (recommended) · claude-opus-5-5", selected: true });
     putReply = async () => Response.json({ error: "Invalid request." }, { status: 400 });
@@ -573,7 +594,8 @@ describe("the Model and Effort rows", () => {
 
     modelList = savedList;
     model = "claude-fable-5-2";
-    effort = "medium";
+    // Fable 5.2 offers neither Medium nor High, so the server answers no Effort.
+    effort = undefined;
     renderInChinese(<SettingsPage />);
     await screen.findByRole("option", { name: "Fable 5.2", selected: true });
     expect(optionsOf(select("努力程度"))).toEqual(["模型默认", "低", "最高"]);
@@ -604,6 +626,7 @@ describe("the Update models button", () => {
     postReply = async () => {
       await answered;
       modelList = offeredList;
+      model = "default";
       return Response.json(savedSettings());
     };
 
@@ -661,6 +684,7 @@ describe("the Update models button", () => {
     await screen.findByText("Couldn't update models: No network.");
     postReply = async () => {
       modelList = offeredList;
+      model = "default";
       return Response.json(savedSettings());
     };
 

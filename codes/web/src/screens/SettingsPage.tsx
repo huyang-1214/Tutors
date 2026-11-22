@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
+import { effortsOf, modelRowOf } from "../../../shared/modelChoice";
 import {
   effortSchema,
   languageSchema,
@@ -124,8 +125,7 @@ export function SettingsPage(): ReactElement {
     }
   };
 
-  const modelRow = modelChoice?.modelList.models.find(({ value }) => value === modelChoice.model);
-  const efforts = modelRow?.supportsEffort === true ? modelRow.supportedEffortLevels : [];
+  const efforts = modelChoice === null ? [] : effortsOf(modelRowOf(modelChoice.modelList.models, modelChoice.model));
   const shownProblem = problem ?? (loadFailure === null ? null : problemOf(loadFailure.error));
   return (
     <div className="settings-page">

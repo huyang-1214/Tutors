@@ -149,9 +149,24 @@ export type ClaudeReply = { output: unknown; sdkSessionId: string };
 export type CompactRequest = RequestBase & { mode: Mode; sdkSessionId: string };
 
 // A call failed because the SDK says its Model is unavailable or unknown (retired, say): the SDK runner throws it when
-// the SDK marks its error `model_not_found`, with the SDK's own words as the message. The step caller then points
-// the learner to Settings, as it does for an error in those words from anywhere else.
-export class ModelUnavailableError extends Error {}
+// the SDK marks its error `model_not_found`, with the SDK's own words as the message (`sdkWords`). The step caller
+// then points the learner to Settings, as it does for an error in those words from anywhere else, and words it in the
+// Language itself when the SDK gave no words.
+export class ModelUnavailableError extends Error {
+  constructor(
+    readonly model: string,
+    readonly sdkWords?: string,
+  ) {
+    super(sdkWords ?? `model_not_found (${model})`);
+  }
+}
+
+// Listing the models took longer than `seconds`: "Update models" words it in the Language.
+export class ModelListTimeoutError extends Error {
+  constructor(readonly seconds: number) {
+    super(`listModels timed out after ${seconds} s`);
+  }
+}
 
 export interface ClaudeRunner {
   // Both throw ModelUnavailableError, or an error in the SDK's words for it, when the Model is unavailable or unknown.
@@ -159,5 +174,6 @@ export interface ClaudeRunner {
   // Runs /compact on the Mode's conversation and returns the conversation id to store.
   compact(request: CompactRequest): Promise<{ sdkSessionId: string }>;
   // The models the Claude login offers, each with the Efforts it supports, for "Update models". No message is sent.
+  // Throws ModelListTimeoutError when the login takes too long to list them.
   listModels(): Promise<ModelInfo[]>;
 }

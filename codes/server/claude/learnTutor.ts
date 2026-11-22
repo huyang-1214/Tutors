@@ -25,15 +25,8 @@ import {
 } from "../../shared/visualChecks";
 import { countWords } from "../../shared/words";
 import { learnInstructions } from "./instructions";
-import {
-  conversationRequest,
-  createModeSteps,
-  directionsNews,
-  type ConversationCall,
-  type ModeSetup,
-  type ModeSteps,
-} from "./modeSteps";
-import { directionsLine, freshContext, glossaryLine, ideaLine, notesLines, oneLine } from "./promptLines";
+import { conversationStep, createModeSteps, type ConversationCall, type ModeSetup, type ModeSteps } from "./modeSteps";
+import { directionsLine, glossaryLine, ideaLine, notesLines, oneLine } from "./promptLines";
 import {
   lessonReplySchema,
   lessonRewriteReplySchema,
@@ -110,10 +103,7 @@ const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructio
 export function createLearnTutor(runner: ClaudeRunner, settings: CallSettings, quizLength: () => number): LearnTutor {
   // What every Learn step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
-    ...conversationRequest(learnSetup, settings, call),
-    fileNames: call.session.files.map(({ name }) => name),
-    freshContext: freshContext(call.session),
-    directionsChanged: directionsNews(call),
+    ...conversationStep(learnSetup, settings, call),
     newConversationCommand: learnSetup.newConversationCommand,
   });
   // Every Lesson step: the Visual checks join its soft check, and each Visual still breaking them after the one retry

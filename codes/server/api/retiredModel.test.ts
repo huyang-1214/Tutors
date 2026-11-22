@@ -80,9 +80,28 @@ describe("a Claude call failing on a Model the SDK says is unavailable or unknow
     harness = await createTestApp();
     const bedrock = "API Error (claude-fable-5-1): The provided model id is invalid";
 
-    const error = await briefingFailingWith(harness, new ModelUnavailableError(bedrock));
+    const error = await briefingFailingWith(harness, new ModelUnavailableError("claude-fable-5-1", bedrock));
 
     expect(error.message).toBe(`${bedrock}. Choose another Model in Settings (try Update models).`);
+  });
+
+  it("names the Model in the Language when the SDK gave no words for it", async () => {
+    harness = await createTestApp();
+
+    const error = await briefingFailingWith(harness, new ModelUnavailableError("claude-fable-5-1"));
+
+    expect(error.message).toBe(
+      "The model claude-fable-5-1 is unavailable. Choose another Model in Settings (try Update models).",
+    );
+  });
+
+  it("names the Model in Chinese when the SDK gave no words for it and that is the Language", async () => {
+    harness = await createTestApp();
+    await setLanguage(harness, "zh");
+
+    const chinese = await briefingFailingWith(harness, new ModelUnavailableError("claude-fable-5-1"));
+
+    expect(chinese.message).toBe("模型 claude-fable-5-1 不可用。请在设置里选择其他模型（可以试试“更新模型”）。");
   });
 
   it("points to Settings when compacting fails on the Model", async () => {

@@ -14,14 +14,18 @@ export function freshContext(session: Session): string {
 }
 
 export function directionsLine(session: Session): string {
-  const directions = session.directions.trim();
-  return `Directions from the learner: ${directions === "" ? "(none given: cover the documents' main ideas)" : directions}`;
+  return `Directions from the learner: ${directionsText(session)}`;
 }
 
 // Said once in each Mode's conversation, in its first message after the learner edits the Directions (guide §3.3).
 export function directionsChangedLine(session: Session): string {
+  return `The learner changed their Directions; follow these from now on: ${directionsText(session)}`;
+}
+
+// The Directions as both lines give them, or what to do when none are given.
+function directionsText(session: Session): string {
   const directions = session.directions.trim();
-  return `The learner changed their Directions; follow these from now on: ${directions === "" ? "(none given: cover the documents' main ideas)" : directions}`;
+  return directions === "" ? "(none given: cover the documents' main ideas)" : directions;
 }
 
 // Where Claude reads a Document (guide §3.3), in the Briefing and the fresh-conversation prefix alike: its extracted

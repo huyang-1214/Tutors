@@ -1,7 +1,6 @@
 // Commands either Mode sends, about the Session itself rather than one Mode's progress.
 import { modeLockingIdeas } from "../../shared/modes";
 import {
-  maxDirectionsLength,
   maxNoteLength,
   type GlossaryTerm,
   type KeyIdea,
@@ -14,6 +13,7 @@ import { maxSessionNameLength } from "../../shared/sessionName";
 import { stringsFor } from "../../shared/strings";
 import { shownTexts } from "../../shared/translations";
 import { SessionRuleError } from "../errors";
+import { savedDirections } from "./directions";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
 
@@ -131,10 +131,7 @@ export function createSharedCommands(
       // call reads the Session afresh; each Mode's conversation is told once of the change (`directionsChangedLine`).
       case "setDirections": {
         const session = await store.read(sessionId);
-        const directions = command.directions.trim();
-        if (directions.length > maxDirectionsLength) {
-          throw new SessionRuleError(stringsFor(language()).home.form.directionsTooLong(maxDirectionsLength));
-        }
+        const directions = savedDirections(command.directions, language());
         if (directions === session.directions) return;
         await store.write({ ...session, directions, directionsChangedAt: new Date().toISOString() });
         return;

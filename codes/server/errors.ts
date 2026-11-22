@@ -1,5 +1,5 @@
-// Errors the API maps to status codes: not found → 404, name, Document, Web link, Sessions folder, Page set and
-// restore folder problems → 400, rule errors → 409.
+// Errors the API maps to status codes: not found → 404, name, Document, Web link, Sessions folder, Page set, restore
+// folder and Settings change problems → 400, rule errors → 409.
 import type { SessionCommand } from "../shared/schemas";
 
 export class SessionNotFoundError extends Error {
@@ -37,6 +37,14 @@ export class PageSetError extends Error {}
 
 // A folder to restore a Session from that the app can't use: not a full path, not there, or not a whole Session.
 export class InvalidFolderError extends Error {}
+
+// A Settings change the app refuses: a Model the Model list doesn't offer, or an Effort the Model doesn't support. It
+// is answered as any other invalid request.
+export class SettingsChangeError extends Error {
+  constructor() {
+    super("Invalid request.");
+  }
+}
 
 // A command failed after saving part of its work: Retry sends `command`, which does the rest, instead of the command
 // that failed. The page shows `cause`'s message.

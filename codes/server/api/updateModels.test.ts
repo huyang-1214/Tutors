@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ModelInfo } from "../../shared/schemas";
-import { createTestApp, gatedReply, readView, sendCommand, setModel, updateModels, type TestApp } from "./testApp";
+import { ModelListTimeoutError } from "../claude/runner";
+import {
+  createTestApp,
+  gatedReply,
+  readView,
+  sendCommand,
+  setLanguage,
+  setModel,
+  updateModels,
+  type TestApp,
+} from "./testApp";
 import { id, quote, send, studiedInEnglish } from "./translationTestSupport";
 
 let harness: TestApp | undefined;
@@ -162,6 +172,11 @@ describe("Update models", () => {
       "Claude Code process exited with code 1",
     ],
     ["the login offers no models", () => [], "Your Claude login offered no models."],
+    [
+      "the listing times out",
+      () => Promise.reject(new ModelListTimeoutError(60)),
+      "Claude didn't list the models within 60 seconds.",
+    ],
   ])("answers 502 with why when %s, and changes nothing", async (_, models, error) => {
     harness = await createTestApp();
     harness.setModels(() => offered);
@@ -177,6 +192,20 @@ describe("Update models", () => {
     expect(await response.json()).toEqual({ error });
     expect(readFileSync(harness.folders.settingsFile, "utf8")).toBe(before);
     expect(await readSettings(harness)).toEqual(settingsBefore);
+  });
+
+  it.each([
+    ["the login offers no models", () => [], "你的 Claude 登录没有提供任何模型。"],
+    ["the listing times out", () => Promise.reject(new ModelListTimeoutError(60)), "Claude 没有在 60 秒内列出模型。"],
+  ])("answers why in Chinese when %s and that is the Language", async (_, models, error) => {
+    harness = await createTestApp();
+    await setLanguage(harness, "zh");
+    harness.setModels(models);
+
+    const response = await updateModels(harness);
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error });
   });
 
   it("waits behind no Session call, and a running call keeps the Model it started with", async () => {

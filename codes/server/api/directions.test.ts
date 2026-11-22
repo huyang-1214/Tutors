@@ -49,6 +49,23 @@ describe("editing the Directions", () => {
     expect(fits.status).toBe(200);
   });
 
+  it("saves the form's Directions trimmed, so sending them again as typed changes nothing", async () => {
+    harness = await createTestApp();
+    const typed = "  Focus on rain.\n";
+    await postSession(harness, { name: "Water cycle", directions: typed, files: [water] });
+    await harness.whenIdle("Water cycle");
+    const before = await readView(harness, "Water cycle");
+    expect(before.session.directions).toBe("Focus on rain.");
+
+    const response = await sendCommand(harness, "Water cycle", { type: "setDirections", directions: typed });
+
+    expect(response.status).toBe(200);
+    const after = await readView(harness, "Water cycle");
+    expect(after.session.directions).toBe("Focus on rain.");
+    expect(after.session.directionsChangedAt).toBeUndefined();
+    expect(after).toEqual(before);
+  });
+
   it("holds the new-Session form to the same limit", async () => {
     harness = await createTestApp();
     await setLanguage(harness, "zh");

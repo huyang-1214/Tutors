@@ -1,7 +1,7 @@
 // The translate step (ADR 0005): one piece of a Session translated into a Language by a one-off Claude call on the
-// Model and Effort Settings, outside both Modes' conversations, with the translation instructions and the Language instruction
-// for the Language. The reply is checked (structure, quotes, maths, a Visual's numbers) and retried once with the
-// reason before the step fails. Nothing is saved here: the command saves what comes back.
+// Model and Effort Settings, outside both Modes' conversations, with the translation instructions and the Language
+// instruction for the Language. The reply is checked (structure, quotes, maths, a Visual's numbers) and retried once
+// with the reason before the step fails. Nothing is saved here: the command saves what comes back.
 import type { z } from "zod";
 import {
   lessonTextSchema,

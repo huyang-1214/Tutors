@@ -19,7 +19,7 @@ Build in **vertical slices**: each slice goes through schema → rules → store
 | 10 | **Conversion cache + text converters** (DOCX, HTML, XLSX, CSV), browser hashing + `documents/check` | Same content under two names converts once |
 | 11 | **PPTX + Office PDF export** (`export-pdf.ps1`), missing-Office message | PDF page N = slide N; originals untouched |
 | 12 | **Home lists + resume**, damaged folders | Restarting the app resumes where you left off |
-| 13 | **Model switch + dark mode** | Switch applies from the next call |
+| 13 | **Model and Effort Settings + dark mode**: the Settings page's Model and Effort rows from the Model list (built in, or fetched by **Update models**) | A change applies to every Session from its next call |
 | 14 | **Start over (Grill)** | Grill reset to Briefing, transcript deleted, Learn untouched |
 | 15 | **Copy as new session** | Prefill, keep/drop Documents, fresh progress |
 | 16 | **Delete + Restore** (also from another folder) | Keep-folder delete is restorable with progress; delete-folder removes transcripts |
@@ -74,4 +74,4 @@ Expected values come from the spec or literals, never recomputed the way the cod
 - [ ] Learn writes cited, cold-reader lessons with fair quizzes; Review lessons finish Learn; reference sheets open offline.
 - [ ] Both Modes share one Briefing and folder but separate conversations; Learn never changes Grill statuses.
 - [ ] Close and reopen: everything resumes.
-- [ ] Model dropdown, dark mode, Copy, Start over, Delete/Restore, Rename, Notes, Sessions folders work.
+- [ ] Model and Effort Settings with Update models, dark mode, Copy, Start over, Delete/Restore, Rename, Notes, Sessions folders work.

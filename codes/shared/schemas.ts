@@ -781,9 +781,9 @@ export const settingsChangeSchema = settingsSchema
   .refine((change) => Object.keys(change).length > 0);
 export type SettingsChange = z.infer<typeof settingsChangeSchema>;
 
-// What POST /api/settings/models ("Update models") answers: the Settings on the new Model list, plus a `notice` when the
-// saved Model is no longer offered, naming it (`from`, its display name in the list before, else its value) and the
-// Model it switched to (`to`, its display name).
+// What POST /api/settings/models ("Update models") answers: the Settings on the new Model list, plus a `notice` when
+// the saved Model is no longer offered, naming it (`from`, its display name in the list before, else its value) and
+// the Model it switched to (`to`, its display name).
 export const modelsUpdatedSchema = settingsSchema.extend({
   notice: z.object({ from: z.string().min(1), to: z.string().min(1) }).optional(),
 });

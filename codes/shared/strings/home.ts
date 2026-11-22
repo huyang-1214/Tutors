@@ -83,8 +83,6 @@ const en = {
     directionsPlaceholder:
       "e.g. I present this to the client next week. Focus on why we shrink split-level coefficients, without maths jargon.",
     lockNote: "Name and documents lock once you start.",
-    // Here and when the Directions are edited in the Session top bar.
-    directionsTooLong: (max: number): string => `Keep the Directions to ${max} characters or fewer.`,
     // The form's last buttons, each creating the Session and opening it in its Mode.
     startWith: { learn: "📘 Start with Learn", grill: "🔥 Start with Grill" } satisfies Record<Mode, string>,
     saving: "Saving your documents…",
@@ -316,7 +314,6 @@ const zh: HomeStrings = {
     directionsHint: "· 侧重什么、为什么、学到多深",
     directionsPlaceholder: "例如：下周我要给客户讲这份材料。重点讲清为什么要缩小分层系数，不要用数学术语。",
     lockNote: "开始后，名称和文档都将锁定。",
-    directionsTooLong: (max) => `学习方向不能超过 ${max} 个字符。`,
     startWith: { learn: "📘 从学习开始", grill: "🔥 从考问开始" },
     saving: "正在保存文档…",
     converting: (converting, reusing) =>

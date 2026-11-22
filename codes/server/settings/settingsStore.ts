@@ -3,7 +3,7 @@
 // never saved: each launch starts in English, and a change lasts until the app is closed. The Quiz length, the Grill
 // question formats, the Text size, the Model, the Effort and the Model list are saved.
 import { readFileSync } from "node:fs";
-import { builtInModelList, resolveModelChoice } from "../../shared/modelChoice";
+import { builtInModelList, modelChangeOf, modelListChange, resolveModelChoice } from "../../shared/modelChoice";
 import {
   defaultGrillFormats,
   defaultQuizLength,
@@ -11,12 +11,19 @@ import {
   settingsFileSchema,
   type Effort,
   type Language,
+  type ModelInfo,
   type ModelList,
+  type ModelsUpdated,
   type QuestionFormat,
+  type SettingsChange,
   type SettingsFile,
   type TextSize,
 } from "../../shared/schemas";
+import { SettingsChangeError } from "../errors";
 import { errnoCode, writeJsonAtomically } from "../files";
+
+// A change of the saved Settings, as PUT /api/settings takes it without the Language.
+export type SavedSettingsChange = Omit<SettingsChange, "language">;
 
 export type SettingsStore = {
   // A copy of the saved settings as they are now.
@@ -39,6 +46,14 @@ export type SettingsStore = {
   modelList(): ModelList;
   // Merges the change into the settings and writes the file whole; the settings change only once it is written.
   save(change: Partial<SettingsFile>): Promise<void>;
+  // Saves a change of the Quiz length, the Grill question formats, the Text size, the Model and the Effort, in one
+  // save (none when nothing changes). A Model or Effort the Model list doesn't offer refuses the whole change with a
+  // SettingsChangeError, and nothing is saved. A Model on its own is saved with the Effort the fallback rule gives it.
+  saveChange(change: SavedSettingsChange): Promise<void>;
+  // Saves the models the Claude login offers as the Model list, updated now, with the Model and Effort resolved
+  // against it, in one save. A Model or Effort never chosen stays unsaved, so it keeps following the list. Answers the
+  // notice when the saved Model is no longer offered, and was switched.
+  saveModelList(models: ModelInfo[]): Promise<ModelsUpdated["notice"]>;
 };
 
 export function createSettingsStore(settingsFile: string): SettingsStore {
@@ -53,6 +68,14 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
   };
   const modelList = (): ModelList => structuredClone(settings.modelList ?? builtInModelList);
   const modelChoice = () => resolveModelChoice(settings, modelList().models);
+  const queued = (change: Partial<SettingsFile>): Promise<void> => {
+    const done = saving.then(() => save(change));
+    saving = done.then(
+      () => {},
+      () => {},
+    );
+    return done;
+  };
   return {
     read: () => structuredClone(settings),
     language: () => language,
@@ -65,13 +88,17 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
     model: () => modelChoice().model,
     effort: () => modelChoice().effort,
     modelList,
-    save(change) {
-      const done = saving.then(() => save(change));
-      saving = done.then(
-        () => {},
-        () => {},
-      );
-      return done;
+    save: queued,
+    async saveChange({ model, effort, ...rest }) {
+      const chosen = modelChangeOf({ model, effort }, settings, modelList().models);
+      if (chosen === null) throw new SettingsChangeError();
+      const change = { ...rest, ...chosen };
+      if (Object.keys(change).length > 0) await queued(change);
+    },
+    async saveModelList(models) {
+      const { change, switched } = modelListChange(settings, modelList().models, models);
+      await queued({ modelList: { updatedAt: new Date().toISOString(), models }, ...change });
+      return switched;
     },
   };
 }

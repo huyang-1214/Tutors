@@ -12,6 +12,7 @@ import {
 import { effortSchema, type Effort, type Mode, type ModelInfo } from "../../shared/schemas";
 import { toClaudeJsonSchema } from "../../shared/toClaudeJsonSchema";
 import {
+  ModelListTimeoutError,
   ModelUnavailableError,
   type ClaudeReply,
   type ClaudeRequest,
@@ -59,7 +60,11 @@ export function createSdkRunner(): ClaudeRunner {
         prompt: noMessages,
         options: {
           cwd: tmpdir(),
+          // The user settings stay, as they can narrow the list (`availableModels`) as Claude Code does.
           settingSources: ["user"],
+          // No transcript is written, and none of the learner's hooks run (managed ones still do).
+          persistSession: false,
+          settings: { disableAllHooks: true },
           tools: [],
           allowedTools: [],
           permissionMode: "dontAsk",
@@ -68,10 +73,7 @@ export function createSdkRunner(): ClaudeRunner {
       });
       let timer: NodeJS.Timeout | undefined;
       const timedOut = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`Claude didn't list the models within ${listModelsTimeoutMs / 1000} seconds.`)),
-          listModelsTimeoutMs,
-        );
+        timer = setTimeout(() => reject(new ModelListTimeoutError(listModelsTimeoutMs / 1000)), listModelsTimeoutMs);
       });
       try {
         return (await Promise.race([listing.supportedModels(), timedOut])).map(modelInfoOf);
@@ -132,7 +134,7 @@ function abortControllerFor(signal: AbortSignal | undefined): AbortController {
 }
 
 // A call the SDK marks `model_not_found` (the Model is retired, unknown or not on the login) fails with its own words
-// for it, as a ModelUnavailableError, whatever the result says after.
+// for it, if any, as a ModelUnavailableError, whatever the result says after.
 async function runQuery(prompt: string, options: Options): Promise<SDKResultMessage> {
   let result: SDKResultMessage | undefined;
   let modelNotFound: string | undefined;
@@ -141,7 +143,7 @@ async function runQuery(prompt: string, options: Options): Promise<SDKResultMess
     if (message.type === "assistant" && message.error === "model_not_found") modelNotFound = textOf(message);
   }
   if (modelNotFound !== undefined && (result === undefined || result.is_error)) {
-    throw new ModelUnavailableError(modelNotFound || `The model ${options.model ?? ""} is unavailable.`);
+    throw new ModelUnavailableError(options.model ?? "", modelNotFound === "" ? undefined : modelNotFound);
   }
   if (result === undefined) throw new Error("Claude ended without a result");
   return result;

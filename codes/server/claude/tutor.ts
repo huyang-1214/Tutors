@@ -17,15 +17,8 @@ import {
 } from "../../shared/schemas";
 import type { GradedVerdict, RoundPlan, WrittenQuestion } from "../grill/rules";
 import { grillInstructions } from "./instructions";
-import {
-  conversationRequest,
-  createModeSteps,
-  directionsNews,
-  type ConversationCall,
-  type ModeSetup,
-  type ModeSteps,
-} from "./modeSteps";
-import { directionsLine, freshContext, glossaryLine, ideaLine, ideaOf, oneLine, orList } from "./promptLines";
+import { conversationStep, createModeSteps, type ConversationCall, type ModeSetup, type ModeSteps } from "./modeSteps";
+import { directionsLine, glossaryLine, ideaLine, ideaOf, oneLine, orList } from "./promptLines";
 import {
   buildRoundReplySchema,
   explainReplySchema,
@@ -125,12 +118,7 @@ export function createGrillTutor(
   grillFormats: () => QuestionFormat[],
 ): GrillTutor {
   // What every Grill step sends besides its own prompt, context and checks.
-  const stepBase = (call: ConversationCall) => ({
-    ...conversationRequest(grillSetup, settings, call),
-    fileNames: call.session.files.map(({ name }) => name),
-    freshContext: freshContext(call.session),
-    directionsChanged: directionsNews(call),
-  });
+  const stepBase = (call: ConversationCall) => conversationStep(grillSetup, settings, call);
   return {
     ...createModeSteps(runner, grillSetup, settings),
 

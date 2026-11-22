@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getSessionMessages, listSessions } from "@anthropic-ai/claude-agent-sdk";
-import { afterAll, describe, expect, it } from "vitest";
+import { listSessions, type Options, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   defaultGrillFormats,
@@ -20,6 +20,36 @@ import type { CallSettings, ClaudeRequest, ClaudeRunner } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
 import { createTranslator } from "./translator";
 import { createGrillTutor } from "./tutor";
+
+// The Effort each tool call ran at, as the SDK tells a PreToolUse hook ("after any silent downgrade for the selected
+// model"): the SDK's `query()` is wrapped to add the hook, so a chosen Effort can be seen to reach the call. The init
+// message's `effort` would say it too, but only some hosts publish it.
+const seen = vi.hoisted(() => ({ toolEfforts: [] as (string | undefined)[] }));
+type QueryFunction = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => Query;
+vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => {
+  const sdk = await importOriginal<{ query: QueryFunction }>();
+  const query: QueryFunction = ({ prompt, options }) =>
+    sdk.query({
+      prompt,
+      options: {
+        ...options,
+        hooks: {
+          ...options?.hooks,
+          PreToolUse: [
+            {
+              hooks: [
+                async (input) => {
+                  seen.toolEfforts.push(input.effort?.level);
+                  return {};
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+  return { ...sdk, query };
+});
 
 const sessionFolder = mkdtempSync(join(tmpdir(), "grill-live-"));
 afterAll(() => rmSync(sessionFolder, { recursive: true, force: true }));
@@ -43,6 +73,7 @@ describe("SDK ClaudeRunner (live)", () => {
       "Condensation: as the vapour rises it cools and forms tiny droplets, which gather as clouds.",
     ]);
     const runner = createSdkRunner();
+    seen.toolEfforts.length = 0;
     const base = {
       step: "brief",
       context: { directions: "", documents: [{ name: "water-cycle.pdf" }] },
@@ -63,6 +94,9 @@ describe("SDK ClaudeRunner (live)", () => {
 
     expect(factsSchema.parse(first.output)).toMatchObject({ documentTitle: "The Water Cycle" });
     expect(first.sdkSessionId).not.toBe("");
+    // It read the PDF at the Effort chosen.
+    expect(seen.toolEfforts.length).toBeGreaterThan(0);
+    expect(new Set(seen.toolEfforts)).toEqual(new Set(["low"]));
 
     const second = await runner.run({
       ...base,
@@ -375,9 +409,9 @@ describe("SDK ClaudeRunner (live)", () => {
     expect(text?.quiz.map(({ choices }) => choices.length)).toEqual([3, 3]);
   });
 
-  // Ticket model-and-directions-02: "Update models" on the real login. The listing runs in the temp folder; any
-  // conversation it left there must hold no message, so no turn was spent.
-  it("lists the login's models with display names and Effort levels, sending no message", async () => {
+  // Ticket model-and-directions-02: "Update models" on the real login. The listing runs in the temp folder and
+  // persists no session, so it leaves no transcript there.
+  it("lists the login's models with display names and Effort levels, leaving no transcript", async () => {
     const conversationsBefore = new Set((await listSessions({ dir: tmpdir() })).map(({ sessionId }) => sessionId));
 
     const models = await createSdkRunner().listModels();
@@ -386,7 +420,7 @@ describe("SDK ClaudeRunner (live)", () => {
     for (const row of models) expect(modelInfoSchema.parse(row).displayName).not.toBe("");
     expect(models.some(({ supportedEffortLevels }) => supportedEffortLevels.length > 0)).toBe(true);
     const left = (await listSessions({ dir: tmpdir() })).filter(({ sessionId }) => !conversationsBefore.has(sessionId));
-    for (const { sessionId } of left) expect(await getSessionMessages(sessionId, { dir: tmpdir() })).toEqual([]);
+    expect(left).toEqual([]);
   });
 });
 

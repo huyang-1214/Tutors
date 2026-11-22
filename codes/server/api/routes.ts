@@ -29,6 +29,7 @@ import {
   SessionNameError,
   SessionNotFoundError,
   SessionsFolderError,
+  SettingsChangeError,
   WebLinkError,
 } from "../errors";
 import type { Ingest } from "../ingest/ingest";
@@ -184,7 +185,8 @@ export function answerError(error: Error, c: Context): Response {
     error instanceof WebLinkError ||
     error instanceof SessionsFolderError ||
     error instanceof PageSetError ||
-    error instanceof InvalidFolderError
+    error instanceof InvalidFolderError ||
+    error instanceof SettingsChangeError
   ) {
     return c.json({ error: error.message }, 400);
   }

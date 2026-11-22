@@ -1,6 +1,7 @@
 // The text the server writes for the learner: busy messages, Translate's messages, a save whose files weren't written,
-// the Summary file, the saved Lesson pages' and reference sheets' fixed headings and footer, a Web link's fetch
-// problems, why a Page set wasn't saved, and the folder picker's descriptions.
+// a Model that is unavailable, the Summary file, the saved Lesson pages' and reference sheets' fixed headings and
+// footer, a Web link's fetch problems, why a Page set wasn't saved, the folder picker's descriptions, why "Update
+// models" failed, and Directions that are too long.
 import { locationLabelIn } from "../locations";
 import type { Language, SourceLocation, WebProblem } from "../schemas";
 import { labelStrings } from "./labels";
@@ -135,6 +136,8 @@ const en = {
   // A Claude call failed because the SDK says its Model is unavailable or unknown (retired, say), as `reason` says.
   modelUnavailable: (reason: string): string =>
     `${sentence(reason, ".")} Choose another Model in Settings (try Update models).`,
+  // The `reason` above when the SDK gave no words for it.
+  modelNotAvailable: (model: string): string => `The model ${model} is unavailable.`,
   // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
   // "Round 1, Q2", "— I don't know —"…) are the Summary screen's own, and the Status, Level and Verdict names are
   // shared labels.
@@ -205,8 +208,11 @@ const en = {
     sessionsFolder: "Choose a folder to keep Sessions in",
     pageSet: "Choose a folder for the Page set",
   },
-  // Why "Update models" failed when the Claude login listed no models at all.
+  // Why "Update models" failed when the Claude login listed no models at all, or not within `seconds`.
   noModelsOffered: "Your Claude login offered no models.",
+  modelListTimedOut: (seconds: number): string => `Claude didn't list the models within ${seconds} seconds.`,
+  // The Directions, on the new-Session form and when edited in the Session top bar, refused over `max` characters.
+  directionsTooLong: (max: number): string => `Keep the Directions to ${max} characters or fewer.`,
 };
 
 const zh: ServerStrings = {
@@ -245,6 +251,7 @@ const zh: ServerStrings = {
   },
   filesNotWritten: (reason) => `你的进度已保存，但没能更新会话的文件：${sentence(reason, "。")}点重试会更新它们。`,
   modelUnavailable: (reason) => `${sentence(reason, "。")}请在设置里选择其他模型（可以试试“更新模型”）。`,
+  modelNotAvailable: (model) => `模型 ${model} 不可用。`,
   summary: {
     ideaStanding: (title, status, level) => `**${title}**（${status} · ${level}）`,
     withTakeaway: (standing, takeaway) => `${standing}：${takeaway}`,
@@ -292,6 +299,8 @@ const zh: ServerStrings = {
     pageSet: "选择网页集的文件夹",
   },
   noModelsOffered: "你的 Claude 登录没有提供任何模型。",
+  modelListTimedOut: (seconds) => `Claude 没有在 ${seconds} 秒内列出模型。`,
+  directionsTooLong: (max) => `学习方向不能超过 ${max} 个字符。`,
 };
 
 export type ServerStrings = typeof en;

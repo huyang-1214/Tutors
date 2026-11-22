@@ -30,3 +30,4 @@
     - A Translate run that fails on the Model after some pieces already failed shows the hint inside `translation.stopped(...)`, so there it is not the last sentence.
   - **Tests**: `server/api/retiredModel.test.ts` (both wordings, Chinese, a `ModelUnavailableError` in other words, a failed Compact, Settings unchanged across a restart, and three unrelated failures shown as before).
   - **Guides**: 03 §3.2 (the retired-model paragraph after the stream reading).
+- 2026-11-22: Review fixes. `ModelUnavailableError` now carries the call's Model and the SDK's words, if any. With no words, the step caller says "The model <model> is unavailable." / "模型 <model> 不可用。" (`server.modelNotAvailable`) before the Settings hint, so the runner no longer words it in English. Tested in both Languages.

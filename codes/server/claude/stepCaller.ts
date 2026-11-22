@@ -103,15 +103,19 @@ export function isModelUnavailable(error: unknown): boolean {
 }
 
 // Runs a Claude call, and when it fails on a Model the SDK says is unavailable or unknown, the learner's error ends by
-// pointing to Settings, in the Language the call was made in. Nothing else changes: no Setting is switched, and any
-// other failure is thrown as it was.
+// pointing to Settings, in the Language the call was made in; when the SDK gave no words for it, the error names the
+// Model in that Language. Nothing else changes: no Setting is switched, and any other failure is thrown as it was.
 export async function withModelHint<T>(request: Pick<RequestBase, "language">, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (!isModelUnavailable(error)) throw error;
-    const message = stringsFor(request.language).server.modelUnavailable((error as Error).message);
-    throw new Error(message, { cause: error });
+    const strings = stringsFor(request.language).server;
+    const reason =
+      error instanceof ModelUnavailableError && error.sdkWords === undefined
+        ? strings.modelNotAvailable(error.model)
+        : (error as Error).message;
+    throw new Error(strings.modelUnavailable(reason), { cause: error });
   }
 }
 

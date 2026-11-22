@@ -32,6 +32,6 @@ These files describe **Learn & Grill**, a local web app that teaches you documen
 ## Notes
 
 - Versions that matter: `@anthropic-ai/claude-agent-sdk` **0.3.307** (the SDK options were checked on it), zod 4, React 19, Vite 8, Hono 4. Newer SDK versions may rename options; re-check §3.2 if so.
-- Models: `claude-opus-5-5` (default) and `claude-sonnet-5-5`.
+- Model and Effort are app-wide Settings, chosen on the Settings page from the Model list: the models your Claude login offers, fetched only when you press **Update models**. Before the first update the list is built in: Opus 5.5 (`claude-opus-5-5`) at Effort `high` (ADR 0010).
 - Session data (`sessions/`), `settings.json` and `codes/cache/` hold your documents and answers: keep them out of git.
 - This is a single-user, local tool. Hosting it or sharing it would need an API key and proper auth.

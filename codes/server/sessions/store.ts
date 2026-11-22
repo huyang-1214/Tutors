@@ -9,7 +9,6 @@ import type { z } from "zod";
 import {
   grillProgressSchema,
   learnProgressSchema,
-  maxDirectionsLength,
   modeSchema,
   renderedFilesSchema,
   sessionSchema,
@@ -40,7 +39,6 @@ import {
   InvalidFolderError,
   SessionNameError,
   SessionNotFoundError,
-  SessionRuleError,
 } from "../errors";
 import {
   errnoCode,
@@ -57,6 +55,7 @@ import { renderLearnFiles } from "../learn/lessonDocuments";
 import { charsetOfContentType } from "../web/contentType";
 import type { FetchedPagesStore } from "../web/fetchedPages";
 import { pageSetIndexFile } from "../web/pageSetStore";
+import { savedDirections } from "./directions";
 import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 
 export type NewSession = {
@@ -661,10 +660,7 @@ export function createSessionStore(
       const rules = nameRules();
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames(), rules);
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
-      // As when the Directions are edited later (`setDirections`).
-      if (input.directions.trim().length > maxDirectionsLength) {
-        throw new SessionRuleError(stringsFor(language()).home.form.directionsTooLong(maxDirectionsLength));
-      }
+      const directions = savedDirections(input.directions, language());
       const folder = sessionFolder(input.name);
       const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
       const kept = original === null ? [] : await keptDocuments(original, input.keptFileNames);
@@ -678,7 +674,7 @@ export function createSessionStore(
         title: input.name,
         createdAt: now,
         updatedAt: now,
-        directions: input.directions,
+        directions,
         ...(original === null ? {} : { copiedFrom: original.id }),
         startedWith: input.startedWith,
         files: batch.documents,

@@ -29,7 +29,7 @@ export type ConversationCall = TutorCall & { sdkSessionId?: string; directionsTo
 
 // The Directions-changed line for a call continuing the Mode's conversation when that conversation hasn't been told
 // of the learner's last edit; none otherwise. A new conversation starts with the Directions as they stand.
-export function directionsNews({ session, sdkSessionId, directionsToldAt }: ConversationCall): string | undefined {
+function directionsNews({ session, sdkSessionId, directionsToldAt }: ConversationCall): string | undefined {
   const changedAt = session.directionsChangedAt;
   if (sdkSessionId === undefined || changedAt === undefined || directionsToldAt === changedAt) return undefined;
   return directionsChangedLine(session);
@@ -91,6 +91,22 @@ export function conversationRequest(
   };
 }
 
+// What every step after the Briefing sends besides its own prompt, context and checks: the request, the Session's
+// Document names, what a fresh conversation is told first, and the Directions-changed line (`directionsNews`). A
+// Mode's command for a new conversation isn't here, as a step whose prompt starts with a skill command can't take it.
+export function conversationStep(
+  setup: ModeSetup,
+  settings: CallSettings,
+  call: ConversationCall,
+): RequestBase & { mode: Mode; fileNames: string[]; freshContext: string; directionsChanged: string | undefined } {
+  return {
+    ...conversationRequest(setup, settings, call),
+    fileNames: call.session.files.map(({ name }) => name),
+    freshContext: freshContext(call.session),
+    directionsChanged: directionsNews(call),
+  };
+}
+
 // The most Documents the Briefing's 5 to 12 Key ideas could each have one of. With more (a crawled site's pages, say),
 // the Briefing asks for ideas that span them.
 const maxDocumentsForIdeaEach = 12;
@@ -141,7 +157,6 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings
     },
 
     async findSources({ ideas, ...call }) {
-      const { session } = call;
       const ideaIds = ideas.map(({ id }) => id);
       const { reply, sdkSessionId: conversation } = await callStep(runner, {
         step: "findSources",
@@ -153,11 +168,8 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings
           "Return every idea with its source locations; give an empty list when the documents don't cover it.",
         ].join("\n"),
         replySchema: findSourcesReplySchema,
-        fileNames: session.files.map(({ name }) => name),
         checkReply: (reply) => askedIdeasProblem(reply, ideaIds),
-        ...request(call),
-        freshContext: freshContext(session),
-        directionsChanged: directionsNews(call),
+        ...conversationStep(setup, settings, call),
         newConversationCommand,
       });
       return { sources: reply.ideas, sdkSessionId: conversation };
@@ -166,7 +178,6 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings
     // wait-what runs only when the prompt starts with its command, so nothing may come before it: not even the
     // Mode's own command for a new conversation.
     async simplify({ text, ...call }) {
-      const { session } = call;
       const {
         reply,
         sdkSessionId: conversation,
@@ -176,10 +187,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings
         context: { text },
         prompt: `/wait-what Say this again in simpler words for a newcomer, then return it as "simpler":\n\n${text}`,
         replySchema: simplifyReplySchema,
-        fileNames: session.files.map(({ name }) => name),
-        ...request(call),
-        freshContext: freshContext(session),
-        directionsChanged: directionsNews(call),
+        ...conversationStep(setup, settings, call),
       });
       return { simpler: reply.simpler, writtenIn, sdkSessionId: conversation };
     },
