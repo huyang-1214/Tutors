@@ -41,7 +41,6 @@ const viewOf = (id: string): SessionView => ({
     title: id,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
-    model: "claude-opus-5-5",
     directions: "",
     files: [{ name: "notes.txt", type: "txt", path: "docs/notes.txt", sha256: "a".repeat(64) }],
     ideas: [],
@@ -56,6 +55,17 @@ const viewOf = (id: string): SessionView => ({
 });
 
 describe("new-Session form", () => {
+  // The Model is a Setting for the whole app (ADR 0010), chosen on the Settings page only.
+  it("has no model picker, in English or Chinese", () => {
+    renderForm();
+    expect(screen.queryByLabelText("Model")).toBeNull();
+    cleanup();
+
+    renderInChinese(<NewSessionForm home={home} today={today} />);
+    expect(screen.queryByLabelText("模型")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("suggests a name from today's date and the first file, and shows the folder it will create", async () => {
     const { nameInput, starts, drop } = renderForm();
     expect(starts()).toEqual([true, true]);
@@ -241,7 +251,6 @@ describe("converted documents on the new-Session form", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "Focus on rain.",
-      model: "claude-sonnet-5-5" as const,
       files: [
         { name: "water-cycle.docx", sha256: xyz },
         { name: "notes.md", sha256: abc },
@@ -266,7 +275,7 @@ describe("converted documents on the new-Session form", () => {
       return { user, drop };
     }
 
-    it("is filled with the original's name, Directions, model and Documents, under the copy banner", async () => {
+    it("is filled with the original's name, Directions and Documents, under the copy banner, with no model", async () => {
       renderCopy();
       await waitFor(() => expect(asked).toHaveLength(1));
       answer([{ name: "water-cycle.docx", conversion: "cached" }]);
@@ -278,7 +287,7 @@ describe("converted documents on the new-Session form", () => {
         "Water cycle copy",
       );
       expect((screen.getByLabelText(/^Directions/) as HTMLTextAreaElement).value).toBe("Focus on rain.");
-      expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("claude-sonnet-5-5");
+      expect(screen.queryByLabelText("Model")).toBeNull();
       expect(asked).toEqual([{ files: [{ name: "water-cycle.docx", sha256: xyz }] }]);
       expect(await screen.findByText("✓ already converted")).toBeTruthy();
       expect(screen.getByText("📄 notes.md")).toBeTruthy();
@@ -301,7 +310,6 @@ describe("converted documents on the new-Session form", () => {
       expect(Object.fromEntries([...form].filter(([key]) => key !== "files" && key !== "keptFileNames"))).toEqual({
         name: "Water cycle copy",
         directions: "Focus on rain.",
-        model: "claude-sonnet-5-5",
         startWith: "grill",
         copiedFrom: "Water cycle",
       });
@@ -604,7 +612,6 @@ describe("a Web link on the new-Session form", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
-      model: "claude-opus-5-5",
       files: [{ name: "Page 4.html", sha256: kept, address: `${guide}page-4.html` }],
       webLinks: [linkedGuide, notes],
     });
@@ -655,7 +662,6 @@ describe("a Web link on the new-Session form", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
-      model: "claude-opus-5-5",
       files: [{ name: "notes.txt", sha256: abc }],
       webLinks: [underGuide],
     });
@@ -701,7 +707,6 @@ describe("a Web link on the new-Session form", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
-      model: "claude-opus-5-5",
       files: [
         { name: "Page 4.html", sha256: "4".repeat(64), address: `${guide}page-4.html`, words: 100_000 },
         { name: "notes.txt", sha256: abc, words: 40_000 },
@@ -729,7 +734,6 @@ describe("a Web link on the new-Session form", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "",
-      model: "claude-opus-5-5",
       files: [{ name: "notes.txt", sha256: abc }],
       webLinks: [underGuide],
     });
@@ -759,7 +763,6 @@ describe("a Web link on the new-Session form", () => {
           copiedFrom: "Water cycle",
           suggestedName: "Water cycle copy",
           directions: "",
-          model: "claude-opus-5-5",
           files: [],
           webLinks: [underGuide],
         }}

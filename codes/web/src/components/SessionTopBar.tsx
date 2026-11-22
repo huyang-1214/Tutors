@@ -1,11 +1,10 @@
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { Mode, Model, Session, SessionView } from "../../../shared/schemas";
+import { useState, type ReactElement, type ReactNode } from "react";
+import type { Mode, Session, SessionView } from "../../../shared/schemas";
 import { maxSessionNameLength } from "../../../shared/sessionName";
 import { useStrings } from "../language";
 import { copyPagePath, modePagePath, navigate, sessionPagePath } from "../router";
 import { useDarkMode } from "../useDarkMode";
 import type { LiveSession } from "../useSession";
-import { ModelSelect } from "./ModelSelect";
 
 // What the top bar sends a command with: it resolves with the new view, or null when the server refused the command
 // or didn't respond.
@@ -15,7 +14,7 @@ const otherModes = { grill: "learn", learn: "grill" } as const satisfies Record<
 
 // The bar on every Session screen of `mode`: "← <Mode>" home and "✏ Rename" by the title; on the right the screen's
 // own buttons, the switch to the other Mode, "↺ Start over" (both passed in by the screens), "⧉ Copy as new session",
-// then the model select and the theme toggle.
+// then the theme toggle.
 export function SessionTopBar({
   mode,
   session,
@@ -35,18 +34,7 @@ export function SessionTopBar({
 }): ReactElement {
   const strings = useStrings().shell;
   const [dark, setDark] = useDarkMode();
-  // The model last picked, shown until its switch is through: the server queues it behind any running command.
-  const [chosen, setChosen] = useState<Model | null>(null);
-  const choices = useRef(0);
   const directions = session.directions.trim() === "" ? strings.noDirections : session.directions;
-
-  // Once the latest switch is through (or failed), the Session's own model shows again.
-  const switchModel = async (model: Model): Promise<void> => {
-    const choice = ++choices.current;
-    setChosen(model);
-    await send({ type: "setModel", model });
-    if (choice === choices.current) setChosen(null);
-  };
 
   const modeName = strings.modeNames[mode];
   const other = otherModes[mode];
@@ -79,7 +67,6 @@ export function SessionTopBar({
         <button type="button" className="link-button" onClick={() => navigate(copyPagePath(session.id))}>
           {strings.copyAsNewSession}
         </button>
-        <ModelSelect value={chosen ?? session.model} onChange={(model) => void switchModel(model)} />
         <button
           type="button"
           className="link-button"

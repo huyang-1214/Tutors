@@ -44,7 +44,6 @@ function viewWith(learn: LearnProgress): SessionView {
       title: "Water cycle",
       createdAt: "2026-10-24T10:00:00.000Z",
       updatedAt: "2026-10-24T10:00:00.000Z",
-      model: "claude-opus-5-5",
       directions: "",
       files: [{ name: "water.pdf", type: "pdf", path: "docs/water.pdf", sha256: "a".repeat(64) }],
       briefing: { summary: "水在海洋、天空和陆地之间流动。" },

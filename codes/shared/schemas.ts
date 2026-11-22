@@ -2,9 +2,6 @@
 import { z } from "zod";
 import { defaultMaxPages, maxClicks, maxMaxPages, parseWebLink, reaches } from "./webLinks";
 
-export const modelSchema = z.enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"]);
-export type Model = z.infer<typeof modelSchema>;
-
 export const modeSchema = z.enum(["grill", "learn"]);
 export type Mode = z.infer<typeof modeSchema>;
 
@@ -132,7 +129,7 @@ export const sessionSchema = z.object({
   title: z.string().min(1),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
-  model: modelSchema,
+  // A Session made before the Model was a Setting kept a `model`: it is stripped on read and gone on the next write.
   directions: z.string(),
   copiedFrom: z.string().optional(),
   startedWith: modeSchema.optional(),
@@ -537,7 +534,6 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("updateBriefing"),
     ideas: z.array(z.object({ id: z.string().optional(), title: z.string(), description: z.string() })),
   }),
-  z.object({ type: z.literal("setModel"), model: modelSchema }),
   // `term` names the term as it stands; `newTerm` and `definition` replace it.
   z.object({ type: z.literal("editGlossaryTerm"), term: z.string(), newTerm: z.string(), definition: z.string() }),
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
@@ -730,16 +726,48 @@ export const sessionsFolderChangeSchema = z.object({
 });
 export type SessionsFolderChange = z.infer<typeof sessionsFolderChangeSchema>;
 
+// The Effort Setting: how hard Claude works on each call, from the levels the Model supports.
+export const effortSchema = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export type Effort = z.infer<typeof effortSchema>;
+
+// A row of the Model list, as the Agent SDK's `supportedModels()` gives it: `value` is what a call is made with (a
+// model id, or an alias such as `default` or `opus`), `resolvedModel` the model an alias points to now.
+export const modelInfoSchema = z.object({
+  value: z.string().min(1),
+  displayName: z.string().min(1),
+  description: z.string(),
+  resolvedModel: z.string().min(1).optional(),
+  supportsEffort: z.boolean(),
+  supportedEffortLevels: z.array(effortSchema),
+});
+export type ModelInfo = z.infer<typeof modelInfoSchema>;
+
+// The Model list: the models the Claude login offered at the last "Update models" (`updatedAt`), or the built-in list
+// (`updatedAt` null, shared/modelChoice.ts) before the first.
+export const modelListSchema = z.object({
+  updatedAt: z.iso.datetime().nullable(),
+  models: z.array(modelInfoSchema).min(1),
+});
+export type ModelList = z.infer<typeof modelListSchema>;
+
 // The Settings the Settings page shows and changes: what GET /api/settings answers. PUT /api/settings takes one of them
-// or more (`settingsChangeSchema`) and answers them all.
+// or more (`settingsChangeSchema`) and answers them all. `model` and `effort` are the ones resolved against the Model
+// list (shared/modelChoice.ts); `effort` is absent when the Model supports none. The Model list itself isn't changed
+// through PUT.
 export const settingsSchema = z.object({
   language: languageSchema,
   quizLength: quizLengthSchema,
   grillFormats: grillFormatsSchema,
   textSize: textSizeSchema,
+  model: z.string().min(1),
+  effort: effortSchema.optional(),
+  modelList: modelListSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;
-export const settingsChangeSchema = settingsSchema.partial().refine((change) => Object.keys(change).length > 0);
+export const settingsChangeSchema = settingsSchema
+  .omit({ modelList: true })
+  .partial()
+  .refine((change) => Object.keys(change).length > 0);
 export type SettingsChange = z.infer<typeof settingsChangeSchema>;
 
 // settings.json, as the Settings store reads and writes it: other keys are kept as they are, so a newer app's settings
@@ -751,6 +779,11 @@ export const settingsFileSchema = z.looseObject({
   quizLength: quizLengthSchema.optional(),
   grillFormats: grillFormatsSchema.optional(),
   textSize: textSizeSchema.optional(),
+  // The Model and Effort as chosen: the store resolves them against the Model list each time they are read.
+  model: z.string().min(1).optional(),
+  effort: effortSchema.optional(),
+  // Saved by the last successful "Update models"; absent before it, when the built-in list stands in.
+  modelList: modelListSchema.extend({ updatedAt: z.iso.datetime() }).optional(),
 });
 export type SettingsFile = z.infer<typeof settingsFileSchema>;
 
@@ -929,7 +962,6 @@ export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 export const newSessionFieldsSchema = z.object({
   name: z.string(),
   directions: z.string(),
-  model: modelSchema,
   startWith: modeSchema,
   copiedFrom: z.string().optional(),
 });
@@ -940,14 +972,13 @@ export const newSessionFieldsSchema = z.object({
 export const fetchedItemSchema = z.object({ id: z.string(), name: z.string().min(1), address: z.string().optional() });
 export type FetchedItem = z.infer<typeof fetchedItemSchema>;
 
-// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, model, Documents (by
+// What "⧉ Copy as new session" fills the new-Session form with: the original's Directions, Documents (by
 // name and content hash, so the form can check them like dropped files; a web Document with its address; `words`, its
 // text's word count, when the server has its text: not for a PDF) and Web links, and a free name for the copy.
 export const copyPrefillSchema = z.object({
   copiedFrom: z.string(),
   suggestedName: z.string(),
   directions: z.string(),
-  model: modelSchema,
   files: z.array(
     documentRefSchema.extend({
       address: webAddressSchema.optional(),

@@ -19,7 +19,6 @@ const session: Session = {
   title: "Water cycle",
   createdAt: "2026-10-25T10:00:00.000Z",
   updatedAt: "2026-10-25T10:00:00.000Z",
-  model: "claude-opus-5-5",
   directions: "For a geography exam.",
   files: [{ name: "water.pdf", type: "pdf", path: "docs/water.pdf", sha256: "a".repeat(64) }],
   briefing: { summary: "Water moves between sea, sky and land.", writtenIn: "en" },

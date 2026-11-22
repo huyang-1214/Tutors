@@ -18,7 +18,6 @@ describe("creating a Session", () => {
     const response = await postSession(harness, {
       name: "Water cycle",
       directions: "Focus on evaporation.",
-      model: "claude-sonnet-5-5",
       files: [notes, { name: "cycle.md", content: "# Cycle\nRain falls." }],
     });
 
@@ -28,7 +27,6 @@ describe("creating a Session", () => {
       id: "Water cycle",
       title: "Water cycle",
       directions: "Focus on evaporation.",
-      model: "claude-sonnet-5-5",
       startedWith: "grill",
       notes: [],
       files: [

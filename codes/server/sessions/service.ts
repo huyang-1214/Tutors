@@ -62,8 +62,8 @@ type SessionState = {
   removal: Promise<void> | null;
 };
 
-// A shared command (Briefing edits, model, title, glossary) calls no Claude, so the error shown stays with its Retry:
-// switching the model, say, before retrying. Its own failure is answered to the request instead, never shown in its
+// A shared command (Briefing edits, title, glossary, Notes) calls no Claude, so the error shown stays with its Retry:
+// renaming the Session, say, before retrying. Its own failure is answered to the request instead, never shown in its
 // place. A Mode's command replaces the shown error, as does its own failure; so does translateSession, the shared
 // command that calls Claude, whose failure both Modes' pages show, and writeFiles, the Retry of a save whose files
 // weren't written.

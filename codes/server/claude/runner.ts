@@ -10,9 +10,9 @@ import {
   roundKindSchema,
   sourceLocationSchema,
   translationPieceSchema,
+  type Effort,
   type Language,
   type Mode,
-  type Model,
 } from "../../shared/schemas";
 
 // Each step's typed context, so scripted replies never parse prompts. Later steps add their entry here.
@@ -112,19 +112,26 @@ export type RequestBase = {
   mode: Mode | null;
   // The Session folder: Claude's working directory, which also keys its conversation transcripts.
   sessionFolder: string;
-  model: Model;
+  // The Model and Effort Settings, read once when the call started (a retry keeps them). With no Effort, none is sent
+  // and the SDK's own default applies.
+  model: string;
+  effort?: Effort;
   // The Language Claude writes in, read when the call was made.
   language: Language;
   // The Mode's Claude conversation to resume; absent for its first call.
   sdkSessionId?: string;
   // The Mode's instruction file, plus the Language instruction for 中文: appended to the system prompt.
   instructions: string;
-  // How hard Claude thinks. Always set, so the learner's own Claude Code effort setting never applies.
-  effort: EffortLevel;
   signal?: AbortSignal;
 };
 
-export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
+// The Settings a Claude call reads once, as it starts, never kept: the Language it writes in, the Model and the
+// Effort (absent for none). The Settings store is one.
+export type CallSettings = {
+  language(): Language;
+  model(): string;
+  effort(): Effort | undefined;
+};
 
 export type StepRequest<S extends ClaudeStep> = RequestBase & {
   step: S;

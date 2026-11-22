@@ -15,7 +15,7 @@ beforeAll(() => {
 });
 
 // While Claude works, every command button is disabled, except what sends no command (navigation, panels, the
-// source viewer, the theme), "↺ Start over" (it cancels Claude's work) and the model select (guide 04 §4.6).
+// source viewer, the theme) and "↺ Start over", which cancels Claude's work (guide 04 §4.6).
 
 const busy: SessionView["busy"] = { command: { type: "sideQuestion", question: "Why rain?" }, message: "Asking…" };
 const error: SessionView["error"] = { command: { type: "nextRound" }, message: "Claude's buildRound reply was bad." };
@@ -49,7 +49,6 @@ function viewWith(grill: GrillProgress): SessionView {
       title: "Water cycle",
       createdAt: "2026-10-24T10:00:00.000Z",
       updatedAt: "2026-10-24T10:00:00.000Z",
-      model: "claude-opus-5-5",
       directions: "",
       files: [{ name: "water.pdf", type: "pdf", path: "docs/water.pdf", sha256: "a".repeat(64) }],
       briefing: { summary: "Water moves between sea, sky and land." },
@@ -92,8 +91,6 @@ function buttons(): { enabled: string[]; disabled: string[] } {
     disabled: all.filter(isDisabled).map(label),
   };
 }
-
-const modelSelect = () => screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
 
 describe("while Claude is busy", () => {
   it.each<[string, () => ReactElement, { enabled: string[]; disabled: string[] }]>([
@@ -219,17 +216,13 @@ describe("while Claude is busy", () => {
         disabled: ["Translate", "Retry", "Say that again, simpler"],
       },
     ],
-  ])(
-    "leaves only buttons that send no command, Start over and the model select usable on %s",
-    (_case, page, expected) => {
-      render(page());
+  ])("leaves only buttons that send no command and Start over usable on %s", (_case, page, expected) => {
+    render(page());
 
-      expect(buttons()).toEqual(expected);
-      expect(modelSelect().disabled).toBe(false);
-    },
-  );
+    expect(buttons()).toEqual(expected);
+  });
 
-  it("leaves only buttons that send no command, selecting written Lessons, Start over and the model select usable on Learn", () => {
+  it("leaves only buttons that send no command, selecting written Lessons and Start over usable on Learn", () => {
     const lesson: Lesson = {
       number: 1,
       kind: "idea",
@@ -312,6 +305,5 @@ describe("while Claude is busy", () => {
         "🗑",
       ],
     });
-    expect(modelSelect().disabled).toBe(false);
   });
 });

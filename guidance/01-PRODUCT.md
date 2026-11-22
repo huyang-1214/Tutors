@@ -31,6 +31,9 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 | **Quiz** | As many practice questions as the Quiz length (single or multiple choice) with instant feedback, checked without calling Claude. Never changes a Status. |
 | **Quiz length** | The Setting for how many questions each new Quiz has: 1 to 8, 4 by default, remembered between launches. |
 | **Text size** | The Setting for how large the app's text is: Small, Normal, Large or Extra large, Normal by default, remembered between launches. |
+| **Model** | The Setting for which Claude model does every Claude call in every Session, chosen from the Model list; remembered between launches (ADR 0010). |
+| **Model list** | The models the learner's Claude login offered at the last "Update models", each with the Efforts it supports; until then only Opus 5.5. |
+| **Effort** | The Setting for how hard Claude works on each call, from the levels the Model supports (High unless changed); remembered between launches. |
 | **Review lesson** | Learn: unlocked once every idea's Lesson is done; connects ideas. Learn's equivalent of the Final round. |
 | **Reference sheet** | Printable HTML pages built from Lessons: "Key ideas at a glance" and "How it all fits together". |
 | **Note for Claude** | A correction or instruction you write that sticks (Learn uses it in every later Lesson and answer). Can be pinned to one Key idea. |
@@ -47,7 +50,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 4. **Word and PowerPoint are also exported to PDF** through the installed Office (read-only), next to their extracted text. Text-only extraction lost equations, charts and images. Claude reads the text first and opens the PDF only for pages that need visuals. So the app needs Microsoft Office.
 5. **Learn and Grill share one Session folder**, with separate progress and **separate Claude conversations**. That way the documents are converted and briefed once, and lesson content never leaks quiz/answers into grilling. Progress flows one way: Learn reads Grill's statuses, never writes them.
 6. **No End session.** Both Modes simply carry on; Grill has "📝 Summary so far" instead.
-7. Model: **Opus 5.5 by default**, a dropdown switches to **Sonnet 5.5** (takes effect from the next call).
+7. **Model and Effort are app Settings** (ADR 0010), chosen on the Settings page from the Model list: **Opus 5.5 at High** until the learner chooses otherwise. Every Claude call in every Session reads them as it starts, so a change applies from the next call; a running call keeps what it started with. Sessions keep no model.
 8. **Convert once, across all Sessions**: a conversion cache keyed by the file's SHA-256.
 9. Server binds to **127.0.0.1 only**. Single user, no auth.
 10. **Pages built by JavaScript are read in the installed Microsoft Edge (else Google Chrome)**, run headless and locked down (ADR 0008): a plain fetch of such a page (Notion, most wikis) has no text. So reading them needs Edge or Chrome; Edge comes with Windows. Without either, those pages stay "nothing readable". A public Notion site's pages (`*.notion.site`) are read first from Notion's own page data instead (ADR 0009): faster, whole (toggles included) and without the browser, which stays the fallback when that fails.
@@ -55,7 +58,7 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 ## 1.3 How a Session goes
 
 ### Creating
-1. The app opens on Home (`/`), the one place Sessions are made. Drop files, name the Session, type Directions, pick a model, then "📘 Start with Learn" or "🔥 Start with Grill": either creates the Session and opens it in that Mode.
+1. The app opens on Home (`/`), the one place Sessions are made. Drop files, name the Session, type Directions, then "📘 Start with Learn" or "🔥 Start with Grill": either creates the Session and opens it in that Mode.
    - Name suggested as `<yyyy-mm-dd> <first file name>`; a Copy suggests `<original> copy`, `<original> copy (2)`…
    - Name rules: required, ≤60 chars, letters/digits/space/`- _ . · ( )` only, can't start with a space, can't end with space or dot, no Windows reserved names (CON, NUL, COM1…), unique among folders (case-insensitive, including removed ones). Checked live in the form and again on the server.
    - Each dropped file is hashed **in the browser**; the form shows "✓ already converted" / "will be converted" / a problem (e.g. Office not installed) before Start.
@@ -107,11 +110,12 @@ A local web app, for one person on one Windows laptop, that helps you **fully un
 - **Rename:** changes the shown title only; the folder name (= Session id) never changes (resume depends on it).
 - **Delete:** asks "also delete the folder?" No (default) → sets `removedAt`, hidden, restorable. Yes → deletes the folder and the SDK transcripts for it. A running Claude call is cancelled first. Originals and the cache are never touched.
 - **Restore:** lists removed Sessions; or copy a Session folder in from elsewhere (validated, name must be free; each Mode continues in a fresh Claude conversation because transcripts are keyed by folder path).
-- **Copy as new session:** Home's form prefilled with the original's Directions, model and Documents (each can be kept or dropped, more can be added), with both Start buttons; progress starts fresh.
+- **Copy as new session:** Home's form prefilled with the original's Directions and Documents (each can be kept or dropped, more can be added), with both Start buttons; progress starts fresh.
 - **Sessions folders:** a bar on Home and on the Learn and Grill pages shows the open folder, a picker to switch, "＋ Add folder…" (type a path or 📂 Browse… the Windows folder picker) and "Remove from list" (forgets it; nothing is deleted; the last one can't be removed). Saved in `settings.json` at the repo root (gitignored). A switch is refused while Claude is working. If env `SESSIONS_DIR` is set, the folder is fixed and the bar just shows it with the reason.
 - **Quiz length:** "Questions per quiz" on the Settings page, 1 to 8 (default 4), saved in `settings.json`. Every Quiz written from then on has that many questions: idea Lessons, Review lessons, Add to this lesson and Regenerate. Quizzes already written keep theirs until their Lesson is regenerated.
 - **Text size:** "Text size" on the Settings page, Small / Normal / Large / Extra large (default Normal), saved in `settings.json`. It enlarges text only, at once, everywhere in the app, and in saved Learn pages opened (or reloaded) from then on; layout widths, Visuals and exported PDFs keep their size. The browser's zoom stays the way to enlarge everything.
-- **Model dropdown** and **dark mode** switch on every page.
+- **Model and Effort:** "Model" and "Effort" on the Settings page, saved in `settings.json`. The Model is chosen from the Model list (until "Update models" is pressed, Opus 5.5 alone); the Effort from the levels that Model supports, and the row is hidden for a Model without effort. Switching to a Model that lacks the chosen Effort falls back to High, or to the Model's own default when High isn't offered either. Every Session, including ones made earlier, uses them from the next Claude call: Lessons, the Briefing, Rounds, Verdicts, Hints, Side questions, Simplify, Translations and compacting.
+- **Dark mode** switches on every page.
 - **Errors:** a failed Claude call shows its message with **Retry** (re-sends the failed command). Invalid Claude JSON is retried once automatically first.
 
 ## 1.4 Out of scope

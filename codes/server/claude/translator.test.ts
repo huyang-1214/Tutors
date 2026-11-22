@@ -15,7 +15,6 @@ const session: Session = {
   title: "Money",
   createdAt: "2026-10-25T10:00:00.000Z",
   updatedAt: "2026-10-25T10:00:00.000Z",
-  model: "claude-sonnet-5-5",
   directions: "For my savings plan.",
   files: [{ name: "money.pdf", type: "pdf", path: "docs/money.pdf", sha256: "a".repeat(64) }],
   briefing: { summary: "Money grows when interest is added to it.", writtenIn: "en" },
@@ -77,7 +76,7 @@ const records: SessionRecords = { session, grill: null, learn };
 // The scripted runner with fake Claude's replies, or the given script's.
 function translatorWith(script: ClaudeScript = fakeClaudeScript) {
   const runner = createScriptedRunner(script);
-  return { runner, translator: createTranslator(runner) };
+  return { runner, translator: createTranslator(runner, { model: () => "claude-sonnet-5-5", effort: () => "medium" }) };
 }
 
 const requestsOf = (runner: ReturnType<typeof translatorWith>["runner"]): StepRequest<"translate">[] =>
@@ -111,13 +110,19 @@ describe("the translate step", () => {
     expect(missingPieces(translated, "zh")).toEqual([{ kind: "lesson", lessonNumber: 1 }]);
   });
 
-  it("runs outside both Modes' conversations, on the Session's model, in the target Language", async () => {
+  it("runs outside both Modes' conversations, on the Model and Effort Settings, in the target Language", async () => {
     const { runner, translator } = translatorWith();
 
     await translator.translatePiece({ records, piece: { kind: "briefing" }, target: "zh", sessionFolder: "C:\\s" });
 
     const [request] = requestsOf(runner);
-    expect(request).toMatchObject({ mode: null, model: "claude-sonnet-5-5", language: "zh", sessionFolder: "C:\\s" });
+    expect(request).toMatchObject({
+      mode: null,
+      model: "claude-sonnet-5-5",
+      effort: "medium",
+      language: "zh",
+      sessionFolder: "C:\\s",
+    });
     expect(request?.sdkSessionId).toBeUndefined();
     expect(request?.instructions).toBe(`${translationInstructions}\n\n${chineseInstruction}`);
   });

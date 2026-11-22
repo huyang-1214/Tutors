@@ -43,7 +43,7 @@ import {
   type LessonRewriteReply,
   type ReviewLessonReply,
 } from "./replySchemas";
-import type { ClaudeRunner } from "./runner";
+import type { CallSettings, ClaudeRunner } from "./runner";
 import { callStep, markedWrittenIn, type StepCall } from "./stepCaller";
 
 export type LearnSideAnswer = {
@@ -105,11 +105,11 @@ export type LearnTutor = ModeSteps & {
 
 const learnSetup: ModeSetup = { mode: "learn", modeInstructions: learnInstructions, newConversationCommand: "/teach " };
 
-// `language` and `quizLength` are read as each call is made.
-export function createLearnTutor(runner: ClaudeRunner, language: () => Language, quizLength: () => number): LearnTutor {
+// The Settings and `quizLength` are read as each call is made.
+export function createLearnTutor(runner: ClaudeRunner, settings: CallSettings, quizLength: () => number): LearnTutor {
   // What every Learn step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
-    ...conversationRequest(learnSetup, language(), call),
+    ...conversationRequest(learnSetup, settings, call),
     fileNames: call.session.files.map(({ name }) => name),
     freshContext: freshContext(call.session),
     newConversationCommand: learnSetup.newConversationCommand,
@@ -128,7 +128,7 @@ export function createLearnTutor(runner: ClaudeRunner, language: () => Language,
     return lessonWritten(reply, writtenIn, sdkSessionId, documentTexts);
   };
   return {
-    ...createModeSteps(runner, learnSetup, language),
+    ...createModeSteps(runner, learnSetup, settings),
 
     async writeLesson({ idea, lessonNumber, lessonsDone, grill, regenerate = false, documentTexts, ...call }) {
       const { session } = call;

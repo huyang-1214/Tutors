@@ -40,13 +40,6 @@ export function createSharedCommands(
         return;
       }
 
-      // The next Claude call reads the Session afresh, so the switch takes effect from that call.
-      case "setModel": {
-        const session = await store.read(sessionId);
-        await store.write({ ...session, model: command.model });
-        return;
-      }
-
       case "editGlossaryTerm": {
         const session = await store.read(sessionId);
         const index = glossaryIndexOf(session.glossary, command.term);

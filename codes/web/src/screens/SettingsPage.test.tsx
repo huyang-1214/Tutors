@@ -2,30 +2,55 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Language, QuestionFormat, Settings, SettingsChange, TextSize } from "../../../shared/schemas";
+import { builtInModelList, resolveModelChoice } from "../../../shared/modelChoice";
+import type {
+  Effort,
+  Language,
+  ModelList,
+  QuestionFormat,
+  Settings,
+  SettingsChange,
+  TextSize,
+} from "../../../shared/schemas";
 import { ApiError } from "../api";
 import { LanguageProvider } from "../language";
 import { renderInChinese } from "../renderInChinese";
 import { SettingsPage } from "./SettingsPage";
 
-// The Settings API as the Text size, Quiz length and Grill question formats rows use it: GET answers the Settings,
-// with `textSize`, `quizLength` and `grillFormats` saved; PUT answers `putReply` for the change, by default the change
-// saved. `puts` lists each PUT's body.
+// The Settings API as the Text size, Quiz length, Grill question formats, Model and Effort rows use it: GET answers the
+// Settings, with `textSize`, `quizLength`, `grillFormats`, `model`, `effort` and `modelList` saved; PUT answers
+// `putReply` for the change, by default the change saved, the Model and Effort resolved against the list as the server
+// does. `puts` lists each PUT's body.
 let textSize: TextSize = "normal";
 let quizLength = 4;
 let grillFormats: QuestionFormat[] = ["open"];
+let model: string | undefined;
+let effort: Effort | undefined;
+let modelList: ModelList = builtInModelList;
 let putReply: (change: SettingsChange) => Promise<Response>;
 let puts: unknown[] = [];
-const savedSettings = (): Settings => ({ language: "en", quizLength, grillFormats, textSize });
+const savedSettings = (): Settings => ({
+  language: "en",
+  quizLength,
+  grillFormats,
+  textSize,
+  ...resolveModelChoice({ model, effort }, modelList.models),
+  modelList,
+});
 beforeEach(() => {
   textSize = "normal";
   quizLength = 4;
   grillFormats = ["open"];
+  model = undefined;
+  effort = undefined;
+  modelList = builtInModelList;
   puts = [];
   putReply = async (change) => {
     textSize = change.textSize ?? textSize;
     quizLength = change.quizLength ?? quizLength;
     grillFormats = change.grillFormats ?? grillFormats;
+    model = change.model ?? model;
+    effort = change.effort ?? effort;
     return Response.json(savedSettings());
   };
   vi.stubGlobal(
@@ -49,13 +74,7 @@ afterEach(() => {
 // `reply` answers each Language save: the saved Settings, or a refusal.
 function renderPage(
   initial: Language,
-  reply: (change: SettingsChange) => Settings = (change) => ({
-    language: initial,
-    quizLength: 4,
-    grillFormats: ["open"],
-    textSize: "normal",
-    ...change,
-  }),
+  reply: (change: SettingsChange) => Settings = (change) => ({ ...savedSettings(), language: initial, ...change }),
 ) {
   const saved: SettingsChange[] = [];
   const save = vi.fn(async (change: SettingsChange) => {
@@ -350,5 +369,180 @@ describe("the Grill question formats row", () => {
     await user.click(box("开放回答"));
 
     await screen.findByText("选择题会立即判分。只选单选题时，碰巧猜对也会算对。");
+  });
+});
+
+describe("the Model and Effort rows", () => {
+  // A saved Model list: an alias default row, Sonnet 5.5 (low to high), Fable 5.2 (low and max) and Haiku 5 without
+  // effort.
+  const savedList: ModelList = {
+    updatedAt: "2026-11-20T09:30:00.000Z",
+    models: [
+      {
+        value: "default",
+        displayName: "Default (recommended)",
+        description: "Opus 5.5 for most work",
+        resolvedModel: "claude-opus-5-5",
+        supportsEffort: true,
+        supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        value: "claude-sonnet-5-5",
+        displayName: "Sonnet 5.5",
+        description: "Fast",
+        resolvedModel: "claude-sonnet-5-5",
+        supportsEffort: true,
+        supportedEffortLevels: ["low", "medium", "high"],
+      },
+      {
+        value: "claude-fable-5-2",
+        displayName: "Fable 5.2",
+        description: "Stories",
+        supportsEffort: true,
+        supportedEffortLevels: ["low", "max"],
+      },
+      {
+        value: "claude-haiku-5",
+        displayName: "Haiku 5",
+        description: "Quickest",
+        supportsEffort: false,
+        supportedEffortLevels: [],
+      },
+    ],
+  };
+  const hint = "Press Update models to see every model your login offers";
+  const chineseHint = "按“更新模型”即可看到你的 Claude 登录提供的所有模型";
+  const modelSelect = () => select("Model");
+  const effortSelect = () => select("Effort");
+  const optionsOf = (element: HTMLSelectElement) => [...element.options].map(({ textContent }) => textContent);
+  const shownOption = (element: HTMLSelectElement) => element.selectedOptions[0]?.textContent;
+
+  it("shows Opus 5.5 at High from the built-in list, after the Grill question formats, with the hint to update", async () => {
+    renderPage("en");
+
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    expect(optionsOf(modelSelect())).toEqual(["Opus 5.5"]);
+    expect(optionsOf(effortSelect())).toEqual(["High"]);
+    expect(shownOption(effortSelect())).toBe("High");
+    expect(screen.getByRole("group", { name: "Grill question formats" }).compareDocumentPosition(modelSelect())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(modelSelect().compareDocumentPosition(effortSelect())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    screen.getByText(hint);
+  });
+
+  it("lists the saved Model list by display name, an alias with the model it points to, with no hint", async () => {
+    modelList = savedList;
+    model = "claude-sonnet-5-5";
+    effort = "medium";
+    renderPage("en");
+
+    await screen.findByRole("option", { name: "Sonnet 5.5", selected: true });
+    expect(optionsOf(modelSelect())).toEqual([
+      "Default (recommended) · claude-opus-5-5",
+      "Sonnet 5.5",
+      "Fable 5.2",
+      "Haiku 5",
+    ]);
+    expect(optionsOf(effortSelect())).toEqual(["Low", "Medium", "High"]);
+    expect(shownOption(effortSelect())).toBe("Medium");
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("saves a Model at once, disabled while it saves, and shows the Effort the server gives it", async () => {
+    modelList = savedList;
+    effort = "xhigh";
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Default (recommended) · claude-opus-5-5", selected: true });
+    expect(shownOption(effortSelect())).toBe("Extra high");
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    putReply = async (change) => {
+      await answered;
+      model = change.model;
+      // The server saves the Effort the fallback gives: Sonnet lacks Extra high, so High.
+      effort = "high";
+      return Response.json(savedSettings());
+    };
+
+    const choosing = user.selectOptions(modelSelect(), "Sonnet 5.5");
+    await vi.waitFor(() => expect(modelSelect().disabled).toBe(true));
+    expect(effortSelect().disabled).toBe(true);
+    answer();
+    await choosing;
+
+    expect(puts).toEqual([{ model: "claude-sonnet-5-5" }]);
+    await vi.waitFor(() => expect(modelSelect().disabled).toBe(false));
+    expect(shownOption(modelSelect())).toBe("Sonnet 5.5");
+    expect(optionsOf(effortSelect())).toEqual(["Low", "Medium", "High"]);
+    expect(shownOption(effortSelect())).toBe("High");
+  });
+
+  it("saves an Effort at once", async () => {
+    modelList = savedList;
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "High", selected: true });
+
+    await user.selectOptions(effortSelect(), "Max");
+
+    expect(puts).toEqual([{ effort: "max" }]);
+    await vi.waitFor(() => expect(shownOption(effortSelect())).toBe("Max"));
+  });
+
+  it("hides the Effort row for a Model without effort", async () => {
+    modelList = savedList;
+    model = "claude-haiku-5";
+    renderPage("en");
+
+    await screen.findByRole("option", { name: "Haiku 5", selected: true });
+    expect(screen.queryByRole("combobox", { name: "Effort" })).toBeNull();
+  });
+
+  it("shows the Model's own default when it offers neither the saved Effort nor High", async () => {
+    modelList = savedList;
+    model = "claude-fable-5-2";
+    effort = "medium";
+    const { user } = renderPage("en");
+
+    await screen.findByRole("option", { name: "Fable 5.2", selected: true });
+    expect(optionsOf(effortSelect())).toEqual(["Model default", "Low", "Max"]);
+    expect(shownOption(effortSelect())).toBe("Model default");
+
+    await user.selectOptions(effortSelect(), "Low");
+
+    expect(puts).toEqual([{ effort: "low" }]);
+    await vi.waitFor(() => expect(optionsOf(effortSelect())).toEqual(["Low", "Max"]));
+  });
+
+  it("shows a failed save's problem and keeps the old Model", async () => {
+    modelList = savedList;
+    const { user } = renderPage("en");
+    await screen.findByRole("option", { name: "Default (recommended) · claude-opus-5-5", selected: true });
+    putReply = async () => Response.json({ error: "Invalid request." }, { status: 400 });
+
+    await user.selectOptions(modelSelect(), "Haiku 5");
+
+    expect((await screen.findByText("Invalid request.")).className).toBe("problem");
+    expect(shownOption(modelSelect())).toBe("Default (recommended) · claude-opus-5-5");
+    expect(shownOption(effortSelect())).toBe("High");
+    expect(modelSelect().disabled).toBe(false);
+  });
+
+  it("is in Chinese with 中文 chosen", async () => {
+    renderInChinese(<SettingsPage />);
+
+    await screen.findByRole("option", { name: "Opus 5.5", selected: true });
+    select("模型");
+    expect(optionsOf(select("努力程度"))).toEqual(["高"]);
+    screen.getByText(chineseHint);
+    cleanup();
+
+    modelList = savedList;
+    model = "claude-fable-5-2";
+    effort = "medium";
+    renderInChinese(<SettingsPage />);
+    await screen.findByRole("option", { name: "Fable 5.2", selected: true });
+    expect(optionsOf(select("努力程度"))).toEqual(["模型默认", "低", "最高"]);
+    expect(screen.queryByText(chineseHint)).toBeNull();
   });
 });

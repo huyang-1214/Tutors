@@ -72,7 +72,6 @@ export function createRoutes(
     const session = await store.create({
       name: fields.name,
       directions: fields.directions,
-      model: fields.model,
       startedWith: fields.startWith,
       documents: await Promise.all(
         files.map(async (file) => ({ fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })),

@@ -1,7 +1,16 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTestApp, gatedReply, postSession, readView, sendCommand, type TestApp } from "./testApp";
+import {
+  createTestApp,
+  gatedReply,
+  postSession,
+  readView,
+  saveModelList,
+  sendCommand,
+  setModel,
+  type TestApp,
+} from "./testApp";
 
 let harness: TestApp | undefined;
 afterEach(async () => {
@@ -58,7 +67,6 @@ const failedGrade = {
 
 describe("a shown error", () => {
   it.each([
-    ["a model switch", { type: "setModel", model: "claude-sonnet-5-5" }],
     ["a rename", { type: "renameSession", title: "Rain and rivers" }],
     ["a glossary edit", { type: "editGlossaryTerm", term: "Vapour", newTerm: "Vapour", definition: "Water as gas." }],
     ["a glossary term deleted", { type: "deleteGlossaryTerm", term: "Vapour" }],
@@ -100,22 +108,23 @@ describe("a shown error", () => {
   it("stays with its Retry when a command that calls no Claude fails, which is answered as a server error", async () => {
     harness = await createTestApp();
     const id = await withFailedGrade(harness);
-    // A folder where the glossary file goes: the model switch can't save it.
+    // A folder where the glossary file goes: the rename can't save it.
     const glossaryFile = join(harness.folders.sessionsFolder, "Water cycle", "GLOSSARY.md");
     rmSync(glossaryFile);
     mkdirSync(join(glossaryFile, "in the way"), { recursive: true });
 
-    const response = await sendCommand(harness, id, { type: "setModel", model: "claude-sonnet-5-5" });
+    const response = await sendCommand(harness, id, { type: "renameSession", title: "Rain and rivers" });
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: "Something went wrong on the server." });
     expect((await readView(harness, id)).error).toEqual(failedGrade);
   });
 
-  it("is retried with the model switched to after it failed", async () => {
+  it("is retried on the Model chosen in the Settings after it failed", async () => {
     harness = await createTestApp();
+    saveModelList(harness);
     const id = await withFailedGrade(harness);
-    await sendCommand(harness, id, { type: "setModel", model: "claude-sonnet-5-5" });
+    await setModel(harness, { model: "claude-sonnet-5-5" });
     harness.setReply("grade", () => quotedGrade);
 
     const retried = await (await sendCommand(harness, id, failedGrade.command)).json();
@@ -123,8 +132,8 @@ describe("a shown error", () => {
     expect(retried.error).toBeNull();
     expect(retried.grill.rounds[0].questions[0].verdicts).toEqual([{ ideaId: "i1", verdict: "wrong" }]);
     expect(harness.runner.requestsFor("grade").map(({ model }) => model)).toEqual([
-      "claude-opus-5-5",
-      "claude-opus-5-5",
+      "default",
+      "default",
       "claude-sonnet-5-5",
     ]);
   });

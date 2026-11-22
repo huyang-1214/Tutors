@@ -9,6 +9,24 @@ afterEach(async () => {
   harness = undefined;
 });
 
+// The Model Settings with nothing saved: Opus 5.5 at high, from the built-in Model list.
+const builtInModel = {
+  model: "claude-opus-5-5",
+  effort: "high",
+  modelList: {
+    updatedAt: null,
+    models: [
+      {
+        value: "claude-opus-5-5",
+        displayName: "Opus 5.5",
+        description: "Claude Opus 5.5",
+        supportsEffort: true,
+        supportedEffortLevels: ["high"],
+      },
+    ],
+  },
+};
+
 async function readSettings(app: TestApp): Promise<unknown> {
   const response = await app.request("/api/settings");
   expect(response.status).toBe(200);
@@ -43,6 +61,7 @@ describe("the Language Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -57,12 +76,14 @@ describe("the Language Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(await readSettings(harness)).toEqual({
       language: "zh",
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
@@ -78,6 +99,7 @@ describe("the Language Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -97,6 +119,7 @@ describe("the Language Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
@@ -114,6 +137,7 @@ describe("the Language Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     await putSettings(harness, { language: "zh" });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ language: saved, theme: "dark" });
@@ -129,6 +153,7 @@ describe("the Quiz length Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -144,6 +169,7 @@ describe("the Quiz length Setting", () => {
       quizLength: 6,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ quizLength: 6 });
   });
@@ -159,6 +185,7 @@ describe("the Quiz length Setting", () => {
       quizLength: 2,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -180,6 +207,7 @@ describe("the Quiz length Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
@@ -198,6 +226,7 @@ describe("the Quiz length Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     await putSettings(harness, { quizLength: 5 });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ quizLength: 5, theme: "dark" });
@@ -213,6 +242,7 @@ describe("the Grill question formats Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -228,6 +258,7 @@ describe("the Grill question formats Setting", () => {
       quizLength: 4,
       grillFormats: ["single", "multiple"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
       grillFormats: ["single", "multiple"],
@@ -257,6 +288,7 @@ describe("the Grill question formats Setting", () => {
       quizLength: 4,
       grillFormats: ["open", "single", "multiple"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 
@@ -279,6 +311,7 @@ describe("the Grill question formats Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(existsSync(harness.folders.settingsFile)).toBe(false);
   });
@@ -298,6 +331,7 @@ describe("the Grill question formats Setting", () => {
       quizLength: 6,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     await putSettings(harness, { grillFormats: ["multiple"] });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
@@ -326,6 +360,7 @@ describe("the Text size Setting", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "large",
+      ...builtInModel,
     });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({ textSize: "large" });
   });
@@ -380,6 +415,7 @@ describe("the Language and the Sessions folders", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
     expect(JSON.parse(readFileSync(harness.folders.settingsFile, "utf8"))).toEqual({
       sessionsFolders: [harness.folders.sessionsFolder, study],
@@ -391,6 +427,7 @@ describe("the Language and the Sessions folders", () => {
       quizLength: 4,
       grillFormats: ["open"],
       textSize: "normal",
+      ...builtInModel,
     });
   });
 

@@ -10,7 +10,7 @@ import {
   type SessionCommand,
 } from "./schemas";
 
-// A shared command is about the Session itself (Briefing edits, model, title, glossary); any other belongs to a Mode.
+// A shared command is about the Session itself (Briefing edits, title, glossary, Notes); any other belongs to a Mode.
 export function modeOfCommand(command: SessionCommand): Mode | "shared" {
   if (sharedCommandSchema.safeParse(command).success) return "shared";
   if (grillCommandSchema.safeParse(command).success) return "grill";

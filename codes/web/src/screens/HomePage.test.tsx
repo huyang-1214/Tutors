@@ -42,7 +42,6 @@ const prefill: CopyPrefill = {
   copiedFrom: "Water cycle",
   suggestedName: "Water cycle copy",
   directions: "Focus on rain.",
-  model: "claude-opus-5-5",
   files: [{ name: "notes.md", sha256: "a".repeat(64) }],
   webLinks: [],
 };
@@ -53,7 +52,6 @@ const viewOf = (id: string): SessionView => ({
     title: id,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
-    model: "claude-opus-5-5",
     directions: "",
     files: [{ name: "notes.md", type: "md", path: "docs/notes.md", sha256: "a".repeat(64) }],
     ideas: [],

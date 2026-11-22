@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactElement } from "react";
 import {
+  effortSchema,
   languageSchema,
   maxQuizLength,
   questionFormatSchema,
   textSizeSchema,
   type Language,
   type QuestionFormat,
+  type Settings,
   type TextSize,
 } from "../../../shared/schemas";
 import { languageNames, languageTags } from "../../../shared/strings";
@@ -18,8 +20,10 @@ const quizLengths = Array.from({ length: maxQuizLength }, (_, index) => index + 
 // The app-wide Settings: the Language row, a toggle of the Languages, each named in its own, the current one pressed;
 // then, once loaded, the Text size row, a toggle of the sizes with the saved one pressed, the Quiz length row, a list
 // of 1 to 8 showing the saved one, and the Grill question formats row, a box for each format with the saved ones
-// ticked, the last ticked one disabled so one always stays ticked. A choice saves at once, every control disabled while
-// it does; a failed save shows its problem and keeps the old choice. A saved Text size is shown by the whole app at once.
+// ticked, the last ticked one disabled so one always stays ticked; then the Model row, a list of the Model list's
+// models, and the Effort row, a list of the Efforts that Model supports (hidden when it supports none). A choice saves
+// at once, every control disabled while it does; a failed save shows its problem and keeps the old choice. A saved Text
+// size is shown by the whole app at once.
 export function SettingsPage(): ReactElement {
   const { shell: strings, labels } = useStrings();
   const problemOf = useProblemOf();
@@ -27,6 +31,8 @@ export function SettingsPage(): ReactElement {
   const [textSize, setTextSize] = useState<TextSize | null>(null);
   const [quizLength, setQuizLength] = useState<number | null>(null);
   const [grillFormats, setGrillFormats] = useState<QuestionFormat[] | null>(null);
+  // The Model and Effort as the server resolved them, and the Model list they come from.
+  const [modelChoice, setModelChoice] = useState<ModelSettings | null>(null);
   const [loadFailure, setLoadFailure] = useState<{ error: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,6 +45,7 @@ export function SettingsPage(): ReactElement {
         setTextSize(settings.textSize);
         setQuizLength(settings.quizLength);
         setGrillFormats(settings.grillFormats);
+        setModelChoice(modelSettingsOf(settings));
       },
       (error: unknown) => current && setLoadFailure({ error }),
     );
@@ -85,6 +92,18 @@ export function SettingsPage(): ReactElement {
     await saveWith(async () => setGrillFormats((await saveSettings({ grillFormats: next })).grillFormats));
   };
 
+  // The server answers the Effort it saved with the Model: the one chosen, or the fallback's.
+  const chooseModel = async (next: string): Promise<void> => {
+    await saveWith(async () => setModelChoice(modelSettingsOf(await saveSettings({ model: next }))));
+  };
+
+  const chooseEffort = async (next: string): Promise<void> => {
+    const effort = effortSchema.parse(next);
+    await saveWith(async () => setModelChoice(modelSettingsOf(await saveSettings({ effort }))));
+  };
+
+  const modelRow = modelChoice?.modelList.models.find(({ value }) => value === modelChoice.model);
+  const efforts = modelRow?.supportsEffort === true ? modelRow.supportedEffortLevels : [];
   const shownProblem = problem ?? (loadFailure === null ? null : problemOf(loadFailure.error));
   return (
     <div className="settings-page">
@@ -181,7 +200,58 @@ export function SettingsPage(): ReactElement {
           <p className="muted">{strings.grillFormatsHelp(grillFormats.length === 1 && grillFormats[0] === "single")}</p>
         </>
       )}
+      {modelChoice !== null && (
+        <>
+          <div className="settings-row">
+            <label htmlFor="settings-model" className="settings-label">
+              {strings.modelRow}
+            </label>
+            <select
+              id="settings-model"
+              className="settings-select"
+              value={modelChoice.model}
+              disabled={saving}
+              onChange={(event) => void chooseModel(event.target.value)}
+            >
+              {modelChoice.modelList.models.map(({ value, displayName, resolvedModel }) => (
+                <option key={value} value={value}>
+                  {resolvedModel === undefined || resolvedModel === value
+                    ? displayName
+                    : strings.modelAlias(displayName, resolvedModel)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {efforts.length > 0 && (
+            <div className="settings-row">
+              <label htmlFor="settings-effort" className="settings-label">
+                {strings.effortRow}
+              </label>
+              <select
+                id="settings-effort"
+                className="settings-select"
+                value={modelChoice.effort ?? ""}
+                disabled={saving}
+                onChange={(event) => void chooseEffort(event.target.value)}
+              >
+                {modelChoice.effort === undefined && <option value="">{strings.effortModelDefault}</option>}
+                {efforts.map((effort) => (
+                  <option key={effort} value={effort}>
+                    {strings.effortNames[effort]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <p className="muted">{strings.modelHelp}</p>
+          {modelChoice.modelList.updatedAt === null && <p className="muted">{strings.modelListBuiltIn}</p>}
+        </>
+      )}
       {shownProblem !== null && <p className="problem">{shownProblem}</p>}
     </div>
   );
 }
+
+type ModelSettings = Pick<Settings, "model" | "effort" | "modelList">;
+
+const modelSettingsOf = ({ model, effort, modelList }: Settings): ModelSettings => ({ model, effort, modelList });

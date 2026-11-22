@@ -1,14 +1,17 @@
 // The Settings store: the only reader and writer of the settings file. It reads the file once, at startup, holds the
 // settings in memory and writes each change through a temp file, so a crash never leaves half a file. The Language is
 // never saved: each launch starts in English, and a change lasts until the app is closed. The Quiz length, the Grill
-// question formats and the Text size are saved.
+// question formats, the Text size, the Model, the Effort and the Model list are saved.
 import { readFileSync } from "node:fs";
+import { builtInModelList, resolveModelChoice } from "../../shared/modelChoice";
 import {
   defaultGrillFormats,
   defaultQuizLength,
   defaultTextSize,
   settingsFileSchema,
+  type Effort,
   type Language,
+  type ModelList,
   type QuestionFormat,
   type SettingsFile,
   type TextSize,
@@ -28,6 +31,12 @@ export type SettingsStore = {
   grillFormats(): QuestionFormat[];
   // The Text size now, saved or the default: read it when a saved Learn page's stylesheet is served.
   textSize(): TextSize;
+  // The Model and the Effort now, the ones saved resolved against the Model list (shared/modelChoice.ts): read them
+  // once as each Claude call starts, never keep them. An absent Effort means none is sent.
+  model(): string;
+  effort(): Effort | undefined;
+  // The saved Model list, or the built-in one before the first "Update models".
+  modelList(): ModelList;
   // Merges the change into the settings and writes the file whole; the settings change only once it is written.
   save(change: Partial<SettingsFile>): Promise<void>;
 };
@@ -42,6 +51,8 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
     await writeJsonAtomically(settingsFile, next);
     settings = next;
   };
+  const modelList = (): ModelList => structuredClone(settings.modelList ?? builtInModelList);
+  const modelChoice = () => resolveModelChoice(settings, modelList().models);
   return {
     read: () => structuredClone(settings),
     language: () => language,
@@ -51,6 +62,9 @@ export function createSettingsStore(settingsFile: string): SettingsStore {
     quizLength: () => settings.quizLength ?? defaultQuizLength,
     grillFormats: () => [...(settings.grillFormats ?? defaultGrillFormats)],
     textSize: () => settings.textSize ?? defaultTextSize,
+    model: () => modelChoice().model,
+    effort: () => modelChoice().effort,
+    modelList,
     save(change) {
       const done = saving.then(() => save(change));
       saving = done.then(

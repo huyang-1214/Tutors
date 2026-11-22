@@ -14,7 +14,6 @@ const session: Session = {
   title: "Savings",
   createdAt: "2026-10-25T10:00:00.000Z",
   updatedAt: "2026-10-25T10:00:00.000Z",
-  model: "claude-opus-5-5",
   directions: "",
   files: [
     { name: "interest.pdf", type: "pdf", path: "docs/interest.pdf", sha256: "a".repeat(64) },

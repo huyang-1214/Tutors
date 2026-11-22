@@ -11,8 +11,8 @@ import {
   type BriefReply,
   type FindSourcesReply,
 } from "./replySchemas";
-import type { ClaudeRunner, RequestBase } from "./runner";
-import { callStep, claudeEffort, markedWrittenIn } from "./stepCaller";
+import type { CallSettings, ClaudeRunner, RequestBase } from "./runner";
+import { callStep, markedWrittenIn } from "./stepCaller";
 
 export type TutorCall = {
   session: Session;
@@ -61,17 +61,20 @@ export type ModeSteps = {
 // How a Mode talks to Claude: its instruction file, and the command its new conversations start with, if any.
 export type ModeSetup = { mode: Mode; modeInstructions: string; newConversationCommand?: string };
 
-// What every request in a Mode's conversation carries, with the Language it is made in. The one place Claude's
-// `instructions` are put together: the Mode's instruction file, plus the Language instruction for 中文.
+// What every request in a Mode's conversation carries, with the Language, the Model and the Effort read from the
+// Settings now, as the call starts. The one place Claude's `instructions` are put together: the Mode's instruction
+// file, plus the Language instruction for 中文.
 export function conversationRequest(
   { mode, modeInstructions }: ModeSetup,
-  language: Language,
-  { session, sessionFolder, sdkSessionId, signal }: ConversationCall,
-): Omit<RequestBase, "effort"> & { mode: Mode } {
+  settings: CallSettings,
+  { sessionFolder, sdkSessionId, signal }: ConversationCall,
+): RequestBase & { mode: Mode } {
+  const language = settings.language();
   return {
     mode,
     sessionFolder,
-    model: session.model,
+    model: settings.model(),
+    effort: settings.effort(),
     language,
     sdkSessionId,
     instructions: instructionsIn(language, modeInstructions),
@@ -83,10 +86,10 @@ export function conversationRequest(
 // the Briefing asks for ideas that span them.
 const maxDocumentsForIdeaEach = 12;
 
-// `language` is read as each call is made, so a switch changes the next call and never a running one.
-export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language: () => Language): ModeSteps {
+// The Settings are read as each call is made, so a change applies to the next call and never a running one.
+export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings: CallSettings): ModeSteps {
   const { newConversationCommand } = setup;
-  const request = (call: ConversationCall) => conversationRequest(setup, language(), call);
+  const request = (call: ConversationCall) => conversationRequest(setup, settings, call);
   return {
     // The Briefing starts the Mode's Claude conversation.
     async brief(call) {
@@ -172,7 +175,7 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, language
 
     // Not a step: no prompt of its own, no reply schema and no retry.
     async compact(call) {
-      return runner.compact({ ...request(call), sdkSessionId: call.sdkSessionId, effort: claudeEffort });
+      return runner.compact({ ...request(call), sdkSessionId: call.sdkSessionId });
     },
   };
 }

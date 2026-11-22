@@ -20,7 +20,6 @@ import {
   type Language,
   type LearnProgress,
   type Mode,
-  type Model,
   type RestoreRequest,
   type Session,
   type SessionDocument,
@@ -61,7 +60,6 @@ import { renderGlossaryFile, renderSummaryFile } from "./markdown";
 export type NewSession = {
   name: string;
   directions: string;
-  model: Model;
   startedWith: Mode;
   documents: DroppedDocument[];
   // A Copy: the original Session's id, and the names of its Documents to keep, copied from its folder. Kept
@@ -515,7 +513,6 @@ export function createSessionStore(
         copiedFrom: session.id,
         suggestedName: suggestCopyName(session.title, await existingFolderNames()),
         directions: session.directions,
-        model: session.model,
         files: await Promise.all(
           session.files.map(async (document) => {
             const { name, sha256, address } = document;
@@ -675,7 +672,6 @@ export function createSessionStore(
         title: input.name,
         createdAt: now,
         updatedAt: now,
-        model: input.model,
         directions: input.directions,
         ...(original === null ? {} : { copiedFrom: original.id }),
         startedWith: input.startedWith,

@@ -37,7 +37,7 @@ import {
   type WrittenReply,
 } from "./replySchemas";
 import { needsVariety, roundHardProblems, roundSoftProblems, type SlotFormats } from "./roundChecks";
-import type { ClaudeRunner } from "./runner";
+import type { CallSettings, ClaudeRunner } from "./runner";
 import { callStep, markedWrittenIn } from "./stepCaller";
 
 export type BuiltRound = {
@@ -116,20 +116,21 @@ export type GrillTutor = ModeSteps & {
 
 const grillSetup: ModeSetup = { mode: "grill", modeInstructions: grillInstructions };
 
-// `language` is read as each call is made; `grillFormats`, the Grill question formats Setting, as each Round is built.
+// The Settings are read as each call is made; `grillFormats`, the Grill question formats Setting, as each Round is
+// built.
 export function createGrillTutor(
   runner: ClaudeRunner,
-  language: () => Language,
+  settings: CallSettings,
   grillFormats: () => QuestionFormat[],
 ): GrillTutor {
   // What every Grill step sends besides its own prompt, context and checks.
   const stepBase = (call: ConversationCall) => ({
-    ...conversationRequest(grillSetup, language(), call),
+    ...conversationRequest(grillSetup, settings, call),
     fileNames: call.session.files.map(({ name }) => name),
     freshContext: freshContext(call.session),
   });
   return {
-    ...createModeSteps(runner, grillSetup, language),
+    ...createModeSteps(runner, grillSetup, settings),
 
     async buildRound({ plan, earlierRounds, ...call }) {
       const { session } = call;

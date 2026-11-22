@@ -2,19 +2,15 @@
 // locations, run the step's checks, and retry once with the rejection appended before giving up.
 import type { z } from "zod";
 import type { GlossaryTerm, Language } from "../../shared/schemas";
-import type { ClaudeRequest, ClaudeRunner, ClaudeStep, EffortLevel, RequestBase, StepContext } from "./runner";
+import type { ClaudeRequest, ClaudeRunner, ClaudeStep, RequestBase, StepContext } from "./runner";
 
 export class ClaudeReplyError extends Error {}
-
-// Every call the app makes, on any model: what Opus 5.5 ran at before the app set it, now independent of the learner's
-// Claude Code /effort choice.
-export const claudeEffort: EffortLevel = "high";
 
 // A check returns the problem with a reply, or null when it's fine.
 export type ReplyCheck<R> = (reply: R) => string | null;
 
 // The request fields come from `conversationRequest` (modeSteps.ts), which puts the instructions together.
-export type StepCall<S extends ClaudeStep, R> = Omit<RequestBase, "effort"> & {
+export type StepCall<S extends ClaudeStep, R> = RequestBase & {
   step: S;
   context: StepContext<S>;
   prompt: string;
@@ -38,7 +34,7 @@ export async function callStep<S extends ClaudeStep, R>(
   runner: ClaudeRunner,
   call: StepCall<S, R>,
 ): Promise<{ reply: R; sdkSessionId: string; writtenIn: Language }> {
-  // The retry sends the same request, so it keeps the Language the call started with.
+  // The retry sends the same request, so it keeps the Language, the Model and the Effort the call started with.
   const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...request } = call;
   let prompt = call.prompt;
   if (call.sdkSessionId === undefined) {
@@ -47,7 +43,7 @@ export async function callStep<S extends ClaudeStep, R>(
   }
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
-    const result = await runner.run({ ...request, prompt, sdkSessionId, effort: claudeEffort } as ClaudeRequest);
+    const result = await runner.run({ ...request, prompt, sdkSessionId } as ClaudeRequest);
     // A cancelled call's reply is never used, nor retried.
     call.signal?.throwIfAborted();
     // A one-off call (no Mode) keeps no conversation, so its retry starts afresh too.

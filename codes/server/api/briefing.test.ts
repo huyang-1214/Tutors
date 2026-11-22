@@ -38,7 +38,6 @@ describe("the Briefing", () => {
     const created = await postSession(harness, {
       name: "Water cycle",
       directions: "Focus on evaporation.",
-      model: "claude-sonnet-5-5",
       files: [water, notes],
     });
     await harness.whenIdle("Water cycle");
@@ -63,7 +62,8 @@ describe("the Briefing", () => {
     const [request] = harness.runner.requestsFor("brief");
     expect(request).toMatchObject({
       mode: "grill",
-      model: "claude-sonnet-5-5",
+      model: "claude-opus-5-5",
+      effort: "high",
       sessionFolder: folder,
       context: { directions: "Focus on evaporation.", documents: [{ name: "water.pdf" }, { name: "notes.txt" }] },
     });

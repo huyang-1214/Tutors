@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session, SessionCommand, SessionView } from "../../../shared/schemas";
@@ -16,7 +16,6 @@ const session: Session = {
   title: "Water cycle",
   createdAt: "2026-10-24T10:00:00.000Z",
   updatedAt: "2026-10-24T10:00:00.000Z",
-  model: "claude-opus-5-5",
   directions: "Focus on rain.",
   files: [{ name: "water.pdf", type: "pdf", path: "docs/water.pdf", sha256: "a".repeat(64) }],
   briefing: { summary: "Water moves between sea, sky and land." },
@@ -37,67 +36,12 @@ function heldSend() {
   return { sent, settle, send };
 }
 
-const modelSelect = (): HTMLSelectElement => screen.getByRole("combobox", { name: "Model" });
+// The Model is a Setting for the whole app (ADR 0010), chosen on the Settings page only.
+describe("the Model", () => {
+  it("has no picker in the top bar", () => {
+    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={heldSend().send} />);
 
-describe("the model select", () => {
-  it("shows the chosen model at once while the switch waits its turn on the server", async () => {
-    const { sent, settle, send } = heldSend();
-    const { rerender } = render(
-      <SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />,
-    );
-    expect(modelSelect().value).toBe("claude-opus-5-5");
-    expect([...modelSelect().options].map((option) => option.textContent)).toEqual([
-      "Opus 5.5",
-      "Sonnet 5.5",
-      "Fable 5.1",
-    ]);
-
-    await userEvent.setup().selectOptions(modelSelect(), "Sonnet 5.5");
-
-    expect(sent).toEqual([{ type: "setModel", model: "claude-sonnet-5-5" }]);
-    expect(modelSelect().value).toBe("claude-sonnet-5-5");
-    // A view published while Claude is still working carries the old model.
-    rerender(<SessionTopBar mode="grill" session={{ ...session }} busy={null} subtitle="Round 1" send={send} />);
-    expect(modelSelect().value).toBe("claude-sonnet-5-5");
-    rerender(
-      <SessionTopBar
-        mode="grill"
-        session={{ ...session, model: "claude-sonnet-5-5" }}
-        busy={null}
-        subtitle="Round 1"
-        send={send}
-      />,
-    );
-    await act(async () => settle[0]?.());
-    expect(modelSelect().value).toBe("claude-sonnet-5-5");
-  });
-
-  it("goes back to the Session's model when the switch doesn't reach the server", async () => {
-    const { settle, send } = heldSend();
-    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />);
-
-    await userEvent.setup().selectOptions(modelSelect(), "Sonnet 5.5");
-    await act(async () => settle[0]?.());
-
-    expect(modelSelect().value).toBe("claude-opus-5-5");
-  });
-
-  it("keeps showing the latest choice when an earlier switch lands", async () => {
-    const { sent, settle, send } = heldSend();
-    render(<SessionTopBar mode="grill" session={session} busy={null} subtitle="Round 1" send={send} />);
-    const user = userEvent.setup();
-
-    await user.selectOptions(modelSelect(), "Sonnet 5.5");
-    await user.selectOptions(modelSelect(), "Opus 5.5");
-    await user.selectOptions(modelSelect(), "Sonnet 5.5");
-    await act(async () => settle[0]?.());
-
-    expect(sent).toEqual([
-      { type: "setModel", model: "claude-sonnet-5-5" },
-      { type: "setModel", model: "claude-opus-5-5" },
-      { type: "setModel", model: "claude-sonnet-5-5" },
-    ]);
-    expect(modelSelect().value).toBe("claude-sonnet-5-5");
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
 
@@ -147,7 +91,7 @@ describe("the top bar", () => {
       "📘 Learn",
       "↺ Start over",
       "⧉ Copy as new session",
-      "Opus 5.5Sonnet 5.5Fable 5.1",
+      "🌙",
     ]);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "⧉ Copy as new session" }));
@@ -264,7 +208,7 @@ describe("✏ Rename", () => {
 });
 
 describe("the top bar in Chinese", () => {
-  it("shows its buttons, titles, model select and rename form in Chinese", async () => {
+  it("shows its buttons, titles and rename form in Chinese, with no model picker", async () => {
     renderInChinese(
       <SessionTopBar
         mode="learn"
@@ -280,7 +224,7 @@ describe("the top bar in Chinese", () => {
     expect(screen.getByText("Water cycle").title).toBe("🔒 学习方向：（无）");
     expect(screen.getByRole("button", { name: "🔥 考问" }).title).toBe("考问：不断提问，直到你真正理解");
     expect(screen.getByRole("button", { name: "⧉ 复制为新会话" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "模型" })).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByRole("button", { name: "🌙" }).title).toBe("深色模式");
     expect(screen.getByRole("button", { name: "✏ 重命名" }).title).toBe(
       "更改应用中显示的名称；文件夹名称不变（Water cycle）",

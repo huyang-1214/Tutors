@@ -36,7 +36,8 @@ function baseOptions(request: RequestBase): Options {
   return {
     cwd: request.sessionFolder,
     model: request.model,
-    effort: request.effort,
+    // No Effort means the SDK's own default for the Model.
+    ...(request.effort === undefined ? {} : { effort: request.effort }),
     ...(request.sdkSessionId === undefined ? {} : { resume: request.sdkSessionId }),
     ...(oneOff ? { persistSession: false } : {}),
     settingSources: ["user"],

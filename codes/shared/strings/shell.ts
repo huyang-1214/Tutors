@@ -1,5 +1,5 @@
 // The shell's own text: the left bar, the Settings page and the components both Modes share.
-import type { Language, Mode, TextSize } from "../schemas";
+import type { Effort, Language, Mode, TextSize } from "../schemas";
 import { languageNames } from "./languages";
 
 const textSizeNames: Record<TextSize, string> = {
@@ -7,6 +7,14 @@ const textSizeNames: Record<TextSize, string> = {
   normal: "Normal",
   large: "Large",
   extraLarge: "Extra large",
+};
+
+const effortNames: Record<Effort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
 };
 
 const en = {
@@ -32,6 +40,17 @@ const en = {
   // Its second sentence warns about guesses when Single choice is the only format ticked.
   grillFormatsHelp: (singleOnly: boolean): string =>
     `Choice questions are checked instantly. ${singleOnly ? "With single choice only, a lucky guess can count." : "At Apply and Grill level they're multiple choice or open answer, so guesses rarely count."}`,
+  modelRow: "Model",
+  // A Model list row whose `value` is an alias, with the model it points to now.
+  modelAlias: (displayName: string, resolvedModel: string): string => `${displayName} · ${resolvedModel}`,
+  // Shown under the Model row while the Model list is the built-in one.
+  modelListBuiltIn: "Press Update models to see every model your login offers",
+  effortRow: "Effort",
+  effortNames,
+  // The Effort row's choice when the Model offers neither the chosen Effort nor High, so none is sent.
+  effortModelDefault: "Model default",
+  modelHelp:
+    "Every Claude call in every session uses these, from the next call on. A higher effort goes deeper but is slower.",
 
   // What a failed request shows when no answer came.
   serverNoAnswer: "The server didn't respond.",
@@ -41,7 +60,6 @@ const en = {
   retry: "Retry",
   loading: "Loading…",
   modeNames: { grill: "Grill", learn: "Learn" } satisfies Record<Mode, string>,
-  model: "Model",
   clickToEdit: "Click to edit",
 
   // The Session top bar.
@@ -146,6 +164,13 @@ const zh: ShellStrings = {
   grillFormatsRow: "考问题型",
   grillFormatsHelp: (singleOnly) =>
     `选择题会立即判分。${singleOnly ? "只选单选题时，碰巧猜对也会算对。" : "在应用级和考问级，题目是多选题或开放回答，所以靠猜很难算对。"}`,
+  modelRow: "模型",
+  modelAlias: (displayName, resolvedModel) => `${displayName} · ${resolvedModel}`,
+  modelListBuiltIn: "按“更新模型”即可看到你的 Claude 登录提供的所有模型",
+  effortRow: "努力程度",
+  effortNames: { low: "低", medium: "中", high: "高", xhigh: "超高", max: "最高" },
+  effortModelDefault: "模型默认",
+  modelHelp: "每个会话的每次 Claude 调用都从下一次调用起使用这些设置。努力程度越高，钻研越深，但也越慢。",
 
   serverNoAnswer: "服务器没有响应。",
   cancel: "取消",
@@ -154,7 +179,6 @@ const zh: ShellStrings = {
   retry: "重试",
   loading: "加载中…",
   modeNames: { grill: "考问", learn: "学习" },
-  model: "模型",
   clickToEdit: "点击编辑",
 
   backToMode: (modeName) => `← ${modeName}`,

@@ -2,10 +2,19 @@
 // the fake Office exporter, the fake site (a fake WebFetcher, the Crawler pausing 0 ms), the fake browser (a fake
 // PageRenderer), the fake Notion page data (a fake NotionPages), the fake folder picker and the fake folder opener. Those sit outside the app, so they survive
 // restart() like the folders do.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ChoiceParts, FetchedItem, Language, Mode, QuestionFormat, WebLink } from "../../shared/schemas";
+import type {
+  ChoiceParts,
+  Effort,
+  FetchedItem,
+  Language,
+  Mode,
+  ModelInfo,
+  QuestionFormat,
+  WebLink,
+} from "../../shared/schemas";
 import type { SessionRecords } from "../../shared/translations";
 import { createApp, type App, type AppFolders } from "../app";
 import { fakeClaudeScript } from "../claude/fakeClaudeScript";
@@ -132,7 +141,6 @@ export type DroppedFile = { name: string; content: string | Uint8Array<ArrayBuff
 export type NewSessionForm = {
   name: string;
   directions?: string;
-  model?: string;
   files: DroppedFile[];
   // A Copy: the original Session, and the names of its Documents the copy keeps.
   copiedFrom?: string;
@@ -152,7 +160,6 @@ export function postSession(
   {
     name,
     directions = "",
-    model = "claude-opus-5-5",
     files,
     copiedFrom,
     keptFileNames = [],
@@ -168,7 +175,6 @@ export function postSession(
   for (const link of webLinks) form.append("webLinks", JSON.stringify(link));
   form.append("name", name);
   form.append("directions", directions);
-  form.append("model", model);
   form.append("startWith", startWith);
   if (copiedFrom !== undefined) form.append("copiedFrom", copiedFrom);
   return app.request("/api/sessions", { method: "POST", body: form });
@@ -268,6 +274,61 @@ export function setGrillFormats(app: TestApp, grillFormats: QuestionFormat[]): P
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ grillFormats }),
   });
+}
+
+// Saves the Model and Effort Settings, either or both, as the Settings page does.
+export function setModel(app: TestApp, change: { model?: string; effort?: Effort }): Promise<Response> {
+  return app.request("/api/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+// A Model list with an alias default row, Sonnet 5.5 (low to high), Fable 5.2 (low and max) and a Haiku without effort.
+export const testModelList: ModelInfo[] = [
+  {
+    value: "default",
+    displayName: "Default (recommended)",
+    description: "Opus 5.5 for most work",
+    resolvedModel: "claude-opus-5-5",
+    supportsEffort: true,
+    supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    value: "claude-sonnet-5-5",
+    displayName: "Sonnet 5.5",
+    description: "Fast and capable",
+    supportsEffort: true,
+    supportedEffortLevels: ["low", "medium", "high"],
+  },
+  {
+    value: "claude-fable-5-2",
+    displayName: "Fable 5.2",
+    description: "Stories",
+    supportsEffort: true,
+    supportedEffortLevels: ["low", "max"],
+  },
+  {
+    value: "claude-haiku-5",
+    displayName: "Haiku 5",
+    description: "Quickest",
+    supportsEffort: false,
+    supportedEffortLevels: [],
+  },
+];
+
+// Puts a Model list into settings.json, keeping its other keys, and restarts the app on it: as if "Update models"
+// had saved it at `updatedAt`.
+export function saveModelList(
+  app: TestApp,
+  models: ModelInfo[] = testModelList,
+  updatedAt = "2026-11-20T09:30:00.000Z",
+): void {
+  const file = app.folders.settingsFile;
+  const saved: unknown = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  writeFileSync(file, JSON.stringify({ ...(saved as object), modelList: { updatedAt, models } }));
+  app.restart();
 }
 
 // Claude's projects folder for a working directory inside the harness's temp folder. Claude names it after the path

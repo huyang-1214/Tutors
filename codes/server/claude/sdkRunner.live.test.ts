@@ -3,18 +3,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defaultGrillFormats, defaultQuizLength, type Lesson, type Session } from "../../shared/schemas";
+import { defaultGrillFormats, defaultQuizLength, type Language, type Lesson, type Session } from "../../shared/schemas";
 import { lessonVisualsProblem } from "../../shared/visualChecks";
 import { learnInstructions } from "./instructions";
 import { createLearnTutor } from "./learnTutor";
 import { briefReplySchema, lessonReplySchema } from "./replySchemas";
-import type { ClaudeRequest, ClaudeRunner } from "./runner";
+import type { CallSettings, ClaudeRequest, ClaudeRunner } from "./runner";
 import { createSdkRunner } from "./sdkRunner";
 import { createTranslator } from "./translator";
 import { createGrillTutor } from "./tutor";
 
 const sessionFolder = mkdtempSync(join(tmpdir(), "grill-live-"));
 afterAll(() => rmSync(sessionFolder, { recursive: true, force: true }));
+
+// The Settings the live tests call Claude with: Sonnet 5.5 at medium, in `language`.
+const liveSettings = (language: Language): CallSettings => ({
+  language: () => language,
+  model: () => "claude-sonnet-5-5",
+  effort: () => "medium",
+});
 
 const factsSchema = z.object({ documentTitle: z.string().min(1), firstStage: z.string().min(1) });
 const recallSchema = z.object({ documentTitle: z.string().min(1) });
@@ -152,7 +159,6 @@ describe("SDK ClaudeRunner (live)", () => {
       title: "Savings",
       createdAt: now,
       updatedAt: now,
-      model: "claude-sonnet-5-5",
       directions: "Compare simple and compound interest; show the numbers as a chart or table.",
       files: [{ name: "savings.md", type: "md", path: "docs/savings.md", sha256: "0".repeat(64) }],
       ideas: [idea],
@@ -161,11 +167,7 @@ describe("SDK ClaudeRunner (live)", () => {
     };
 
     const documentTexts = new Map([["savings.md", text]]);
-    const written = await createLearnTutor(
-      createSdkRunner(),
-      () => "en",
-      () => defaultQuizLength,
-    ).writeLesson({
+    const written = await createLearnTutor(createSdkRunner(), liveSettings("en"), () => defaultQuizLength).writeLesson({
       session,
       sessionFolder: visualsFolder,
       idea,
@@ -202,17 +204,12 @@ describe("SDK ClaudeRunner (live)", () => {
     };
     const now = new Date().toISOString();
 
-    const briefed = await createGrillTutor(
-      runner,
-      () => "zh",
-      () => [...defaultGrillFormats],
-    ).brief({
+    const briefed = await createGrillTutor(runner, liveSettings("zh"), () => [...defaultGrillFormats]).brief({
       session: {
         id: "chinese-session",
         title: "Water cycle",
         createdAt: now,
         updatedAt: now,
-        model: "claude-sonnet-5-5",
         directions: "",
         files: [{ name: "water-cycle.pdf", type: "pdf", path: "docs/water-cycle.pdf", sha256: "0".repeat(64) }],
         ideas: [],
@@ -256,17 +253,12 @@ describe("SDK ClaudeRunner (live)", () => {
       compact: (request) => sdk.compact(request),
     };
 
-    const built = await createGrillTutor(
-      runner,
-      () => "en",
-      () => ["open", "single", "multiple"],
-    ).buildRound({
+    const built = await createGrillTutor(runner, liveSettings("en"), () => ["open", "single", "multiple"]).buildRound({
       session: {
         id: "round-session",
         title: "Water cycle",
         createdAt: now,
         updatedAt: now,
-        model: "claude-sonnet-5-5",
         directions: "",
         files: [{ name: "water-cycle.pdf", type: "pdf", path: "docs/water-cycle.pdf", sha256: "0".repeat(64) }],
         ideas,
@@ -350,7 +342,6 @@ describe("SDK ClaudeRunner (live)", () => {
       title: "Savings",
       createdAt: now,
       updatedAt: now,
-      model: "claude-sonnet-5-5",
       directions: "For my savings plan.",
       files: [{ name: "money.pdf", type: "pdf", path: "docs/money.pdf", sha256: "0".repeat(64) }],
       ideas: [],
@@ -358,7 +349,7 @@ describe("SDK ClaudeRunner (live)", () => {
       notes: [],
     };
 
-    const translated = await createTranslator(createSdkRunner()).translatePiece({
+    const translated = await createTranslator(createSdkRunner(), liveSettings("zh")).translatePiece({
       records: { session, grill: null, learn: { stage: "active", lessons: [lesson], sideQuestions: [] } },
       piece: { kind: "lesson", lessonNumber: 1 },
       target: "zh",

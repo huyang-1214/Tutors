@@ -1,5 +1,5 @@
 // The translate step (ADR 0005): one piece of a Session translated into a Language by a one-off Claude call on the
-// Session's model, outside both Modes' conversations, with the translation instructions and the Language instruction
+// Model and Effort Settings, outside both Modes' conversations, with the translation instructions and the Language instruction
 // for the Language. The reply is checked (structure, quotes, maths, a Visual's numbers) and retried once with the
 // reason before the step fails. Nothing is saved here: the command saves what comes back.
 import type { z } from "zod";
@@ -32,7 +32,7 @@ import {
   translateSideQuestionsReplySchema,
   translateSummaryReplySchema,
 } from "./replySchemas";
-import type { ClaudeRunner } from "./runner";
+import type { CallSettings, ClaudeRunner } from "./runner";
 import { callStep } from "./stepCaller";
 import { mathsProblem, visualNumbersProblem, quotesOf, quotesProblem, structureProblem } from "./translationChecks";
 
@@ -177,7 +177,8 @@ function requestFor<K extends PieceKind>(kind: K): PieceRequest<K> {
   return pieceRequests[kind];
 }
 
-export function createTranslator(runner: ClaudeRunner): Translator {
+// The Model and Effort Settings are read as each translate call is made.
+export function createTranslator(runner: ClaudeRunner, settings: Pick<CallSettings, "model" | "effort">): Translator {
   return {
     async translatePiece({ records, piece, target, sessionFolder, signal }) {
       const { session } = records;
@@ -213,7 +214,8 @@ export function createTranslator(runner: ClaudeRunner): Translator {
             visualNumbersProblem(sent, translated),
           mode: null,
           sessionFolder,
-          model: session.model,
+          model: settings.model(),
+          effort: settings.effort(),
           language: target,
           instructions: instructionsIn(target, translationInstructions),
           signal,

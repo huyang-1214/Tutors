@@ -18,12 +18,11 @@ const wordSha256 = "5d20b10208297436bdf9e596d2605d2d60a92d858225f75d85821874f2a6
 const notes: DroppedFile = { name: "notes.md", content: "# Rain\nIt falls." };
 const notesSha256 = "fab3b9d41361e96c232256d3969d78e8dbccb70afa61d00fba730acf8deb994c";
 
-// The Session every test copies: a Word Document and a Markdown one, Directions and the Sonnet model.
+// The Session every test copies: a Word Document and a Markdown one, and Directions.
 async function original(app: TestApp): Promise<string> {
   await postSession(app, {
     name: "Water cycle",
     directions: "Focus on rain.",
-    model: "claude-sonnet-5-5",
     files: [word, notes],
   });
   await app.whenIdle("Water cycle");
@@ -35,7 +34,7 @@ function prefill(app: TestApp, sessionId: string): Promise<Response> {
 }
 
 describe("the Copy prefill", () => {
-  it("gives the original's id, a suggested name, its Directions, model and Documents with their hashes and words", async () => {
+  it("gives the original's id, a suggested name, its Directions and Documents with their hashes and words, and no model", async () => {
     harness = await createTestApp();
     await original(harness);
 
@@ -46,7 +45,6 @@ describe("the Copy prefill", () => {
       copiedFrom: "Water cycle",
       suggestedName: "Water cycle copy",
       directions: "Focus on rain.",
-      model: "claude-sonnet-5-5",
       files: [
         { name: "water-cycle.docx", sha256: wordSha256, words: expect.any(Number) },
         // "# Rain\nIt falls.": the words of its text, as Claude reads it.
@@ -120,7 +118,6 @@ describe("creating a Copy", () => {
       id: "Water cycle copy",
       copiedFrom: "Water cycle",
       directions: "Focus on ice.",
-      model: "claude-opus-5-5",
       files: [
         {
           name: "water-cycle.docx",

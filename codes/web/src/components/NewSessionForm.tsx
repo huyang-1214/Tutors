@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { documentTypeOf, isConverted } from "../../../shared/fileTypes";
-import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode, Model } from "../../../shared/schemas";
+import type { CopyPrefill, DocumentCheck, DocumentRef, HomeData, Mode } from "../../../shared/schemas";
 import { sessionNameProblem, suggestSessionName } from "../../../shared/sessionName";
 import type { HomeStrings } from "../../../shared/strings/home";
 import { checkDocuments, createSession, openPageSet } from "../api";
@@ -8,7 +8,6 @@ import { useProblemOf, useStrings } from "../language";
 import { navigate, sessionPagePath } from "../router";
 import { AddPageSet } from "./AddPageSet";
 import { DropZone } from "./DropZone";
-import { ModelSelect } from "./ModelSelect";
 import { SavePagesDialog } from "./SavePagesDialog";
 import {
   CopiedLinkRows,
@@ -44,7 +43,7 @@ const modes: readonly Mode[] = ["learn", "grill"];
 // Home's form: makes a Session from dropped files and the pages of Page sets, added with "📂 Add a Page set…", or saved
 // from a link with "💾 Save pages from a link…", which adds the Page set it saves. It ends with a Start button per
 // Mode, each opening the new Session in its Mode; Enter starts nothing, as no Mode is chosen. `prefill` makes the form
-// a Copy of another Session: its name, Directions, model, Documents and Web links, each removable; a Copy's Web link is
+// a Copy of another Session: its name, Directions, Documents and Web links, each removable; a Copy's Web link is
 // found again in that dialog.
 export function NewSessionForm({
   home,
@@ -64,7 +63,6 @@ export function NewSessionForm({
   // null until the learner types: the name follows the suggestion until then. A Copy's suggestion comes with it.
   const [typedName, setTypedName] = useState<string | null>(prefill?.suggestedName ?? null);
   const [directions, setDirections] = useState(prefill?.directions ?? "");
-  const [model, setModel] = useState<Model>(prefill?.model ?? "claude-opus-5-5");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const web = useWebLinks(prefill?.webLinks ?? []);
@@ -142,7 +140,6 @@ export function NewSessionForm({
     for (const link of toSend.webLinks) form.append("webLinks", JSON.stringify(link));
     form.append("name", name);
     form.append("directions", directions);
-    form.append("model", model);
     form.append("startWith", mode);
     if (prefill !== undefined) form.append("copiedFrom", prefill.copiedFrom);
     try {
@@ -239,7 +236,6 @@ export function NewSessionForm({
 
         {words?.tooMany === true && <p className="warning">{homeStrings.webLink.tooMuch}</p>}
         <div className="form-footer">
-          <ModelSelect value={model} disabled={creating} onChange={setModel} />
           <span className="muted">{strings.lockNote}</span>
           {modes.map((mode) => (
             <button

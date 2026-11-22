@@ -16,7 +16,8 @@ This is where the app's behaviour really lives. Copy the instructions and prompt
 ```ts
 {
   cwd: <the Session folder>,                 // so "docs/..." paths resolve; transcripts are keyed by it
-  model: session.model,                      // "claude-opus-5-5" | "claude-sonnet-5-5"
+  model: request.model,                      // the Model Setting, read as the call started (ADR 0010)
+  effort: request.effort,                    // the Effort Setting; left out when none, so the SDK's default applies
   resume: <mode's sdkSessionId>,             // omitted for the Mode's first call
   settingSources: ["user"],                  // loads ~/.claude/skills
   skills: { grill: ["grilling", "domain-modeling", "wait-what"],
@@ -27,6 +28,7 @@ This is where the app's behaviour really lives. Copy the instructions and prompt
   outputFormat: { type: "json_schema", schema: toClaudeJsonSchema(zodSchema) },
 }
 ```
+- `model` and `effort` are the Model and Effort Settings (ADR 0010), read from the SettingsStore once as each call starts (`conversationRequest` for both Modes, the Translator for a translate step), never kept: a change applies to every Session from its next call, a running call and its one retry keep what they started with. With no Effort (a Model without effort, or one offering neither the saved Effort nor `high`), `effort` is left out and the SDK's own default applies.
 - Read the stream: `system/init` gives `session_id`; the `result` message gives `session_id` and, on `subtype === "success"`, `structured_output`. No structured output → throw "Claude didn't return a structured reply for <step> (<subtype>)".
 - `toClaudeJsonSchema` = `z.toJSONSchema(schema)` **minus the `$schema` key** (the SDK rejects draft 2020-12).
 - **Compact:** same options without `outputFormat`, prompt `"/compact"`, resume the Mode's conversation; store the returned `session_id`.
