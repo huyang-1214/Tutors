@@ -29,8 +29,8 @@ A folder the learner picks, holding pages saved from one or more Web links: each
 _Avoid_: Archive, download, export, saved session
 
 **Directions**:
-What the learner wants to focus on, why, and how deep.
-_Avoid_: Goal, prompt, instructions
+What the learner wants to focus on, why, and how deep. Can be changed at any Stage; a change applies to everything Claude writes from then on, in either Mode, while what is already written stays as it is.
+_Avoid_: Goal, prompt, instructions, description
 
 **Copy**:
 A new Session started from an existing one, with its Documents and Directions prefilled and fresh progress.
@@ -175,6 +175,18 @@ _Avoid_: Preference, option, config
 **Language**:
 The Setting for which language Claude writes in and the app shows: English or Chinese (Simplified). Each launch starts in English; a change lasts until the app is closed. Changing it affects what is written from then on; what was already written keeps its language until it is translated.
 _Avoid_: Locale
+
+**Model**:
+The Setting for which Claude model does every piece of Claude's work, chosen from the Model list. Every Session uses it, including ones made before a change; a change applies from the next Claude call and lasts until the next change. It is remembered between launches.
+_Avoid_: Engine, AI
+
+**Model list**:
+The models the learner's Claude login offered when the learner last asked for them ("Update models"), each with the Efforts it supports. Never updated on its own; until the first update it holds only Opus 5.5.
+_Avoid_: Model catalogue, available models
+
+**Effort**:
+The Setting for how hard Claude works on each call, from the levels the chosen Model supports (high unless changed). Changes and is remembered as Model is.
+_Avoid_: Thinking, reasoning level
 
 **Quiz length**:
 The Setting for how many questions each Quiz has, from 1 to 8 (4 unless changed). It is remembered between launches. A change applies to every Quiz written from then on; a Quiz already written keeps its questions until its Lesson is written again.

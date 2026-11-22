@@ -1,0 +1,5 @@
+# Model and Effort are app Settings, chosen from the Claude login's own list
+
+The Claude model and Effort used to be fixed differently: the model was kept on each Session (picked on the new-Session form, switchable in its top bar), and every call ran at `high`. Both are now Settings that cover the whole app: every Session, including ones made earlier, uses whatever they say at the moment each Claude call starts, so a learner can write one Lesson on one model and the next on another. Sessions no longer store a model, and a stored one is ignored.
+
+The options are not hard-coded. The Model list is what the Agent SDK's `supportedModels()` reports for the learner's Claude login (the same list Claude Code offers), with each model's supported Effort levels, and an alias row is stored as is, so it follows new releases by itself. The list is fetched only when the learner presses "Update models", never on its own; until then it holds only Opus 5.5. We rejected a per-Session model and a default plus per-Session override (changes wouldn't reach Sessions already made), and a hard-coded list (it went stale when Fable 5.2 came out and Fable 5.1 was still offered).
