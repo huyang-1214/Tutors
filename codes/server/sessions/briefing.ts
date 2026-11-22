@@ -6,6 +6,7 @@ import { withAdditionIn } from "../../shared/translationAdditions";
 import { overlaySession, shownTexts } from "../../shared/translations";
 import type { ModeSteps } from "../claude/modeSteps";
 import { mergeGlossary } from "../claude/stepCaller";
+import { conversationAfter, conversationOf, type Conversation } from "./conversation";
 import type { CommandContext } from "./service";
 import type { SessionStore } from "./store";
 
@@ -64,31 +65,32 @@ export type LookedUp = {
   // The Session with what was found, not yet saved: the very Session given when there was nothing to look up.
   session: Session;
   // The Mode's conversation after the lookup (unchanged when there was nothing to look up).
-  sdkSessionId: string | undefined;
+  conversation: Conversation;
   // False while an added idea is "not in documents": the Mode stays at its Briefing so the learner can keep it
   // (Start again) or remove it.
   allFound: boolean;
 };
 
 // An added idea is looked up once; one the Documents don't cover stays flagged, and Start again keeps it. The caller
-// saves the Session with the Mode's conversation id, together, before any other Claude call.
+// saves the Session with the Mode's conversation, together, before any other Claude call.
 export async function lookUpAddedIdeas(
   store: SessionStore,
   tutor: Pick<ModeSteps, "findSources">,
   sessionId: string,
   session: Session,
-  sdkSessionId: string | undefined,
+  // The Mode's progress, whose conversation the lookup continues.
+  progress: Conversation,
   context: CommandContext,
   language: () => Language,
 ): Promise<LookedUp> {
   const added = session.ideas.filter((idea) => idea.addedByYou && idea.sources.length === 0 && !idea.notInDocuments);
-  if (added.length === 0) return { session, sdkSessionId, allFound: true };
+  if (added.length === 0) return { session, conversation: conversationOf(progress), allFound: true };
   context.setBusy(stringsFor(language()).server.busy.lookingForIdeas);
   const found = await tutor.findSources({
     // As the learner sees it: a fresh conversation is told the Key ideas.
     session: overlaySession(session, language()),
     sessionFolder: store.sessionFolder(sessionId),
-    sdkSessionId,
+    ...conversationOf(progress),
     ideas: added,
     signal: context.signal,
   });
@@ -102,7 +104,7 @@ export async function lookUpAddedIdeas(
         return sources.length > 0 ? { ...idea, sources } : { ...idea, notInDocuments: true };
       }),
     },
-    sdkSessionId: found.sdkSessionId,
+    conversation: conversationAfter(session, found.sdkSessionId),
     allFound: found.sources.every(({ sources }) => sources.length > 0),
   };
 }

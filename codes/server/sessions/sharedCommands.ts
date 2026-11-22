@@ -1,6 +1,7 @@
 // Commands either Mode sends, about the Session itself rather than one Mode's progress.
 import { modeLockingIdeas } from "../../shared/modes";
 import {
+  maxDirectionsLength,
   maxNoteLength,
   type GlossaryTerm,
   type KeyIdea,
@@ -16,8 +17,8 @@ import { SessionRuleError } from "../errors";
 import type { CommandHandler } from "./service";
 import type { SessionStore } from "./store";
 
-// `language` is read when a rename is refused: the title shares the Session name rules' messages. translateSession has
-// its own handler (`translateSession.ts`).
+// `language` is read when a rename or a Directions edit is refused: the title shares the Session name rules' messages.
+// translateSession has its own handler (`translateSession.ts`).
 export function createSharedCommands(
   store: SessionStore,
   language: () => Language,
@@ -123,6 +124,19 @@ export function createSharedCommands(
         if (title === "") throw new SessionRuleError(nameRules.empty);
         if (title.length > maxSessionNameLength) throw new SessionRuleError(nameRules.tooLong(maxSessionNameLength));
         await store.write({ ...session, title });
+        return;
+      }
+
+      // Queued behind any running Claude call, so that call finishes on the Directions it started with. The next
+      // call reads the Session afresh; each Mode's conversation is told once of the change (`directionsChangedLine`).
+      case "setDirections": {
+        const session = await store.read(sessionId);
+        const directions = command.directions.trim();
+        if (directions.length > maxDirectionsLength) {
+          throw new SessionRuleError(stringsFor(language()).home.form.directionsTooLong(maxDirectionsLength));
+        }
+        if (directions === session.directions) return;
+        await store.write({ ...session, directions, directionsChangedAt: new Date().toISOString() });
         return;
       }
     }

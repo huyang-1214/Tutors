@@ -113,6 +113,9 @@ export type BriefingText = z.infer<typeof briefingTextSchema>;
 
 export const maxNoteLength = 2000;
 
+// The Directions, on the new-Session form and when edited.
+export const maxDirectionsLength = 2000;
+
 // A Note for Claude: a correction or instruction from the learner, for every Lesson and answer, or pinned to one Key
 // idea (`ideaId`) for its Lesson and the Review lessons covering it.
 export const noteSchema = z.object({
@@ -131,6 +134,8 @@ export const sessionSchema = z.object({
   updatedAt: z.iso.datetime(),
   // A Session made before the Model was a Setting kept a `model`: it is stripped on read and gone on the next write.
   directions: z.string(),
+  // When the learner last edited the Directions: each Mode's conversation is told once (`directionsToldAt`).
+  directionsChangedAt: z.iso.datetime().optional(),
   copiedFrom: z.string().optional(),
   startedWith: modeSchema.optional(),
   removedAt: z.iso.datetime().optional(),
@@ -339,6 +344,8 @@ export const grillProgressSchema = z.object({
   stage: grillStageSchema,
   // Grill's own Claude conversation, resumed by every later call; absent before its first call.
   sdkSessionId: z.string().min(1).optional(),
+  // The Session's `directionsChangedAt` this conversation knows of: told of that edit, or begun after it.
+  directionsToldAt: z.iso.datetime().optional(),
   // Empty at the Briefing: every Key idea is unseen at Level 1 until Round 1 starts.
   ideaProgress: z.array(z.object({ ideaId: z.string(), status: ideaStatusSchema, level: levelSchema })).default([]),
   rounds: z.array(roundSchema).default([]),
@@ -522,6 +529,8 @@ export const learnProgressSchema = z.object({
   stage: learnStageSchema,
   // Learn's own Claude conversation, never shared with Grill's; absent before its first call.
   sdkSessionId: z.string().min(1).optional(),
+  // As Grill's: the Directions edit this conversation knows of.
+  directionsToldAt: z.iso.datetime().optional(),
   // In the order they were written.
   lessons: z.array(lessonSchema).default([]),
   sideQuestions: z.array(sideQuestionSchema).default([]),
@@ -539,6 +548,8 @@ export const sharedCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteGlossaryTerm"), term: z.string() }),
   // Changes the shown title only; the Session id and its folder keep their name.
   z.object({ type: z.literal("renameSession"), title: z.string() }),
+  // At any Stage; what Claude writes from then on follows them, and nothing already written changes.
+  z.object({ type: z.literal("setDirections"), directions: z.string() }),
   // Notes for Claude: kept for every later Lesson and answer, or only where `ideaId` is involved.
   z.object({ type: z.literal("addNote"), text: z.string(), ideaId: z.string().optional() }),
   z.object({ type: z.literal("editNote"), noteId: z.string(), text: z.string(), ideaId: z.string().optional() }),

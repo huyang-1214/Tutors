@@ -9,6 +9,7 @@ import type { z } from "zod";
 import {
   grillProgressSchema,
   learnProgressSchema,
+  maxDirectionsLength,
   modeSchema,
   renderedFilesSchema,
   sessionSchema,
@@ -39,6 +40,7 @@ import {
   InvalidFolderError,
   SessionNameError,
   SessionNotFoundError,
+  SessionRuleError,
 } from "../errors";
 import {
   errnoCode,
@@ -659,6 +661,10 @@ export function createSessionStore(
       const rules = nameRules();
       const nameProblem = sessionNameProblem(input.name, await existingFolderNames(), rules);
       if (nameProblem !== null) throw new SessionNameError(nameProblem);
+      // As when the Directions are edited later (`setDirections`).
+      if (input.directions.trim().length > maxDirectionsLength) {
+        throw new SessionRuleError(stringsFor(language()).home.form.directionsTooLong(maxDirectionsLength));
+      }
       const folder = sessionFolder(input.name);
       const original = input.copiedFrom === undefined ? null : await readLive(input.copiedFrom);
       const kept = original === null ? [] : await keptDocuments(original, input.keptFileNames);

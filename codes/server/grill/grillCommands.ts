@@ -8,6 +8,7 @@ import { overlayGrill, overlaySession } from "../../shared/translations";
 import type { GrillTutor } from "../claude/tutor";
 import { FilesNotWrittenError, GrillRuleError, RetryWithCommandError } from "../errors";
 import { glossaryWith, lookUpAddedIdeas, withSimplerSummary, writeBriefing } from "../sessions/briefing";
+import { conversationAfter, conversationOf } from "../sessions/conversation";
 import type { CommandContext, CommandHandler } from "../sessions/service";
 import type { SessionStore } from "../sessions/store";
 import {
@@ -49,7 +50,7 @@ export function createGrillCommands(
       session: seen.session,
       sessionFolder: store.sessionFolder(sessionId),
       signal,
-      sdkSessionId: grill.sdkSessionId,
+      ...conversationOf(grill),
       plan,
       earlierRounds: seen.grill.rounds,
     });
@@ -64,7 +65,7 @@ export function createGrillCommands(
     );
     await store.writeRecords(sessionId, {
       session: { ...session, glossary: glossaryWith(session.glossary, built.newGlossaryTerms) },
-      grill: { ...progress, rounds, sdkSessionId: built.sdkSessionId },
+      grill: { ...progress, rounds, ...conversationAfter(session, built.sdkSessionId) },
     });
   }
 
@@ -76,10 +77,14 @@ export function createGrillCommands(
       session: seen.session,
       sessionFolder: store.sessionFolder(sessionId),
       signal: context.signal,
-      sdkSessionId: grill.sdkSessionId,
+      ...conversationOf(grill),
       grill: seen.grill,
     });
-    await store.writeGrill(sessionId, { ...grill, summary: summarized.summary, sdkSessionId: summarized.sdkSessionId });
+    await store.writeGrill(sessionId, {
+      ...grill,
+      summary: summarized.summary,
+      ...conversationAfter(session, summarized.sdkSessionId),
+    });
   }
 
   type Answered = { session: Session; grill: GrillProgress };
@@ -102,7 +107,7 @@ export function createGrillCommands(
       session: seen.session,
       sessionFolder: store.sessionFolder(sessionId),
       signal: context.signal,
-      sdkSessionId: grill.sdkSessionId,
+      ...conversationOf(grill),
       // As the learner saw it when answering.
       question: questionToAnswer(seen.grill, question.id),
       answer,
@@ -119,7 +124,7 @@ export function createGrillCommands(
       }),
       graded.writtenIn,
     );
-    const answered = { ...progress, sdkSessionId: graded.sdkSessionId };
+    const answered = { ...progress, ...conversationAfter(session, graded.sdkSessionId) };
     const saved = await store.writeRecords(sessionId, {
       session: { ...session, glossary: glossaryWith(session.glossary, graded.newGlossaryTerms) },
       grill: answered,
@@ -159,7 +164,7 @@ export function createGrillCommands(
         const briefed = await writeBriefing(store, tutor, sessionId, session, context, language);
         await store.writeRecords(sessionId, {
           session: briefed.session,
-          grill: { ...atBriefing, sdkSessionId: briefed.sdkSessionId },
+          grill: { ...atBriefing, ...conversationAfter(session, briefed.sdkSessionId) },
         });
         return;
       }
@@ -171,8 +176,8 @@ export function createGrillCommands(
         const session = await store.read(sessionId);
         // Planned before any call, so a Round the rules refuse never costs one.
         const plan = planNextRound(grill, session.ideas);
-        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, grill.sdkSessionId, context, language);
-        const progress = { ...grill, sdkSessionId: looked.sdkSessionId };
+        const looked = await lookUpAddedIdeas(store, tutor, sessionId, session, grill, context, language);
+        const progress = { ...grill, ...looked.conversation };
         // Saved before the Round is built, so a Retry never looks the ideas up again.
         if (looked.session !== session) {
           try {
@@ -258,7 +263,7 @@ export function createGrillCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: grill.sdkSessionId,
+          ...conversationOf(grill),
           question: questionToHint(seen.grill, question.id),
         });
         const progress = grillWithAdditionsIn(
@@ -268,7 +273,7 @@ export function createGrillCommands(
         );
         await store.writeRecords(sessionId, {
           session: { ...session, glossary: glossaryWith(session.glossary, hinted.newGlossaryTerms) },
-          grill: { ...progress, sdkSessionId: hinted.sdkSessionId },
+          grill: { ...progress, ...conversationAfter(session, hinted.sdkSessionId) },
         });
         return;
       }
@@ -295,7 +300,7 @@ export function createGrillCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: grill.sdkSessionId,
+          ...conversationOf(grill),
           question: questionToAnswer(seen.grill, question.id),
         });
         const progress = grillWithAdditionsIn(
@@ -310,7 +315,7 @@ export function createGrillCommands(
         );
         await store.writeRecords(sessionId, {
           session: { ...session, glossary: glossaryWith(session.glossary, explained.newGlossaryTerms) },
-          grill: { ...progress, sdkSessionId: explained.sdkSessionId },
+          grill: { ...progress, ...conversationAfter(session, explained.sdkSessionId) },
         });
         return;
       }
@@ -328,7 +333,7 @@ export function createGrillCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: grill.sdkSessionId,
+          ...conversationOf(grill),
           question,
           openQuestions: seen.grill.rounds
             .flatMap((round) => round.questions)
@@ -339,7 +344,7 @@ export function createGrillCommands(
           grill: {
             ...grill,
             sideQuestions: [...grill.sideQuestions, { question, ...answered.sideAnswer }],
-            sdkSessionId: answered.sdkSessionId,
+            ...conversationAfter(session, answered.sdkSessionId),
           },
         });
         return;
@@ -359,10 +364,10 @@ export function createGrillCommands(
           session: seen.session,
           sessionFolder: store.sessionFolder(sessionId),
           signal: context.signal,
-          sdkSessionId: grill.sdkSessionId,
+          ...conversationOf(grill),
           text,
         });
-        let progress: GrillProgress = { ...grill, sdkSessionId: simplified.sdkSessionId };
+        let progress: GrillProgress = { ...grill, ...conversationAfter(session, simplified.sdkSessionId) };
         let simplerSession: Session | undefined;
         switch (target.kind) {
           case "briefing":

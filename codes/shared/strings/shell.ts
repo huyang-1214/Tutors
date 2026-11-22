@@ -65,7 +65,7 @@ const en = {
   // The Session top bar.
   backToMode: (modeName: string): string => `← ${modeName}`,
   backToModeTitle: (modeName: string): string => `Back to ${modeName}`,
-  directionsTitle: (directions: string): string => `🔒 Directions: ${directions}`,
+  directionsTitle: (directions: string): string => `Directions: ${directions}`,
   noDirections: "(none)",
   copyAsNewSession: "⧉ Copy as new session",
   darkModeTitle: "Dark mode",
@@ -73,6 +73,12 @@ const en = {
   rename: "✏ Rename",
   renameTitle: (folder: string): string => `Change the name shown in the app; the folder keeps its name (${folder})`,
   sessionTitle: "Session title",
+  // "✏ Directions" by "✏ Rename", and the editor it opens: the dialog's heading also names its text box.
+  editDirections: "✏ Directions",
+  editDirectionsTitle: "Change what Claude focuses on from now on; what's already written stays as it is",
+  directionsHeading: "Directions",
+  directionsHelp:
+    "What to focus on, why, and how deep. Claude follows them in everything it writes from now on, in Learn and Grill; what's already written stays as it is.",
 
   // A Session page before its Mode's screens.
   backToModePage: (modeName: string): string => `← Back to ${modeName}`,
@@ -183,7 +189,7 @@ const zh: ShellStrings = {
 
   backToMode: (modeName) => `← ${modeName}`,
   backToModeTitle: (modeName) => `返回${modeName}`,
-  directionsTitle: (directions) => `🔒 学习方向：${directions}`,
+  directionsTitle: (directions) => `学习方向：${directions}`,
   noDirections: "（无）",
   copyAsNewSession: "⧉ 复制为新会话",
   darkModeTitle: "深色模式",
@@ -191,6 +197,11 @@ const zh: ShellStrings = {
   rename: "✏ 重命名",
   renameTitle: (folder) => `更改应用中显示的名称；文件夹名称不变（${folder}）`,
   sessionTitle: "会话标题",
+  editDirections: "✏ 学习方向",
+  editDirectionsTitle: "修改 Claude 此后侧重的内容；已写好的内容保持不变",
+  directionsHeading: "学习方向",
+  directionsHelp:
+    "侧重什么、为什么、学到多深。此后 Claude 在学习和考问中写的所有内容都会遵循它；已写好的内容保持不变。",
 
   backToModePage: (modeName) => `← 返回${modeName}`,
   readingFailed: (problem) => `Claude 没能读取文档：${problem}`,

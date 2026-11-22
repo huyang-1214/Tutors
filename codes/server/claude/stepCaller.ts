@@ -24,6 +24,8 @@ export type StepCall<S extends ClaudeStep, R> = RequestBase & {
   // What Claude must know of the Session when the Mode has no conversation (after Start over, say): sent with the
   // first prompt of the new one.
   freshContext?: string;
+  // The Directions-changed line (`directionsNews`), sent with the first prompt of a call continuing the conversation.
+  directionsChanged?: string;
   // Starts the first prompt of a new conversation: Learn's `/teach `, which loads the teach skill for the whole
   // conversation. Never sent again, so the retry, which resumes, doesn't carry it.
   newConversationCommand?: string;
@@ -35,11 +37,14 @@ export async function callStep<S extends ClaudeStep, R>(
   call: StepCall<S, R>,
 ): Promise<{ reply: R; sdkSessionId: string; writtenIn: Language }> {
   // The retry sends the same request, so it keeps the Language, the Model and the Effort the call started with.
-  const { fileNames, checkReply, softCheckReply, freshContext, newConversationCommand, ...request } = call;
+  const { fileNames, checkReply, softCheckReply, freshContext, directionsChanged, newConversationCommand, ...request } =
+    call;
   let prompt = call.prompt;
   if (call.sdkSessionId === undefined) {
     prompt = `${newConversationCommand ?? ""}${prompt}`;
-    if (freshContext !== undefined) prompt = withFreshContext(prompt, freshContext);
+    if (freshContext !== undefined) prompt = withLeadingContext(prompt, freshContext);
+  } else if (directionsChanged !== undefined) {
+    prompt = withLeadingContext(prompt, directionsChanged);
   }
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
@@ -76,8 +81,8 @@ export async function callStep<S extends ClaudeStep, R>(
 
 // The context goes before the prompt, except after one starting with a skill command (/wait-what, /teach), which
 // must stay first for the skill to run.
-function withFreshContext(prompt: string, freshContext: string): string {
-  return prompt.startsWith("/") ? `${prompt}\n\n${freshContext}` : `${freshContext}\n${prompt}`;
+function withLeadingContext(prompt: string, context: string): string {
+  return prompt.startsWith("/") ? `${prompt}\n\n${context}` : `${context}\n${prompt}`;
 }
 
 // Claude cites `docs/extracted/deck.pptx.md`, `docs/SPEC.pdf`…: every `file` field in a reply is mapped back to the

@@ -66,6 +66,14 @@ describe("new-Session form", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  // The Directions can be edited later, in the Session top bar.
+  it("says the name and documents lock once you start, and holds the Directions to 2000 characters", () => {
+    renderForm();
+
+    expect(screen.getByText("Name and documents lock once you start.")).toBeTruthy();
+    expect((screen.getByLabelText(/^Directions/) as HTMLTextAreaElement).maxLength).toBe(2000);
+  });
+
   it("suggests a name from today's date and the first file, and shows the folder it will create", async () => {
     const { nameInput, starts, drop } = renderForm();
     expect(starts()).toEqual([true, true]);
@@ -955,8 +963,8 @@ describe("the new-Session form in Chinese", () => {
     renderInChinese(<NewSessionForm home={home} today={today} />);
     const nameInput = screen.getByLabelText("会话名称 · 也是文件夹名称") as HTMLInputElement;
     expect(screen.getByText("把文档拖到这里")).toBeTruthy();
-    expect(screen.getByLabelText(/^学习方向/)).toBeTruthy();
-    expect(screen.getByText("开始后，名称、文档和学习方向都将锁定。")).toBeTruthy();
+    expect((screen.getByLabelText(/^学习方向/) as HTMLTextAreaElement).maxLength).toBe(2000);
+    expect(screen.getByText("开始后，名称和文档都将锁定。")).toBeTruthy();
     expect((screen.getByRole("button", { name: "📘 从学习开始" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "🔥 从考问开始" }) as HTMLButtonElement).disabled).toBe(true);
 
