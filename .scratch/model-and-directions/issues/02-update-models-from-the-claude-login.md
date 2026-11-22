@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Claude runner can list models. The real one opens an SDK query with a streaming prompt that never sends a message, reads `supportedModels()`, then closes it. The scripted and fake runners return a fixed list that includes an alias row and a model without effort.
 - [x] `POST /api/settings/models` lists the models, saves the list with `updatedAt`, and resolves the Model and Effort against it. It saves any change and answers with the settings.

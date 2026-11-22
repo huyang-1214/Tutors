@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A `setDirections` shared command saves the trimmed text on the Session at any Stage, and waits behind a running Claude call as renaming does. Text over a new Directions length limit is refused with a rule error in the current Language. The new-Session form gets the same limit.
 - [x] Every prompt that carries the Directions carries the current ones. The first message of each Mode's Claude conversation after a change says once: "The learner changed their Directions; follow these from now on: …".

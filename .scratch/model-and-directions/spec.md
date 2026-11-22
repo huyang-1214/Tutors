@@ -1,6 +1,6 @@
 # Model and Effort as Settings, and editable Directions
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

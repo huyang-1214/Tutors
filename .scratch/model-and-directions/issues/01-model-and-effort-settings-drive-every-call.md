@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] `settings.json` gains optional `model`, `effort` and `modelList`, with the store's dropped-key rule for values that don't fit. The store gives `model()`, `effort()` and `modelList()`; with no saved list, `modelList()` gives the built-in one.
 - [x] The resolution rule (pure, shared) gives the Model and Effort to use from the saved `model`, the saved `effort` and a list.

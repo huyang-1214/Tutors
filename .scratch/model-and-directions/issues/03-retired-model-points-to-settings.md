@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A failed Claude call whose SDK error says the model is unavailable or unknown shows the learner's usual error plus the Settings hint, in both Languages. Check the real SDK's wording for this error, and record what was matched.
 - [x] Other failures are unchanged, and the Model and Effort Settings are never changed by a failure.
