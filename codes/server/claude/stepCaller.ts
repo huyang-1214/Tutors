@@ -2,7 +2,15 @@
 // locations, run the step's checks, and retry once with the rejection appended before giving up.
 import type { z } from "zod";
 import type { GlossaryTerm, Language } from "../../shared/schemas";
-import type { ClaudeRequest, ClaudeRunner, ClaudeStep, RequestBase, StepContext } from "./runner";
+import { stringsFor } from "../../shared/strings";
+import {
+  ModelUnavailableError,
+  type ClaudeRequest,
+  type ClaudeRunner,
+  type ClaudeStep,
+  type RequestBase,
+  type StepContext,
+} from "./runner";
 
 export class ClaudeReplyError extends Error {}
 
@@ -48,7 +56,7 @@ export async function callStep<S extends ClaudeStep, R>(
   }
   let sdkSessionId = call.sdkSessionId;
   for (let attempt = 1; ; attempt++) {
-    const result = await runner.run({ ...request, prompt, sdkSessionId } as ClaudeRequest);
+    const result = await withModelHint(call, () => runner.run({ ...request, prompt, sdkSessionId } as ClaudeRequest));
     // A cancelled call's reply is never used, nor retried.
     call.signal?.throwIfAborted();
     // A one-off call (no Mode) keeps no conversation, so its retry starts afresh too.
@@ -76,6 +84,34 @@ export async function callStep<S extends ClaudeStep, R>(
     // The retry continues the conversation the first attempt started, so the step prompt alone is enough; a one-off
     // step's prompt carries everything anyway.
     prompt = `${call.prompt}\n\nYour previous reply was rejected: ${problem}\nReply again with valid JSON for this step.`;
+  }
+}
+
+// The Agent SDK's words when the API doesn't know the Model or the login can't use it (Claude Code 2.1.307's
+// `model_not_found` errors): "There's an issue with the selected model (…). It may not exist or you may not have
+// access to it.", and, when it has a newer model of the family to suggest, "The model … is not available on your …
+// deployment."
+const modelUnavailableWords = [
+  /there's an issue with the selected model \(.*\)\. it may not exist or you may not have access to it/i,
+  /the model \S+ is not available on your \S+ deployment/i,
+];
+
+// True when the SDK says the call's Model is unavailable or unknown: the runner said so, or the error is in its words.
+export function isModelUnavailable(error: unknown): boolean {
+  if (error instanceof ModelUnavailableError) return true;
+  return error instanceof Error && modelUnavailableWords.some((words) => words.test(error.message));
+}
+
+// Runs a Claude call, and when it fails on a Model the SDK says is unavailable or unknown, the learner's error ends by
+// pointing to Settings, in the Language the call was made in. Nothing else changes: no Setting is switched, and any
+// other failure is thrown as it was.
+export async function withModelHint<T>(request: Pick<RequestBase, "language">, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!isModelUnavailable(error)) throw error;
+    const message = stringsFor(request.language).server.modelUnavailable((error as Error).message);
+    throw new Error(message, { cause: error });
   }
 }
 

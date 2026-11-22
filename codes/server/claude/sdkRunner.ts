@@ -5,12 +5,20 @@ import {
   query,
   type ModelInfo as SdkModelInfo,
   type Options,
+  type SDKAssistantMessage,
   type SDKResultMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { effortSchema, type Effort, type Mode, type ModelInfo } from "../../shared/schemas";
 import { toClaudeJsonSchema } from "../../shared/toClaudeJsonSchema";
-import type { ClaudeReply, ClaudeRequest, ClaudeRunner, CompactRequest, RequestBase } from "./runner";
+import {
+  ModelUnavailableError,
+  type ClaudeReply,
+  type ClaudeRequest,
+  type ClaudeRunner,
+  type CompactRequest,
+  type RequestBase,
+} from "./runner";
 
 // Bare names: plugin copies such as `mattpocock-skills:grilling` also exist.
 const skillsByMode: Record<Mode, string[]> = {
@@ -123,11 +131,25 @@ function abortControllerFor(signal: AbortSignal | undefined): AbortController {
   return controller;
 }
 
+// A call the SDK marks `model_not_found` (the Model is retired, unknown or not on the login) fails with its own words
+// for it, as a ModelUnavailableError, whatever the result says after.
 async function runQuery(prompt: string, options: Options): Promise<SDKResultMessage> {
   let result: SDKResultMessage | undefined;
+  let modelNotFound: string | undefined;
   for await (const message of query({ prompt, options })) {
     if (message.type === "result") result = message;
+    if (message.type === "assistant" && message.error === "model_not_found") modelNotFound = textOf(message);
+  }
+  if (modelNotFound !== undefined && (result === undefined || result.is_error)) {
+    throw new ModelUnavailableError(modelNotFound || `The model ${options.model ?? ""} is unavailable.`);
   }
   if (result === undefined) throw new Error("Claude ended without a result");
   return result;
+}
+
+function textOf(message: SDKAssistantMessage): string {
+  return message.message.content
+    .flatMap((block) => (block.type === "text" ? [block.text] : []))
+    .join(" ")
+    .trim();
 }

@@ -132,6 +132,9 @@ const en = {
   // A save kept the records but couldn't write the Session's files, as `reason` says; Retry writes them again.
   filesNotWritten: (reason: string): string =>
     `Your work is saved, but the Session's files couldn't be updated: ${sentence(reason, ".")} Retry updates them.`,
+  // A Claude call failed because the SDK says its Model is unavailable or unknown (retired, say), as `reason` says.
+  modelUnavailable: (reason: string): string =>
+    `${sentence(reason, ".")} Choose another Model in Settings (try Update models).`,
   // `grill/summary.md`: only what the Summary screen doesn't show. Its headings and the phrases both show ("Directions",
   // "Round 1, Q2", "— I don't know —"…) are the Summary screen's own, and the Status, Level and Verdict names are
   // shared labels.
@@ -241,6 +244,7 @@ const zh: ServerStrings = {
     nothingMissing: "这个会话没有要翻译的内容了。",
   },
   filesNotWritten: (reason) => `你的进度已保存，但没能更新会话的文件：${sentence(reason, "。")}点重试会更新它们。`,
+  modelUnavailable: (reason) => `${sentence(reason, "。")}请在设置里选择其他模型（可以试试“更新模型”）。`,
   summary: {
     ideaStanding: (title, status, level) => `**${title}**（${status} · ${level}）`,
     withTakeaway: (standing, takeaway) => `${standing}：${takeaway}`,
