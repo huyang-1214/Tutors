@@ -146,7 +146,13 @@ export type ClaudeReply = { output: unknown; sdkSessionId: string };
 
 export type CompactRequest = RequestBase & { mode: Mode; sdkSessionId: string };
 
+// A call failed because the SDK says its Model is unavailable or unknown (retired, say): the SDK runner throws it when
+// the SDK marks its error `model_not_found`, with the SDK's own words as the message. The step caller then points
+// the learner to Settings, as it does for an error in those words from anywhere else.
+export class ModelUnavailableError extends Error {}
+
 export interface ClaudeRunner {
+  // Both throw ModelUnavailableError, or an error in the SDK's words for it, when the Model is unavailable or unknown.
   run(request: ClaudeRequest): Promise<ClaudeReply>;
   // Runs /compact on the Mode's conversation and returns the conversation id to store.
   compact(request: CompactRequest): Promise<{ sdkSessionId: string }>;

@@ -12,7 +12,7 @@ import {
   type FindSourcesReply,
 } from "./replySchemas";
 import type { CallSettings, ClaudeRunner, RequestBase } from "./runner";
-import { callStep, markedWrittenIn } from "./stepCaller";
+import { callStep, markedWrittenIn, withModelHint } from "./stepCaller";
 
 export type TutorCall = {
   session: Session;
@@ -186,7 +186,8 @@ export function createModeSteps(runner: ClaudeRunner, setup: ModeSetup, settings
 
     // Not a step: no prompt of its own, no reply schema and no retry.
     async compact(call) {
-      return runner.compact({ ...request(call), sdkSessionId: call.sdkSessionId });
+      const compactRequest = { ...request(call), sdkSessionId: call.sdkSessionId };
+      return withModelHint(compactRequest, () => runner.compact(compactRequest));
     },
   };
 }
